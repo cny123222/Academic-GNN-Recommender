@@ -77,6 +77,10 @@ target/
 
 # Jupyter Notebook
 .ipynb_checkpoints
+*.executed.ipynb
+
+# Project outputs
+outputs/
 
 # IPython
 profile_default/
