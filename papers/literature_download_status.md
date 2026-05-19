@@ -1,0 +1,96 @@
+# Literature Download Status
+
+- Unique entries from PasaMaster exports: 90
+- Entries already covered by arXiv downloads or existing PDFs: 24
+- Non-arXiv / DOI entries to try via open PDF pages: 66
+
+- [arxiv_or_existing] ContextGNN: Beyond Two-Tower Recommendation Systems - https://arxiv.org/pdf/2411.19513
+- [arxiv_or_existing] Correcting Exposure Bias for Link Recommendation - https://doi.org/10.48550/arXiv.2106.07041
+- [arxiv_or_existing] Directed Criteria Citation Recommendation and Ranking Through Link Prediction - https://arxiv.org/pdf/2403.18855
+- [arxiv_or_existing] Dynamic Graph Neural Networks for Sequential Recommendation - https://arxiv.org/pdf/2104.07368
+- [arxiv_or_existing] GPatch: Patching Graph Neural Networks for Cold-Start Recommendations - https://arxiv.org/pdf/2209.12215
+- [arxiv_or_existing] Graph Convolutional Matrix Completion - https://doi.org/10.48550/arXiv.1706.02263
+- [arxiv_or_existing] Graph Neural Networks in Recommender Systems: A Survey - https://doi.org/10.48550/arXiv.2011.02260
+- [arxiv_or_existing] Graph Neural Patching for Cold-Start Recommendations - https://arxiv.org/pdf/2410.14241
+- [arxiv_or_existing] HAGNN: Hybrid Aggregation for Heterogeneous Graph Neural Networks - https://arxiv.org/pdf/2307.01636
+- [arxiv_or_existing] Handling Heterophily in Recommender Systems with Wavelet Hypergraph Diffusion - https://arxiv.org/pdf/2501.14399
+- [arxiv_or_existing] Heterogeneous Graph Contrastive Learning for Recommendation - https://arxiv.org/pdf/2303.00995
+- [arxiv_or_existing] Heterogeneous Graph Neural Network with Multi-view Representation Learning - https://doi.org/10.48550/arXiv.2108.13650
+- [arxiv_or_existing] HINormer: Representation Learning On Heterogeneous Information Networks with Graph Transformer - https://arxiv.org/pdf/2302.11329
+- [arxiv_or_existing] Hyperbolic Heterogeneous Graph Attention Networks - https://arxiv.org/pdf/2404.09456
+- [arxiv_or_existing] LightGNN: Simple Graph Neural Network for Recommendation - https://arxiv.org/pdf/2501.03228
+- [arxiv_or_existing] Linear-Time Graph Neural Networks for Scalable Recommendations - https://arxiv.org/pdf/2402.13973
+- [arxiv_or_existing] Link Prediction in Bipartite Networks - https://arxiv.org/pdf/2406.06658
+- [arxiv_or_existing] MAGNN: Metapath Aggregated Graph Neural Network for Heterogeneous Graph Embedding - https://arxiv.org/pdf/2002.01680
+- [arxiv_or_existing] MIARec: Mutual-influence-aware Heterogeneous Network Embedding for Scientific Paper Recommendation - https://arxiv.org/pdf/2510.12054
+- [arxiv_or_existing] Node Duplication Improves Cold-start Link Prediction - https://arxiv.org/pdf/2402.09711
+- [arxiv_or_existing] Recommendation on Academic Networks using Direction Aware Citation Analysis - https://doi.org/10.48550/arXiv.1205.1143
+- [arxiv_or_existing] Self-supervised Heterogeneous Graph Neural Network with Co-contrastive Learning - https://doi.org/10.48550/arXiv.2105.09111
+- [arxiv_or_existing] Simple and Efficient Heterogeneous Graph Neural Network - https://arxiv.org/pdf/2207.02547
+- [arxiv_or_existing] Temporal Graph Neural Network-Powered Paper Recommendation on Dynamic Citation Networks - https://arxiv.org/pdf/2408.15371
+- [needs_open_pdf_attempt] A benchmark for graph-based dynamic recommendation systems - https://doi.org/10.1007/s00521-024-10425-6
+- [needs_open_pdf_attempt] A Collaborative Filtering Movies Recommendation System based on Graph Neural Network - https://doi.org/10.1016/j.procs.2023.03.058
+- [needs_open_pdf_attempt] A Critical Review on Citation Recommendation Systems Through a Graph-Centric Approach - https://doi.org/10.1007/s42979-026-04848-2
+- [needs_open_pdf_attempt] A heterogeneous graph neural network model for list recommendation - https://doi.org/10.1016/j.knosys.2023.110822
+- [needs_open_pdf_attempt] A Hierarchical Multi-modal Content-Based approach to Graph-based Recommendation System - https://doi.org/10.1109/ICCICA60014.2024.10585224
+- [needs_open_pdf_attempt] A Multi-typed Multi-relational Heterogeneous Graph Neural Network Model for Complex Networks - https://doi.org/10.1016/j.knosys.2025.114291
+- [needs_open_pdf_attempt] A Recommendation System Based on Hierarchical Clustering of an Article-Level Citation Network - https://doi.org/10.1109/tbdata.2016.2541167
+- [needs_open_pdf_attempt] A review of recommendation system research based on bipartite graph - https://doi.org/10.1051/matecconf/202133605010
+- [needs_open_pdf_attempt] A Scientific Paper Recommendation Framework Based on Multi-Topic Communities and Modified PageRank - https://doi.org/10.1109/access.2023.3251189
+- [needs_open_pdf_attempt] A Structure-Enhanced Heterogeneous Graph Representation Learning with Attention-Supplemented Embedding Fusion - https://doi.org/10.1142/s0218488524500132
+- [needs_open_pdf_attempt] A Survey on Recommender Systems using Graph Neural Network - https://doi.org/10.1145/3694784
+- [needs_open_pdf_attempt] Accurate and Scalable Graph Convolutional Networks for Recommendation Based on Subgraph Propagation - https://doi.org/10.1109/tkde.2024.3467333
+- [needs_open_pdf_attempt] An Attention-Based Graph Neural Network for Heterogeneous Structural Learning - https://doi.org/10.1609/aaai.v34i04.5833
+- [needs_open_pdf_attempt] An Efficient Neighborhood-based Interaction Model for Recommendation on Heterogeneous Graph - https://doi.org/10.1145/3394486.3403050
+- [needs_open_pdf_attempt] Analysis of Link Prediction Methods in Weighted and Unweighted Citation Network - https://doi.org/10.1109/CSI54720.2022.9924105
+- [needs_open_pdf_attempt] Aspect-Aware Graph Attention Network for Heterogeneous Information Networks - https://doi.org/10.36227/techrxiv.19311104
+- [needs_open_pdf_attempt] Bipartite Graph Convolutional Networks with Adversarial Domain Transfer - https://doi.org/10.1109/icassp49357.2023.10095712
+- [needs_open_pdf_attempt] Citation Recommendation as Edge Prediction in Heterogeneous Bibliographic Network: A Network Representation Approach - https://doi.org/10.1109/access.2019.2899907
+- [needs_open_pdf_attempt] Citation recommendation based on citation tendency - https://doi.org/10.1007/s11192-019-03225-6
+- [needs_open_pdf_attempt] Citation recommendation using semantic representation of cited papers’ relations and content - https://doi.org/10.1016/j.eswa.2021.115826
+- [needs_open_pdf_attempt] Collaborative Filtering with Network Representation Learning for Citation Recommendation - https://doi.org/10.1109/tbdata.2020.3034976
+- [needs_open_pdf_attempt] Collaborative representation learning for nodes and relations via heterogeneous graph neural network - https://doi.org/10.1016/j.knosys.2022.109673
+- [needs_open_pdf_attempt] Cross-view hypergraph contrastive learning for attribute-aware recommendation - https://doi.org/10.1016/j.ipm.2024.103701
+- [needs_open_pdf_attempt] DNGR: Deep Neural Graph-Based Recommendation System for Scholarly Paper Retrieval - https://doi.org/10.14419/dzzstd42
+- [needs_open_pdf_attempt] EFBH: Collaborative Filtering Model Based on Multi-Hypergraph Encoder - https://doi.org/10.1109/tce.2023.3319632
+- [needs_open_pdf_attempt] Enhancing citation recommendation using citation network embedding - https://doi.org/10.1007/s11192-021-04196-3
+- [needs_open_pdf_attempt] Friend Link Prediction Method Based on Heterogeneous Multigraph and Hierarchical Attention - https://doi.org/10.1080/08839514.2024.2427545
+- [needs_open_pdf_attempt] Generative Adversarial Network Based Heterogeneous Bibliographic Network Representation for Personalized Citation Recommendation - https://doi.org/10.1609/aaai.v32i1.12037
+- [needs_open_pdf_attempt] Global citation recommendation employing generative adversarial network - https://doi.org/10.1016/j.eswa.2021.114888
+- [needs_open_pdf_attempt] Graph Neural Collaborative Topic Model for Citation Recommendation - https://doi.org/10.1145/3473973
+- [needs_open_pdf_attempt] Graph Neural Networks for Recommendation Leveraging Multimodal Information - https://doi.org/10.1145/3687273.3687295
+- [needs_open_pdf_attempt] Graph-based Recommendation using Graph Neural Networks - https://doi.org/10.1109/ICMLA55696.2022.00270
+- [needs_open_pdf_attempt] Heterogeneous Graph Neural Network with Adaptive Relation Reconstruction - https://doi.org/10.1016/j.neunet.2025.107313
+- [needs_open_pdf_attempt] Heterogeneous Graph Neural Networks with Weak Information - https://doi.org/10.1016/j.eswa.2025.130133
+- [needs_open_pdf_attempt] Heterogeneous Graph Representation Learning with Relation Awareness - https://doi.org/10.1109/tkde.2022.3160208
+- [needs_open_pdf_attempt] Heterogeneous Graph Structure Learning for Graph Neural Networks - https://doi.org/10.1609/aaai.v35i5.16600
+- [needs_open_pdf_attempt] Heterogeneous Graph Transformer - https://doi.org/10.1145/3366423.3380027
+- [needs_open_pdf_attempt] HetReGAT-FC: Heterogeneous Residual Graph Attention Network via Feature Completion - https://doi.org/10.1016/j.ins.2023.03.034
+- [needs_open_pdf_attempt] Higher-order knowledge-enhanced recommendation with heterogeneous hypergraph multi-attention - https://doi.org/10.1016/j.ins.2024.121165
+- [needs_open_pdf_attempt] Keywords-Driven and Weight-aware Paper Recommendation via Paper Correlation Pattern Mining - https://doi.org/10.21203/rs.3.rs-144551/v1
+- [needs_open_pdf_attempt] Learning Heterogeneous Graph Embedding with Metapath-Based Aggregation for Link Prediction - https://doi.org/10.3390/math11030578
+- [needs_open_pdf_attempt] Link prediction in citation networks - https://doi.org/10.1002/asi.21664
+- [needs_open_pdf_attempt] Link prediction in paper citation network to construct paper correlation graph - https://doi.org/10.1186/s13638-019-1561-7
+- [needs_open_pdf_attempt] Metapath-guided Heterogeneous Graph Neural Network for Intent Recommendation - https://doi.org/10.1145/3292500.3330673
+- [needs_open_pdf_attempt] mg2vec: Learning Relationship-Preserving Heterogeneous Graph Representations via Metagraph Embedding - https://doi.org/10.1109/tkde.2020.2992500
+- [needs_open_pdf_attempt] Mitigating Extreme Cold Start in Graph-based RecSys Through Re-ranking - https://doi.org/10.1145/3627673.3680069
+- [needs_open_pdf_attempt] ML-HAN: Multi-level Heterogeneous Graph Attention Network for Representation Learning with Semantic Diversity via Feature-Node-Semantic Attention - https://doi.org/10.1016/j.neucom.2025.131962
+- [needs_open_pdf_attempt] MoRGH: movie recommender system using GNNs on heterogeneous graphs - https://doi.org/10.1007/s10115-024-02196-2
+- [needs_open_pdf_attempt] Multi-graph aggregated graph neural network for heterogeneous graph representation learning - https://doi.org/10.1007/s13042-024-02294-1
+- [needs_open_pdf_attempt] muxGNN: Multiplex Graph Neural Network for Heterogeneous Graphs - https://doi.org/10.1109/tpami.2023.3263079
+- [needs_open_pdf_attempt] On the recommending of citations for research papers - https://doi.org/10.1145/587078.587096
+- [needs_open_pdf_attempt] PAVE: Personalized Academic Venue recommendation Exploiting co-publication networks - https://doi.org/10.1016/j.jnca.2017.12.004
+- [needs_open_pdf_attempt] Personalized recommendation via inductive spatiotemporal graph neural network - https://doi.org/10.1016/j.patcog.2023.109884
+- [needs_open_pdf_attempt] Personalized tourist attraction recommendation using graph neural networks, collaborative filtering, and optical data modeling - https://doi.org/10.1117/12.3073816
+- [needs_open_pdf_attempt] Query-oriented citation recommendation based on network correlation - https://doi.org/10.3233/jifs-172039
+- [needs_open_pdf_attempt] RA-HGNN: Attribute completion of heterogeneous graph neural networks based on residual attention mechanism - https://doi.org/10.1016/j.eswa.2023.122945
+- [needs_open_pdf_attempt] Recommendation of Academic Papers based on Heterogeneous Information Networks - https://doi.org/10.1109/aiccsa50499.2020.9316516
+- [needs_open_pdf_attempt] Recommender Systems with Graph Neural Networks: A Comparative Study - https://doi.org/10.1109/MSCC62288.2024.10697056
+- [needs_open_pdf_attempt] Recommending authors and papers based on ACTTM community and bilayer citation network - https://doi.org/10.1109/cc.2018.8424608
+- [needs_open_pdf_attempt] Relation Structure-Aware Heterogeneous Graph Neural Network - https://doi.org/10.1109/icdm.2019.00203
+- [needs_open_pdf_attempt] Scientific paper recommender system using deep learning and link prediction in citation network - https://doi.org/10.1016/j.heliyon.2024.e34685
+- [needs_open_pdf_attempt] Self-supervised Graph Learning for Recommendation - https://doi.org/10.1145/3404835.3462862
+- [needs_open_pdf_attempt] Supporting Your Idea Reasonably: A Knowledge-Aware Topic Reasoning Strategy for Citation Recommendation - https://doi.org/10.1109/tkde.2024.3365508
+- [needs_open_pdf_attempt] Survey of Recommender Systems Based on Graph Learning - https://doi.org/10.11896/jsjkx.210900072
+- [needs_open_pdf_attempt] SVD-CNN: A Convolutional Neural Network Model with Orthogonal Constraints Based on SVD for Context-Aware Citation Recommendation - https://doi.org/10.1155/2020/5343214
+- [needs_open_pdf_attempt] Venue Topic Model–enhanced Joint Graph Modelling for Citation Recommendation in Scholarly Big Data - https://doi.org/10.1145/3404995
