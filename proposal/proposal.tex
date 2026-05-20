@@ -3,6 +3,7 @@
 \usepackage[margin=1in]{geometry}
 \usepackage{amsmath}
 \usepackage{booktabs}
+\usepackage{graphicx}
 \usepackage{hyperref}
 \usepackage{xcolor}
 
@@ -31,6 +32,13 @@ The rapid growth of scientific publications makes it increasingly difficult for 
 In this project, we focus on the course competition task of recommending papers to authors. The dataset contains 6,611 authors, about 79,939 papers, author-paper links, author-author collaboration links, paper-paper citation links, and 512-dimensional paper features. Each test sample is an author-paper pair, and the model must output a binary label indicating whether the paper should be recommended to the author. Thus, the task can be formulated as binary link prediction between author nodes and paper nodes in a heterogeneous academic graph, connecting the recommendation formulation of bipartite link prediction \cite{Graph_Convolutional_Matrix_Completion,LightGCN} with heterogeneous graph representation learning \cite{Heterogeneous_Graph_Transformer,Heterogeneous_Graph_Representation_Learning_with_Relation_Awareness}.
 
 The task is challenging for three reasons. First, many authors may have limited observed history, which creates a cold-start or sparse-interaction setting similar to the low-degree regimes studied in graph-based recommendation \cite{GPatch_Patching_Graph_Neural_Networks_for_Cold_Start_Recommendations,Node_Duplication_Improves_Cold_start_Link_Prediction}. Second, the node identifiers are anonymous, so the model must rely on graph structure and provided features rather than external metadata. Third, the final score is determined by leaderboard performance, making validation design, negative sampling, calibration, and robust model selection as important as the choice of GNN architecture. Our goal is to develop a reproducible and competitive system that combines heterogeneous graph representation learning with graph heuristics and careful empirical tuning.
+
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=\linewidth]{figures/model_overview.png}
+    \caption{Overview of the proposed heterogeneous graph neural network framework for academic paper recommendation. The model constructs an academic heterogeneous graph with author, paper, coauthor, citation, and author-paper relations, learns relation-aware author and paper embeddings, and predicts recommendation links with an MLP decoder.}
+    \label{fig:model-overview}
+\end{figure}
 
 \section{Related Work}
 

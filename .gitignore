@@ -82,6 +82,19 @@ target/
 # Project outputs
 outputs/
 
+# LaTeX build artifacts
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.synctex.gz
+*.toc
+*.lof
+*.lot
+
 # IPython
 profile_default/
 ipython_config.py
