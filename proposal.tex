@@ -1,0 +1,196 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage{xcolor}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    citecolor=blue,
+    urlcolor=blue
+}
+
+\title{Academic Paper Recommendation with Heterogeneous Graph Neural Networks}
+\author{GroupNumber\_StudentName}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+This project studies academic paper recommendation as a link prediction problem on a heterogeneous academic network. Given anonymous authors, papers, author-paper citation records, coauthor relations, paper citation relations, and 512-dimensional paper features, the goal is to predict whether each author-paper pair in the test set should be recommended. We plan to build a competitive recommendation pipeline around heterogeneous graph neural networks, strong graph-based baselines, realistic validation, hard negative sampling, and lightweight model ensembling. The proposed approach aims to exploit not only observed author-paper interactions, but also author collaboration structure, paper citation structure, and semantic paper features.
+\end{abstract}
+
+\section{Introduction}
+
+The rapid growth of scientific publications makes it increasingly difficult for researchers to identify relevant papers. Academic paper recommendation is therefore an important task for scholarly search, literature review, and research discovery. Unlike general item recommendation, academic recommendation naturally involves rich graph-structured information: authors collaborate with other authors, papers cite other papers, and authors are connected to papers through citation or reading behavior. These relations provide useful signals for inferring research interests and paper relevance.
+
+In this project, we focus on the course competition task of recommending papers to authors. The dataset contains 6,611 authors, about 79,939 papers, author-paper links, author-author collaboration links, paper-paper citation links, and 512-dimensional paper features. Each test sample is an author-paper pair, and the model must output a binary label indicating whether the paper should be recommended to the author. Thus, the task can be formulated as binary link prediction between author nodes and paper nodes in a heterogeneous academic graph.
+
+The task is challenging for three reasons. First, many authors may have limited observed history, which creates a cold-start or sparse-interaction setting. Second, the node identifiers are anonymous, so the model must rely on graph structure and provided features rather than external metadata. Third, the final score is determined by leaderboard performance, making validation design, negative sampling, calibration, and robust model selection as important as the choice of GNN architecture. Our goal is to develop a reproducible and competitive system that combines heterogeneous graph representation learning with graph heuristics and careful empirical tuning.
+
+\section{Related Work}
+
+\paragraph{Graph neural networks for recommendation.}
+Graph-based recommendation methods model users and items as nodes and interactions as edges. Graph Convolutional Matrix Completion introduced graph convolution for user-item rating prediction, showing that relational structure can improve collaborative filtering \cite{gcmc}. LightGCN further simplified graph convolution for recommendation by removing feature transformations and nonlinearities, demonstrating that neighborhood propagation itself is often highly effective for collaborative filtering \cite{lightgcn}. Surveys on graph neural recommender systems and graph learning based recommender systems summarize several recurring advantages of GNN recommenders: they naturally capture high-order connectivity, improve sparse recommendation, and can combine collaborative signals with side information \cite{gnnrec-survey}.
+
+Recent work also studies more competitive recommendation settings such as cold-start recommendation, dynamic recommendation, hypergraph recommendation, and scalable graph propagation. These studies are relevant to our project because the author-paper graph is sparse and potentially imbalanced. In particular, cold-start-oriented methods such as GPatch and node-duplication based link prediction suggest that performance may be improved by explicitly addressing low-degree nodes. However, many general recommender methods are designed for ordinary user-item platforms and do not fully exploit the special structure of academic networks.
+
+\paragraph{Heterogeneous graph representation learning.}
+Academic networks are naturally heterogeneous: authors and papers are different node types, and coauthor, citation, and author-paper relations have different semantics. Heterogeneous graph neural networks address this issue by learning relation-aware message passing functions. MAGNN uses meta-path aggregation to capture semantic paths in heterogeneous information networks \cite{magnn}. Heterogeneous Graph Transformer introduces type-specific projections and attention over node and edge types \cite{hgt}. R-HGNN and HINormer further develop relation-aware or transformer-based architectures for heterogeneous graph representation learning \cite{rhgnn,hinormer}.
+
+This line of work motivates our plan to move beyond a single homogeneous graph. For this competition, author-author edges can reveal research communities, paper-paper citation edges can reveal topic and influence structure, and author-paper edges provide the target recommendation relation. A relation-aware model can assign different roles to these edge types instead of mixing them indiscriminately. At the same time, recent efficient heterogeneous graph methods remind us to balance model expressiveness with training cost, since the graph contains nearly 80,000 paper nodes.
+
+\paragraph{Academic paper and citation recommendation.}
+Scholarly recommendation has been studied through citation recommendation, paper recommendation, venue recommendation, and citation-network link prediction. Early citation recommendation work framed the problem as recommending references for a manuscript or query context. Later methods incorporated citation network embeddings, topic models, semantic paper representations, and graph neural networks. For example, graph neural collaborative topic models combine topic modeling with GNNs for explainable citation recommendation \cite{gnctm}, while citation network embedding methods and recent temporal GNN methods model citation structure for paper recommendation \cite{citation-embedding,temporal-paper-rec}.
+
+These studies are close to our task because they operate on academic entities and citation structure. However, many citation recommendation papers predict paper-paper citation links or rank candidate references for a query document, while our competition asks for binary author-paper recommendation. Therefore, our method should adapt ideas from citation recommendation but focus on the author-paper bipartite relation. The key research gap is how to combine paper semantics, author collaboration communities, citation structure, and observed author-paper links into a robust binary classifier under anonymous and sparse data constraints.
+
+\section{Research Plan}
+
+\subsection{Problem Formulation and Data Processing}
+
+We will construct a heterogeneous graph with two node types, author and paper. The graph will contain the following edge types:
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Author-paper edges}: observed training pairs from \texttt{bipartite\_train\_ann.txt}. These are the positive recommendation links.
+    \item \textbf{Author-author edges}: collaboration pairs from \texttt{author\_file\_ann.txt}. These edges provide community and neighborhood information for authors.
+    \item \textbf{Paper-paper edges}: citation pairs from \texttt{paper\_file\_ann.txt}. These edges provide topical and structural information for papers.
+\end{itemize}
+
+Paper nodes will use the provided 512-dimensional features from \texttt{feature.pkl}. Since author features are not provided, author representations will be initialized as trainable embeddings and updated through message passing. For validation, we will split observed author-paper edges into training and validation positives, then generate validation negatives from unobserved author-paper pairs. To make validation more reliable for leaderboard tuning, we will compare random negatives with harder negatives sampled from nearby paper neighborhoods or popular papers.
+
+\subsection{Baselines}
+
+We will first implement and evaluate several baselines to establish reliable reference points:
+\begin{enumerate}[leftmargin=*]
+    \item \textbf{Popularity baseline}: recommend papers based on citation or author-paper degree.
+    \item \textbf{Feature similarity baseline}: represent an author by the average feature vector of papers linked to the author, then score candidate papers using cosine similarity.
+    \item \textbf{Graph heuristic baseline}: use common-neighbor style scores through author-paper, coauthor, and citation neighborhoods.
+    \item \textbf{Starter GNN baseline}: use the current heterogeneous mean-aggregation notebook as a reproducible neural baseline.
+\end{enumerate}
+
+These baselines are important because leaderboard competitions can be sensitive to thresholding and data leakage assumptions. A simple but well-calibrated baseline may outperform an unstable deep model, so each stronger model will be compared against these references.
+
+\subsection{Main Model}
+
+Our main model will be a relation-aware heterogeneous GNN. Each node type will have its own input projection, and each edge type will have relation-specific message transformation. The model will perform several layers of message passing over author-paper, paper-author, author-author, and paper-paper relations. Given an author embedding $h_a$ and a paper embedding $h_p$, the link score will be computed using a small decoder:
+\[
+    s(a,p) = \text{MLP}([h_a, h_p, h_a \odot h_p, |h_a - h_p|]).
+\]
+This decoder is more flexible than pure cosine similarity because it can learn asymmetric and feature-interaction patterns. We will train the model with binary cross-entropy or pairwise ranking loss, depending on validation performance.
+
+We will also test a LightGCN-style model on the author-paper bipartite graph. This model is computationally simple and often strong for recommendation. Its scores can be used either as a standalone baseline or as one component in an ensemble. If time permits, we will add relation attention inspired by HGT, allowing the model to learn which relation types are most useful for each target node.
+
+\subsection{Training Strategy}
+
+The training pipeline will emphasize robust validation and leaderboard-oriented tuning:
+\begin{itemize}[leftmargin=*]
+    \item Use fixed random seeds and clear train-validation splits for reproducibility.
+    \item Train with balanced positive and negative mini-batches.
+    \item Add hard negatives, such as papers cited by neighboring authors or papers close in the citation graph but not linked to the target author.
+    \item Tune threshold on validation data instead of using a fixed threshold of 0.5.
+    \item Track metrics such as accuracy, precision, recall, F1, ROC-AUC, and PR-AUC when labels are available in validation.
+    \item Calibrate final scores and compare single-model submission with a small ensemble.
+\end{itemize}
+
+The final submission requires only binary predictions, but we will keep continuous scores internally. This allows threshold tuning and ensembling. A simple ensemble may combine relation-aware GNN scores, LightGCN scores, feature similarity scores, and popularity priors.
+
+\subsection{Experimental Schedule}
+
+The project will be developed in stages. First, we will reproduce the starter notebook and create a stable local validation split. Second, we will implement non-neural baselines to understand the strength of paper features, popularity, and local graph structure. Third, we will train the LightGCN-style and relation-aware heterogeneous GNN models. Finally, we will perform ablation studies and leaderboard-oriented threshold tuning. Table~\ref{tab:schedule} summarizes the planned experiments.
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lll}
+\toprule
+Stage & Goal & Main output \\
+\midrule
+1 & Data pipeline and validation & Reproducible split and baseline score \\
+2 & Simple baselines & Popularity, feature similarity, graph heuristics \\
+3 & Neural models & LightGCN and relation-aware heterogeneous GNN \\
+4 & Tuning and ablation & Threshold, negative sampling, edge-type ablation \\
+5 & Final submission & Calibrated or ensembled Kaggle prediction file \\
+\bottomrule
+\end{tabular}
+\caption{Planned experimental stages.}
+\label{tab:schedule}
+\end{table}
+
+\section{Expected Outcome}
+
+We expect the project to produce a complete and reproducible academic paper recommendation system. At minimum, the final system should outperform simple popularity and feature-similarity baselines by using graph structure. A stronger outcome is to outperform the starter heterogeneous mean-aggregation baseline through relation-aware message passing, better negative sampling, and validation-based threshold tuning. The final deliverables will include the design report, the code used for training and inference, and a Kaggle-compatible submission file.
+
+From an analysis perspective, we expect to learn which sources of information contribute most to the recommendation task. For example, paper features may be especially helpful for content similarity, author collaboration may improve sparse author representations, and citation edges may improve paper neighborhood representations. We will report ablation results when possible, such as removing coauthor edges, removing citation edges, or replacing the GNN decoder with cosine similarity.
+
+\section{Options and Backup Plan}
+
+If the full relation-aware heterogeneous GNN is difficult to train or too slow, we will use the following backup strategies:
+
+\begin{enumerate}[leftmargin=*]
+    \item \textbf{LightGCN backup}: train a lightweight propagation model on the author-paper bipartite graph. This is fast, stable, and often competitive for recommendation.
+    \item \textbf{Feature-similarity backup}: represent each author by the average of linked paper features and classify candidates by cosine similarity with threshold tuning.
+    \item \textbf{Graph-heuristic backup}: combine paper popularity, author history size, coauthor signals, and citation-neighborhood signals using a simple weighted score.
+    \item \textbf{Ensemble backup}: if no single model is clearly best, average normalized scores from the GNN, LightGCN, and heuristic models, then tune a validation threshold.
+\end{enumerate}
+
+These options reduce implementation risk while still using the provided data legally and reproducibly. We will not use external datasets or pretrained models, following the competition rules. All experiments will be built from the provided files so that the final results can be reproduced by the course staff.
+
+\begin{thebibliography}{10}
+
+\bibitem{lightgcn}
+Xiangnan He, Kuan Deng, Xiang Wang, Yan Li, Yongdong Zhang, and Meng Wang.
+\newblock LightGCN: Simplifying and Powering Graph Convolution Network for Recommendation.
+\newblock In \emph{SIGIR}, 2020.
+
+\bibitem{gcmc}
+Rianne van den Berg, Thomas N. Kipf, and Max Welling.
+\newblock Graph Convolutional Matrix Completion.
+\newblock \emph{arXiv preprint arXiv:1706.02263}, 2017.
+
+\bibitem{gnnrec-survey}
+Shiwen Wu, Fei Sun, Wentao Zhang, Xu Xie, and Bin Cui.
+\newblock Graph Neural Networks in Recommender Systems: A Survey.
+\newblock \emph{ACM Computing Surveys}, 2022.
+
+\bibitem{magnn}
+Xinyu Fu, Jiani Zhang, Ziqiao Meng, and Irwin King.
+\newblock MAGNN: Metapath Aggregated Graph Neural Network for Heterogeneous Graph Embedding.
+\newblock In \emph{WWW}, 2020.
+
+\bibitem{hgt}
+Ziniu Hu, Yuxiao Dong, Kuansan Wang, and Yizhou Sun.
+\newblock Heterogeneous Graph Transformer.
+\newblock In \emph{WWW}, 2020.
+
+\bibitem{rhgnn}
+Zhihong Chen, Yishi Xu, Feiyang Wang, Yu Zhang, and Huixin Liu.
+\newblock Heterogeneous Graph Representation Learning with Relation Awareness.
+\newblock \emph{IEEE Transactions on Knowledge and Data Engineering}, 2022.
+
+\bibitem{hinormer}
+Jie Wei, Xiangnan He, Xiaoshuang Chen, and Tat-Seng Chua.
+\newblock HINormer: Representation Learning on Heterogeneous Information Networks with Graph Transformer.
+\newblock In \emph{WWW}, 2023.
+
+\bibitem{gnctm}
+Qianqian Xie, Yutao Zhu, Jimin Huang, Pan Du, and Jian-Yun Nie.
+\newblock Graph Neural Collaborative Topic Model for Citation Recommendation.
+\newblock \emph{ACM Transactions on Information Systems}, 2022.
+
+\bibitem{citation-embedding}
+Chanathip Pornprasit, Xin Liu, Pattararat Kiattipadungkul, Natthawut Kertkeidkachorn, Kyoung-Sook Kim, Thanapon Noraset, Saeed-Ul Hassan, and Suppawong Tuarob.
+\newblock Enhancing Citation Recommendation Using Citation Network Embedding.
+\newblock \emph{Scientometrics}, 2022.
+
+\bibitem{temporal-paper-rec}
+Junhao Shen, Mohammad Ausaf Ali Haqqani, Beichen Hu, Cheng Huang, Xihao Xie, Tsengdar Lee, and Jia Zhang.
+\newblock Temporal Graph Neural Network-Powered Paper Recommendation on Dynamic Citation Networks.
+\newblock \emph{arXiv preprint arXiv:2408.15371}, 2024.
+
+\end{thebibliography}
+
+\end{document}
