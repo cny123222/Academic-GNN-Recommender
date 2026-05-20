@@ -36,19 +36,19 @@ The task is challenging for three reasons. First, many authors may have limited 
 \section{Related Work}
 
 \paragraph{Graph neural networks for recommendation.}
-Graph-based recommendation methods model users and items as nodes and interactions as edges. Graph Convolutional Matrix Completion introduced graph convolution for user-item rating prediction, showing that relational structure can improve collaborative filtering \cite{gcmc}. LightGCN further simplified graph convolution for recommendation by removing feature transformations and nonlinearities, demonstrating that neighborhood propagation itself is often highly effective for collaborative filtering \cite{lightgcn}. Surveys on graph neural recommender systems and graph learning based recommender systems summarize several recurring advantages of GNN recommenders: they naturally capture high-order connectivity, improve sparse recommendation, and can combine collaborative signals with side information \cite{gnnrec-survey}.
+Graph-based recommendation methods model users and items as nodes and interactions as edges. Graph Convolutional Matrix Completion introduced graph convolution for user-item rating prediction, showing that matrix completion can be treated as link prediction on a bipartite interaction graph \cite{Graph_Convolutional_Matrix_Completion}. LightGCN further simplified graph convolution for recommendation by removing feature transformations and nonlinearities, demonstrating that neighborhood propagation itself is often highly effective for collaborative filtering \cite{LightGCN}. Surveys on graph neural recommender systems and graph learning based recommender systems summarize several recurring advantages of GNN recommenders: they naturally capture high-order connectivity, improve sparse recommendation, and can combine collaborative signals with side information \cite{Graph_Neural_Networks_in_Recommender_Systems_Survey,A_Survey_on_Recommender_Systems_using_Graph_Neural_Network}.
 
-Recent work also studies more competitive recommendation settings such as cold-start recommendation, dynamic recommendation, hypergraph recommendation, and scalable graph propagation. These studies are relevant to our project because the author-paper graph is sparse and potentially imbalanced. In particular, cold-start-oriented methods such as GPatch and node-duplication based link prediction suggest that performance may be improved by explicitly addressing low-degree nodes. However, many general recommender methods are designed for ordinary user-item platforms and do not fully exploit the special structure of academic networks.
+Recent work also studies more competitive recommendation settings such as cold-start recommendation, dynamic recommendation, self-supervised graph learning, and scalable graph propagation. These studies are relevant to our project because the author-paper graph is sparse and potentially imbalanced. In particular, GPatch and node-duplication based link prediction both explicitly target cold-start or low-degree nodes in recommendation-like link prediction settings \cite{GPatch_Patching_Graph_Neural_Networks_for_Cold_Start_Recommendations,Node_Duplication_Improves_Cold_start_Link_Prediction}. Dynamic graph recommendation and self-supervised graph learning further suggest that temporal/collaborative signals and robust representation learning can improve user-item graph models \cite{Dynamic_Graph_Neural_Networks_for_Sequential_Recommendation,Self_supervised_Graph_Learning_for_Recommendation}. However, many general recommender methods are designed for ordinary user-item platforms and do not fully exploit the special structure of academic networks.
 
 \paragraph{Heterogeneous graph representation learning.}
-Academic networks are naturally heterogeneous: authors and papers are different node types, and coauthor, citation, and author-paper relations have different semantics. Heterogeneous graph neural networks address this issue by learning relation-aware message passing functions. MAGNN uses meta-path aggregation to capture semantic paths in heterogeneous information networks \cite{magnn}. Heterogeneous Graph Transformer introduces type-specific projections and attention over node and edge types \cite{hgt}. R-HGNN and HINormer further develop relation-aware or transformer-based architectures for heterogeneous graph representation learning \cite{rhgnn,hinormer}.
+Academic networks are naturally heterogeneous: authors and papers are different node types, and coauthor, citation, and author-paper relations have different semantics. Heterogeneous graph neural networks address this issue by learning relation-aware message passing functions. MAGNN uses meta-path aggregation to capture semantic paths in heterogeneous information networks \cite{MAGNN_Metapath_Aggregated_Graph_Neural_Network}. Heterogeneous Graph Transformer introduces type-specific projections and attention over node and edge types for large-scale heterogeneous graphs \cite{Heterogeneous_Graph_Transformer}. R-HGNN and HINormer further develop relation-aware or transformer-based architectures for heterogeneous graph representation learning \cite{Heterogeneous_Graph_Representation_Learning_with_Relation_Awareness,HINormer_Representation_Learning_On_Heterogeneous_Information_Networks}.
 
-This line of work motivates our plan to move beyond a single homogeneous graph. For this competition, author-author edges can reveal research communities, paper-paper citation edges can reveal topic and influence structure, and author-paper edges provide the target recommendation relation. A relation-aware model can assign different roles to these edge types instead of mixing them indiscriminately. At the same time, recent efficient heterogeneous graph methods remind us to balance model expressiveness with training cost, since the graph contains nearly 80,000 paper nodes.
+This line of work motivates our plan to move beyond a single homogeneous graph. For this competition, author-author edges can reveal research communities, paper-paper citation edges can reveal topic and influence structure, and author-paper edges provide the target recommendation relation. A relation-aware model can assign different roles to these edge types instead of mixing them indiscriminately. Work on heterogeneous graph contrastive learning and neighborhood-based interaction models for recommendation also shows that heterogeneous side relations can be useful for recommendation when their semantics are modeled carefully \cite{Heterogeneous_Graph_Contrastive_Learning_for_Recommendation,An_Efficient_Neighborhood_based_Interaction_Model_for_Recommendation_on_Heterogeneous_Graph}. At the same time, recent efficient heterogeneous graph methods remind us to balance model expressiveness with training cost, since the graph contains nearly 80,000 paper nodes.
 
 \paragraph{Academic paper and citation recommendation.}
-Scholarly recommendation has been studied through citation recommendation, paper recommendation, venue recommendation, and citation-network link prediction. Early citation recommendation work framed the problem as recommending references for a manuscript or query context. Later methods incorporated citation network embeddings, topic models, semantic paper representations, and graph neural networks. For example, graph neural collaborative topic models combine topic modeling with GNNs for explainable citation recommendation \cite{gnctm}, while citation network embedding methods and recent temporal GNN methods model citation structure for paper recommendation \cite{citation-embedding,temporal-paper-rec}.
+Scholarly recommendation has been studied through citation recommendation, paper recommendation, venue recommendation, and citation-network link prediction. Early and graph-based academic recommendation work used citation structure to help researchers retrieve related papers \cite{On_the_recommending_of_citations_for_research_papers,Recommendation_on_Academic_Networks_using_Direction_Aware_Citation_Analysis}. Later methods incorporated citation network embeddings, topic models, semantic paper representations, and graph neural networks. For example, graph neural collaborative topic models combine topic modeling with GNNs for explainable citation recommendation \cite{Graph_Neural_Collaborative_Topic_Model_for_Citation_Recommendation}, while citation network embedding methods and recent temporal GNN methods model citation structure for paper recommendation \cite{Enhancing_citation_recommendation_using_citation_network_embedding,Temporal_Graph_Neural_Network_Powered_Paper_Recommendation_on_Dynamic_Citation_Networks}.
 
-These studies are close to our task because they operate on academic entities and citation structure. However, many citation recommendation papers predict paper-paper citation links or rank candidate references for a query document, while our competition asks for binary author-paper recommendation. Therefore, our method should adapt ideas from citation recommendation but focus on the author-paper bipartite relation. The key research gap is how to combine paper semantics, author collaboration communities, citation structure, and observed author-paper links into a robust binary classifier under anonymous and sparse data constraints.
+These studies are close to our task because they operate on academic entities and citation structure. Some recent works explicitly combine content features with citation-network link prediction or formulate citation recommendation as edge prediction in a heterogeneous bibliographic network \cite{Scientific_paper_recommender_system_using_deep_learning_and_link_prediction_in_citation_network,Citation_Recommendation_as_Edge_Prediction_in_Heterogeneous_Bibliographic_Network}. However, many citation recommendation papers predict paper-paper citation links or rank candidate references for a query document, while our competition asks for binary author-paper recommendation. Therefore, our method should adapt ideas from citation recommendation but focus on the author-paper bipartite relation. The key research gap is how to combine paper semantics, author collaboration communities, citation structure, and observed author-paper links into a robust binary classifier under anonymous and sparse data constraints.
 
 \section{Research Plan}
 
@@ -139,58 +139,7 @@ If the full relation-aware heterogeneous GNN is difficult to train or too slow, 
 
 These options reduce implementation risk while still using the provided data legally and reproducibly. We will not use external datasets or pretrained models, following the competition rules. All experiments will be built from the provided files so that the final results can be reproduced by the course staff.
 
-\begin{thebibliography}{10}
-
-\bibitem{lightgcn}
-Xiangnan He, Kuan Deng, Xiang Wang, Yan Li, Yongdong Zhang, and Meng Wang.
-\newblock LightGCN: Simplifying and Powering Graph Convolution Network for Recommendation.
-\newblock In \emph{SIGIR}, 2020.
-
-\bibitem{gcmc}
-Rianne van den Berg, Thomas N. Kipf, and Max Welling.
-\newblock Graph Convolutional Matrix Completion.
-\newblock \emph{arXiv preprint arXiv:1706.02263}, 2017.
-
-\bibitem{gnnrec-survey}
-Shiwen Wu, Fei Sun, Wentao Zhang, Xu Xie, and Bin Cui.
-\newblock Graph Neural Networks in Recommender Systems: A Survey.
-\newblock \emph{ACM Computing Surveys}, 2022.
-
-\bibitem{magnn}
-Xinyu Fu, Jiani Zhang, Ziqiao Meng, and Irwin King.
-\newblock MAGNN: Metapath Aggregated Graph Neural Network for Heterogeneous Graph Embedding.
-\newblock In \emph{WWW}, 2020.
-
-\bibitem{hgt}
-Ziniu Hu, Yuxiao Dong, Kuansan Wang, and Yizhou Sun.
-\newblock Heterogeneous Graph Transformer.
-\newblock In \emph{WWW}, 2020.
-
-\bibitem{rhgnn}
-Zhihong Chen, Yishi Xu, Feiyang Wang, Yu Zhang, and Huixin Liu.
-\newblock Heterogeneous Graph Representation Learning with Relation Awareness.
-\newblock \emph{IEEE Transactions on Knowledge and Data Engineering}, 2022.
-
-\bibitem{hinormer}
-Jie Wei, Xiangnan He, Xiaoshuang Chen, and Tat-Seng Chua.
-\newblock HINormer: Representation Learning on Heterogeneous Information Networks with Graph Transformer.
-\newblock In \emph{WWW}, 2023.
-
-\bibitem{gnctm}
-Qianqian Xie, Yutao Zhu, Jimin Huang, Pan Du, and Jian-Yun Nie.
-\newblock Graph Neural Collaborative Topic Model for Citation Recommendation.
-\newblock \emph{ACM Transactions on Information Systems}, 2022.
-
-\bibitem{citation-embedding}
-Chanathip Pornprasit, Xin Liu, Pattararat Kiattipadungkul, Natthawut Kertkeidkachorn, Kyoung-Sook Kim, Thanapon Noraset, Saeed-Ul Hassan, and Suppawong Tuarob.
-\newblock Enhancing Citation Recommendation Using Citation Network Embedding.
-\newblock \emph{Scientometrics}, 2022.
-
-\bibitem{temporal-paper-rec}
-Junhao Shen, Mohammad Ausaf Ali Haqqani, Beichen Hu, Cheng Huang, Xihao Xie, Tsengdar Lee, and Jia Zhang.
-\newblock Temporal Graph Neural Network-Powered Paper Recommendation on Dynamic Citation Networks.
-\newblock \emph{arXiv preprint arXiv:2408.15371}, 2024.
-
-\end{thebibliography}
+\bibliographystyle{plain}
+\bibliography{proposal}
 
 \end{document}
