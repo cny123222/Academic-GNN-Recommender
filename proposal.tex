@@ -3,7 +3,6 @@
 \usepackage[margin=1in]{geometry}
 \usepackage{amsmath}
 \usepackage{booktabs}
-\usepackage{enumitem}
 \usepackage{hyperref}
 \usepackage{xcolor}
 
@@ -22,7 +21,7 @@
 \maketitle
 
 \begin{abstract}
-This project studies academic paper recommendation as a link prediction problem on a heterogeneous academic network. Given anonymous authors, papers, author-paper citation records, coauthor relations, paper citation relations, and 512-dimensional paper features, the goal is to predict whether each author-paper pair in the test set should be recommended. We plan to build a competitive recommendation pipeline around heterogeneous graph neural networks, strong graph-based baselines, realistic validation, hard negative sampling, and lightweight model ensembling. The proposed approach aims to exploit not only observed author-paper interactions, but also author collaboration structure, paper citation structure, and semantic paper features.
+This project studies academic paper recommendation as a link prediction problem on a heterogeneous academic network. Given anonymous authors, papers, author-paper citation records, coauthor relations, paper citation relations, and 512-dimensional paper features, the goal is to predict whether each author-paper pair in the test set should be recommended. We propose to model the data as a relation-aware heterogeneous graph and to learn author and paper representations for binary link prediction. The planned system combines heterogeneous graph neural networks with calibrated validation, hard negative sampling, and lightweight score fusion, aiming to exploit author collaboration structure, paper citation structure, and semantic paper features in a reproducible competition setting.
 \end{abstract}
 
 \section{Introduction}
@@ -52,56 +51,27 @@ These studies are close to our task because they operate on academic entities an
 
 \section{Research Plan}
 
-\subsection{Problem Formulation and Data Processing}
+\subsection{Graph Construction and Validation}
 
-We will construct a heterogeneous graph with two node types, author and paper. The graph will contain the following edge types:
-\begin{itemize}[leftmargin=*]
-    \item \textbf{Author-paper edges}: observed training pairs from \texttt{bipartite\_train\_ann.txt}. These are the positive recommendation links.
-    \item \textbf{Author-author edges}: collaboration pairs from \texttt{author\_file\_ann.txt}. These edges provide community and neighborhood information for authors.
-    \item \textbf{Paper-paper edges}: citation pairs from \texttt{paper\_file\_ann.txt}. These edges provide topical and structural information for papers.
-\end{itemize}
+We formulate the task as supervised link prediction on a heterogeneous graph $\mathcal{G}=(\mathcal{V},\mathcal{E})$ with two node types, authors and papers. The observed author-paper pairs in \texttt{bipartite\_train\_ann.txt} define the target relation and are treated as positive recommendation links. The coauthor pairs in \texttt{author\_file\_ann.txt} and citation pairs in \texttt{paper\_file\_ann.txt} are incorporated as auxiliary relations, so that author representations can receive information from collaboration communities and paper representations can receive information from citation neighborhoods. Paper nodes are initialized with the provided 512-dimensional features in \texttt{feature.pkl}; author nodes, for which no attributes are provided, are represented by trainable embeddings that are updated through message passing.
 
-Paper nodes will use the provided 512-dimensional features from \texttt{feature.pkl}. Since author features are not provided, author representations will be initialized as trainable embeddings and updated through message passing. For validation, we will split observed author-paper edges into training and validation positives, then generate validation negatives from unobserved author-paper pairs. To make validation more reliable for leaderboard tuning, we will compare random negatives with harder negatives sampled from nearby paper neighborhoods or popular papers.
+A reliable validation protocol is central to this project because the public leaderboard may not fully reflect the hidden test distribution. We will hold out a subset of observed author-paper links as validation positives and sample unobserved author-paper pairs as validation negatives. In addition to uniformly sampled negatives, we will construct hard negatives from papers close to the author in the coauthor or citation neighborhood. This design is intended to approximate the final binary classification setting more closely than a purely random split and to reduce the risk of selecting a model that performs well only on easy negatives.
 
-\subsection{Baselines}
+\subsection{Model Design}
 
-We will first implement and evaluate several baselines to establish reliable reference points:
-\begin{enumerate}[leftmargin=*]
-    \item \textbf{Popularity baseline}: recommend papers based on citation or author-paper degree.
-    \item \textbf{Feature similarity baseline}: represent an author by the average feature vector of papers linked to the author, then score candidate papers using cosine similarity.
-    \item \textbf{Graph heuristic baseline}: use common-neighbor style scores through author-paper, coauthor, and citation neighborhoods.
-    \item \textbf{Starter GNN baseline}: use the current heterogeneous mean-aggregation notebook as a reproducible neural baseline.
-\end{enumerate}
+We will begin with several simple baselines to separate the contribution of graph structure from that of model complexity. A popularity baseline will score papers by citation or author-paper degree, a feature-similarity baseline will represent each author by the average feature vector of linked papers, and a graph-heuristic baseline will combine local neighborhood signals over author-paper, author-author, and paper-paper relations. The current starter notebook, which implements a heterogeneous mean-aggregation model with negative sampling and cosine scoring, will serve as the initial neural baseline.
 
-These baselines are important because leaderboard competitions can be sensitive to thresholding and data leakage assumptions. A simple but well-calibrated baseline may outperform an unstable deep model, so each stronger model will be compared against these references.
-
-\subsection{Main Model}
-
-Our main model will be a relation-aware heterogeneous GNN. Each node type will have its own input projection, and each edge type will have relation-specific message transformation. The model will perform several layers of message passing over author-paper, paper-author, author-author, and paper-paper relations. Given an author embedding $h_a$ and a paper embedding $h_p$, the link score will be computed using a small decoder:
+The main proposed model is a relation-aware heterogeneous GNN. Each node type will have its own input projection, and each edge type will have a relation-specific message transformation. The model will propagate information over author-paper, paper-author, author-author, and paper-paper relations, allowing the learned representations to encode both collaborative and citation-based evidence. Given an author embedding $h_a$ and a paper embedding $h_p$, the link score will be computed using a small decoder:
 \[
     s(a,p) = \text{MLP}([h_a, h_p, h_a \odot h_p, |h_a - h_p|]).
 \]
-This decoder is more flexible than pure cosine similarity because it can learn asymmetric and feature-interaction patterns. We will train the model with binary cross-entropy or pairwise ranking loss, depending on validation performance.
+Compared with cosine similarity, this decoder can learn feature interactions and asymmetric compatibility patterns between authors and papers. We will train the model with binary cross-entropy or pairwise ranking loss, and we will tune the decision threshold on validation scores rather than fixing it at 0.5. As a computationally efficient alternative, we will also implement a LightGCN-style model on the author-paper bipartite graph. Its score can be used as a standalone prediction or fused with the heterogeneous GNN score. If validation indicates that auxiliary relations are useful but noisy, we will further test relation attention inspired by HGT so that the model can adaptively weight different edge types.
 
-We will also test a LightGCN-style model on the author-paper bipartite graph. This model is computationally simple and often strong for recommendation. Its scores can be used either as a standalone baseline or as one component in an ensemble. If time permits, we will add relation attention inspired by HGT, allowing the model to learn which relation types are most useful for each target node.
+\subsection{Experimental Protocol}
 
-\subsection{Training Strategy}
+The experimental process will emphasize reproducibility and leaderboard robustness. All runs will use fixed random seeds, explicitly recorded train-validation splits, and the same candidate-generation protocol for validation. During training, positive author-paper links will be paired with balanced negative samples, and the effect of hard negative sampling will be measured separately. We will monitor accuracy, precision, recall, F1, ROC-AUC, and PR-AUC on validation data, while keeping continuous scores for calibration and final threshold selection. Since the official submission requires binary labels, the final prediction file will be produced only after threshold tuning on validation scores.
 
-The training pipeline will emphasize robust validation and leaderboard-oriented tuning:
-\begin{itemize}[leftmargin=*]
-    \item Use fixed random seeds and clear train-validation splits for reproducibility.
-    \item Train with balanced positive and negative mini-batches.
-    \item Add hard negatives, such as papers cited by neighboring authors or papers close in the citation graph but not linked to the target author.
-    \item Tune threshold on validation data instead of using a fixed threshold of 0.5.
-    \item Track metrics such as accuracy, precision, recall, F1, ROC-AUC, and PR-AUC when labels are available in validation.
-    \item Calibrate final scores and compare single-model submission with a small ensemble.
-\end{itemize}
-
-The final submission requires only binary predictions, but we will keep continuous scores internally. This allows threshold tuning and ensembling. A simple ensemble may combine relation-aware GNN scores, LightGCN scores, feature similarity scores, and popularity priors.
-
-\subsection{Experimental Schedule}
-
-The project will be developed in stages. First, we will reproduce the starter notebook and create a stable local validation split. Second, we will implement non-neural baselines to understand the strength of paper features, popularity, and local graph structure. Third, we will train the LightGCN-style and relation-aware heterogeneous GNN models. Finally, we will perform ablation studies and leaderboard-oriented threshold tuning. Table~\ref{tab:schedule} summarizes the planned experiments.
+We will also conduct ablation studies to quantify the utility of each information source. In particular, we will compare models without coauthor edges, without citation edges, without paper semantic features, and without the MLP decoder. These ablations will clarify whether the final improvement comes from heterogeneous relations, content features, or score calibration. For the leaderboard setting, we will consider a lightweight ensemble that averages normalized scores from the heterogeneous GNN, LightGCN, feature similarity, and graph heuristics, but only if validation results show consistent gains. Table~\ref{tab:schedule} summarizes the planned experimental stages.
 
 \begin{table}[h]
 \centering
@@ -128,16 +98,9 @@ From an analysis perspective, we expect to learn which sources of information co
 
 \section{Options and Backup Plan}
 
-If the full relation-aware heterogeneous GNN is difficult to train or too slow, we will use the following backup strategies:
+The main risk is that a full relation-aware heterogeneous GNN may be slower or less stable than expected, especially if the auxiliary relations introduce noise. In that case, the first backup is a LightGCN-style model on the author-paper bipartite graph, which is simpler and often strong for collaborative filtering. If neural models are unstable, we will fall back to a calibrated feature-similarity model in which each author is represented by the mean feature vector of linked papers. A graph-heuristic model based on paper popularity, author history size, coauthor neighborhoods, and citation neighborhoods will provide an additional non-neural fallback.
 
-\begin{enumerate}[leftmargin=*]
-    \item \textbf{LightGCN backup}: train a lightweight propagation model on the author-paper bipartite graph. This is fast, stable, and often competitive for recommendation.
-    \item \textbf{Feature-similarity backup}: represent each author by the average of linked paper features and classify candidates by cosine similarity with threshold tuning.
-    \item \textbf{Graph-heuristic backup}: combine paper popularity, author history size, coauthor signals, and citation-neighborhood signals using a simple weighted score.
-    \item \textbf{Ensemble backup}: if no single model is clearly best, average normalized scores from the GNN, LightGCN, and heuristic models, then tune a validation threshold.
-\end{enumerate}
-
-These options reduce implementation risk while still using the provided data legally and reproducibly. We will not use external datasets or pretrained models, following the competition rules. All experiments will be built from the provided files so that the final results can be reproduced by the course staff.
+These backup models are not merely emergency alternatives; they also provide useful components for score fusion. If no single model is clearly dominant, we will average normalized scores from the strongest heterogeneous GNN, LightGCN, and heuristic models, then select a validation threshold for the final binary submission. All options use only the provided files and do not rely on external datasets or pretrained models, which keeps the project consistent with the competition rules and reproducible for course evaluation.
 
 \bibliographystyle{plain}
 \bibliography{proposal}
