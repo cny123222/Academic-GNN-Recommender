@@ -64,7 +64,7 @@ Recent academic recommendation models increasingly use heterogeneous bibliograph
 
 \subsection{Graph Construction and Validation}
 
-We plan to formulate the task as supervised link prediction on a heterogeneous graph $\mathcal{G}=(\mathcal{V},\mathcal{E})$ with two node types, authors and papers. The observed author-paper pairs in \texttt{bipartite\_train\_ann.txt} will define the target relation and will be treated as positive recommendation links. The coauthor pairs in \texttt{author\_file\_ann.txt} and citation pairs in \texttt{paper\_file\_ann.txt} will be incorporated as auxiliary relations, so that author representations can receive information from collaboration communities and paper representations can receive information from citation neighborhoods. This design follows the intuition of heterogeneous graph methods that relation types should be modeled explicitly rather than collapsed into a single homogeneous adjacency matrix \cite{MAGNN_Metapath_Aggregated_Graph_Neural_Network,Heterogeneous_Graph_Transformer,HINormer_Representation_Learning_On_Heterogeneous_Information_Networks}. Paper nodes will be initialized with the provided 512-dimensional features in \texttt{feature.pkl}; author nodes, for which no attributes are provided, will initially be represented by trainable embeddings that are updated through message passing.
+We plan to formulate the task as supervised link prediction on a heterogeneous graph $\mathcal{G}=(\mathcal{V},\mathcal{E})$ with two node types, authors and papers. The observed author-paper pairs will define the target relation and will be treated as positive recommendation links. Coauthor relations and paper citation relations will be incorporated as auxiliary edges, so that author representations can receive information from collaboration communities and paper representations can receive information from citation neighborhoods. This design follows the intuition of heterogeneous graph methods that relation types should be modeled explicitly rather than collapsed into a single homogeneous adjacency matrix \cite{MAGNN_Metapath_Aggregated_Graph_Neural_Network,Heterogeneous_Graph_Transformer,HINormer_Representation_Learning_On_Heterogeneous_Information_Networks}. Paper nodes will be initialized with the provided 512-dimensional features, while author nodes, for which no attributes are provided, will initially be represented by trainable embeddings that are updated through message passing.
 
 A reliable validation protocol is central to this project because the public leaderboard may not fully reflect the hidden test distribution. We will hold out a subset of observed author-paper links as validation positives and sample unobserved author-paper pairs as validation negatives. In addition to uniformly sampled negatives, we will construct hard negatives from papers close to the author in the coauthor or citation neighborhood. This design is intended to approximate the final binary classification setting more closely than a purely random split and to reduce the risk of selecting a model that performs well only on easy negatives. Similar concerns arise in link recommendation and citation recommendation, where exposure bias, local citation proximity, and graph topology can strongly affect measured performance \cite{Correcting_Exposure_Bias_for_Link_Recommendation,Enhancing_citation_recommendation_using_citation_network_embedding}.
 
@@ -121,9 +121,13 @@ We will also conduct ablation studies, if time permits, to quantify the utility 
 \]
 where the weights $\lambda_i$ will be selected on the validation set. This ensemble will be used only if validation results show consistent gains. Table~\ref{tab:schedule} summarizes the planned experimental stages.
 
-\begin{table}[h]
+\begin{table}[t]
 \centering
-\begin{tabular}{lll}
+\caption{Planned experimental stages.}
+\label{tab:schedule}
+\small
+\setlength{\tabcolsep}{8pt}
+\begin{tabular}{cll}
 \toprule
 Stage & Goal & Main output \\
 \midrule
@@ -134,8 +138,6 @@ Stage & Goal & Main output \\
 5 & Final submission & Calibrated or ensembled Kaggle prediction file \\
 \bottomrule
 \end{tabular}
-\caption{Planned experimental stages.}
-\label{tab:schedule}
 \end{table}
 
 \section{Expected Outcome}
