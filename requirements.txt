@@ -1,0 +1,20 @@
+# Core dependencies for the Academic-GNN-Recommender pipeline.
+#
+# IMPORTANT (GPU machine): install a CUDA-matched torch build FIRST, e.g.
+#   pip install torch --index-url https://download.pytorch.org/whl/cu121
+# then install the rest below. The pipeline only uses torch_geometric's
+# pure-Python HeteroData container (no compiled torch-scatter/torch-sparse ops),
+# so a plain `pip install torch_geometric` is sufficient.
+#
+# Verified working locally with: python 3.10, torch 2.3.0, torch_geometric 2.7.0.
+
+torch>=2.2
+torch_geometric>=2.5
+numpy>=1.24
+pandas>=2.0
+scikit-learn>=1.3
+
+# Kaggle submission CLI (>=1.8 / 2.x) requires Python >= 3.11 and reads the
+# KGAT access token from ~/.kaggle/access_token. Install in a SEPARATE env if
+# your training env is on Python <= 3.10:
+#   pip install "git+https://github.com/Kaggle/kaggle-api.git"
