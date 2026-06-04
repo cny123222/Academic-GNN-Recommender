@@ -118,8 +118,8 @@ class Config:
     # Scoring / submission
     score_batch_size: int = 200_000
     # Threshold tuning metric for the val threshold / submission ("accuracy" or "f1").
-    # The Kaggle leaderboard scores binary {0,1} labels, so accuracy is the default.
-    tune_metric: str = "accuracy"
+    # The Kaggle leaderboard metric is F1-Score, so F1 is the default.
+    tune_metric: str = "f1"
     # Metric for early stopping / best-epoch selection. Kept as a threshold-free
     # ranking metric ("roc_auc") because accuracy on a ~balanced val set is noisy
     # and triggers premature early stopping even while ranking quality improves.

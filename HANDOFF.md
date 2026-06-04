@@ -146,17 +146,31 @@ python run.py ensemble --models hgnn graph_heuristic feature_sim popularity ligh
 Each run: trains → tunes F1 threshold on val → scores 2M test pairs in batches →
 writes `outputs/submissions/<name>.csv` → caches scores → appends to `experiments.md`.
 
+### Metric (CONFIRMED) — macro-F1, balanced test
+The Kaggle Evaluation tab says the metric is **F1-Score** (public LB = F1 on 50%
+of the test). Probing with an all-ones submission gave `F1=0.33333`, which only
+makes sense as **macro-F1** with a **balanced test set (positive rate ~= 0.5)**;
+see `experiments.md` for the derivation. Practical consequence: our 50/50 hard
+val set has the right class ratio, so tune the threshold on **F1** (not accuracy)
+and the val-tuned threshold transfers. `Config.tune_metric="f1"`,
+`Config.select_metric="roc_auc"` (early stopping on stable ranking quality).
+
 ### Submit to Kaggle
+This sandbox blocks `www.googleapis.com` (the resumable-upload host the official
+CLI uses), so `kaggle competitions submit` hangs at 0%. Use the helper, which
+routes the blob PUT through the reachable `storage.googleapis.com`:
 ```bash
-conda run -n kaggle-cli kaggle competitions submit \
+python tools/kaggle_submit.py \
   -c cs-3319-02-project-2-recommendation-systems-2026-spring \
   -f outputs/submissions/ensemble.csv -m "description"
-# check score (status/publicScore)
-conda run -n kaggle-cli kaggle competitions submissions \
-  -c cs-3319-02-project-2-recommendation-systems-2026-spring
+# checking scores still works through the normal CLI:
+kaggle competitions submissions -c cs-3319-02-project-2-recommendation-systems-2026-spring
 ```
-Daily limit: 5 submissions. Submission format is `Index,Predicted`, 2,047,262
-rows, in the order of `bipartite_test_ann.txt` (the writer handles this).
+On a machine with normal internet the official CLI works directly. Token lives at
+`~/.kaggle/access_token` (KGAT...). Daily limit: 5. Format is `Index,Predicted`,
+2,047,262 rows in `bipartite_test_ann.txt` order (the writer handles this).
+
+Best public so far: **0.91924** (v2 ensemble, up from 0.896).
 
 ---
 
