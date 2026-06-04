@@ -113,7 +113,7 @@ def build_parser() -> argparse.ArgumentParser:
     common.add_argument("--seed", type=int, default=0)
     common.add_argument("--device", type=str, default=None,
                         help="force device (cuda/mps/cpu); default auto")
-    common.add_argument("--tune-metric", choices=["accuracy", "f1"], default=None,
+    common.add_argument("--tune-metric", choices=["accuracy", "f1", "macro_f1"], default=None,
                         help="metric for val threshold / model selection (default: config)")
     common.add_argument("--target-pos-rate", type=float, default=None,
                         help="calibrate final test threshold to predict this fraction positive")
@@ -137,6 +137,18 @@ def build_parser() -> argparse.ArgumentParser:
     h.add_argument("--patience", type=int, default=None,
                    help="early-stopping patience (epochs without selection-metric gain)")
     h.add_argument("--lr", type=float, default=None, help="learning rate")
+    h.add_argument("--batch-size", type=int, default=None,
+                   help="train edge minibatch size (default: full batch over all positives)")
+    h.add_argument("--full-batch", action="store_true",
+                   help="use all training positives in one batch per step (default behavior)")
+    h.add_argument("--lr-schedule", choices=["none", "cosine"], default="cosine",
+                   help="learning-rate schedule (default cosine)")
+    h.add_argument("--grad-clip", type=float, default=1.0,
+                   help="gradient-norm clip (0 to disable)")
+    h.add_argument("--neg-ratio", type=int, default=None,
+                   help="negatives per positive during training")
+    h.add_argument("--tag", type=str, default=None,
+                   help="cache/submission name suffix, e.g. s1 -> hgnn_s1 (for ensembling variants)")
     h.set_defaults(func=run_hgnn)
 
     g = sub.add_parser("lightgcn", parents=[common], help="train LightGCN")
@@ -149,8 +161,12 @@ def build_parser() -> argparse.ArgumentParser:
     e.add_argument("--models", nargs="+", required=True,
                    help="cached score names, e.g. hgnn feature_sim graph_heuristic")
     e.add_argument("--step", type=float, default=0.1)
-    e.add_argument("--tune-metric", choices=["accuracy", "f1"], default="accuracy",
+    e.add_argument("--tune-metric", choices=["accuracy", "f1", "macro_f1"], default="accuracy",
                    help="metric for weight search / val threshold (default accuracy)")
+    e.add_argument("--method", choices=["auto", "grid", "greedy"], default="auto",
+                   help="weight search: grid (<=5 models) or greedy selection (many models)")
+    e.add_argument("--rounds", type=int, default=60,
+                   help="greedy selection rounds")
     e.add_argument("--target-pos-rate", type=float, default=None,
                    help="calibrate final test threshold to predict this fraction positive")
     e.set_defaults(func=run_ensemble_cmd)

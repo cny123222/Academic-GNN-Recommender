@@ -12,6 +12,7 @@ Scores are continuous; thresholding happens later via validation tuning.
 from __future__ import annotations
 
 import numpy as np
+import scipy.sparse as sp
 import torch
 
 from .data import RawData
@@ -136,8 +137,125 @@ class GraphHeuristicBaseline(Baseline):
         return out
 
 
+class StructuralBaseline(Baseline):
+    """Vectorized structural link-prediction scores over two common-neighbour paths.
+
+    For a candidate (author ``a``, paper ``p``) we accumulate evidence along:
+      * the **coauthor path** ``a -coauthor- c -referenced- p`` (common neighbour
+        is author ``c``), and
+      * the **citation path** ``a -referenced- q -cites- p`` (common neighbour is
+        paper ``q``).
+
+    Each common neighbour is weighted by the chosen index:
+      * ``adamic_adar``: ``1 / log(deg)`` -- rare hubs count more,
+      * ``resource_allocation``: ``1 / deg`` -- even sharper hub penalty,
+      * ``jaccard``: ``|common| / |union|`` -- size-normalized overlap.
+
+    Everything is expressed as sparse matrix products, so scoring the full 2M
+    test pairs is fast (grouped per author, one sparse row-matmul each).
+    """
+
+    variant = "adamic_adar"
+
+    def fit(self, raw: RawData, train_pos: np.ndarray) -> "StructuralBaseline":
+        A, P = raw.num_authors, raw.num_papers
+        self.num_papers = P
+
+        # author -> paper references (binary)
+        R = sp.csr_matrix(
+            (np.ones(len(train_pos)), (train_pos[:, 0], train_pos[:, 1])),
+            shape=(A, P),
+        )
+        R.sum_duplicates()
+        R.data[:] = 1.0
+
+        # coauthor adjacency (symmetric, binary)
+        co = np.concatenate([raw.coauthor, raw.coauthor[:, [1, 0]]], axis=0)
+        C = sp.csr_matrix((np.ones(len(co)), (co[:, 0], co[:, 1])), shape=(A, A))
+        C.sum_duplicates()
+        C.data[:] = 1.0
+
+        # citation adjacency (symmetric, binary)
+        ci = np.concatenate([raw.citation, raw.citation[:, [1, 0]]], axis=0)
+        Cite = sp.csr_matrix((np.ones(len(ci)), (ci[:, 0], ci[:, 1])), shape=(P, P))
+        Cite.sum_duplicates()
+        Cite.data[:] = 1.0
+
+        self.R, self.C, self.Cite = R.tocsr(), C.tocsr(), Cite.tocsr()
+
+        # common-neighbour degrees:
+        #   coauthor path neighbour = author c -> its reference count
+        #   citation path neighbour = paper q -> its citation degree
+        self.author_refdeg = np.asarray(R.sum(axis=1)).ravel()   # (A,)
+        self.paper_citedeg = np.asarray(Cite.sum(axis=1)).ravel()  # (P,)
+        # endpoint sizes (for jaccard unions)
+        self.n_coauthors = np.asarray(C.sum(axis=1)).ravel()      # (A,)
+        self.n_referencers = np.asarray(R.sum(axis=0)).ravel()    # (P,)
+
+        if self.variant in ("adamic_adar", "resource_allocation"):
+            if self.variant == "adamic_adar":
+                wc = 1.0 / np.log(np.clip(self.author_refdeg, np.e, None))
+                wq = 1.0 / np.log(np.clip(self.paper_citedeg, np.e, None))
+            else:  # resource_allocation
+                wc = 1.0 / np.clip(self.author_refdeg, 1.0, None)
+                wq = 1.0 / np.clip(self.paper_citedeg, 1.0, None)
+            # fold neighbour weights into the middle of each path product
+            self.Cw = C.multiply(wc[np.newaxis, :]).tocsr()       # A x A
+            self.Rw = R.multiply(wq[np.newaxis, :]).tocsr()       # A x P
+        return self
+
+    def _author_vectors(self, a: int) -> tuple[np.ndarray, np.ndarray]:
+        """Return (coauthor_path, citation_path) dense score vectors over papers."""
+        if self.variant in ("adamic_adar", "resource_allocation"):
+            co_vec = np.asarray((self.Cw[a] @ self.R).todense()).ravel()
+            ci_vec = np.asarray((self.Rw[a] @ self.Cite).todense()).ravel()
+            return co_vec, ci_vec
+        # jaccard: counts then size-normalized
+        cn_co = np.asarray((self.C[a] @ self.R).todense()).ravel()       # over papers
+        cn_ci = np.asarray((self.R[a] @ self.Cite).todense()).ravel()
+        union_co = self.n_coauthors[a] + self.n_referencers - cn_co
+        co_vec = np.divide(cn_co, union_co, out=np.zeros_like(cn_co), where=union_co > 0)
+        # citation union: a's referenced papers + p's citation neighbours - overlap
+        n_aref = float(self.author_refdeg[a])
+        union_ci = n_aref + self.paper_citedeg - cn_ci
+        ci_vec = np.divide(cn_ci, union_ci, out=np.zeros_like(cn_ci), where=union_ci > 0)
+        return co_vec, ci_vec
+
+    def score(self, pairs: np.ndarray) -> np.ndarray:
+        authors = pairs[:, 0].astype(np.int64)
+        papers = pairs[:, 1].astype(np.int64)
+        out = np.zeros(len(pairs), dtype=np.float64)
+        order = np.argsort(authors, kind="stable")
+        a_sorted = authors[order]
+        uniq, starts = np.unique(a_sorted, return_index=True)
+        ends = np.append(starts[1:], len(a_sorted))
+        for a, s, e in zip(uniq.tolist(), starts, ends):
+            idx = order[s:e]
+            co_vec, ci_vec = self._author_vectors(int(a))
+            out[idx] = co_vec[papers[idx]] + ci_vec[papers[idx]]
+        return out
+
+
+class AdamicAdarBaseline(StructuralBaseline):
+    name = "adamic_adar"
+    variant = "adamic_adar"
+
+
+class ResourceAllocationBaseline(StructuralBaseline):
+    name = "resource_allocation"
+    variant = "resource_allocation"
+
+
+class JaccardBaseline(StructuralBaseline):
+    name = "jaccard"
+    variant = "jaccard"
+
+
 BASELINES: dict[str, type[Baseline]] = {
     PopularityBaseline.name: PopularityBaseline,
     FeatureSimilarityBaseline.name: FeatureSimilarityBaseline,
     GraphHeuristicBaseline.name: GraphHeuristicBaseline,
+    AdamicAdarBaseline.name: AdamicAdarBaseline,
+    ResourceAllocationBaseline.name: ResourceAllocationBaseline,
+    JaccardBaseline.name: JaccardBaseline,
 }

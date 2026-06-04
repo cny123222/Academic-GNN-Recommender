@@ -42,3 +42,46 @@ threshold is near-optimal; further gains must come from a stronger model/ranking
 not threshold tweaks. Submission upload is via `tools/kaggle_submit.py` (the pip
 `kaggle` CLI hangs because this box blocks `www.googleapis.com`; the tool routes
 the blob PUT through the reachable `storage.googleapis.com`).
+
+## Leaderboard campaign v3 2026-06-05 (0.91924 -> 0.92731)
+
+Pushed the model/ranking quality (the only remaining lever) on three fronts:
+
+1. **HGNN training rewrite** (`src/train.py`): full-batch coverage of *all*
+   positives every epoch (vs one random 32k batch), cosine LR decay + grad
+   clipping (kills the late-epoch divergence), configurable `--batch-size /
+   --full-batch / --lr-schedule / --grad-clip / --neg-ratio / --tag`. Single-model
+   val AUC jumped **0.885 -> 0.90-0.91**, val F1 **0.823 -> 0.84-0.845**.
+2. **Vectorized hard negatives** (`src/splits.py`): `sample_hard` precomputes a
+   per-author CSR pool and samples 300k in ~15ms (was a Python per-author loop),
+   so `--hard-frac` is usable at full scale.
+3. **Structural link-prediction baselines** (`src/baselines.py`): Adamic-Adar,
+   resource-allocation, Jaccard over coauthor + citation common-neighbour paths,
+   fully vectorized (sparse matmul, grouped per author). Single-feature val AUC
+   0.81-0.83 — and they add real signal *on a held-out val half*.
+
+Ensemble: 5 HGNN variants (seed 0, shared val split; vary depth/width/hard-frac)
++ AA/RA/Jaccard + popularity + feature_sim, fused by **greedy macro-F1 selection**
+(`--method greedy`, scales past the grid's model limit) and tuned on the true
+leaderboard metric **macro-F1** (added `_best_macro_f1_threshold`). Honest
+model/weight pick used a 50/50 val split (`tools/ensemble_search.py`): the `all`
+set generalized best (held-out macro-F1 **0.8655**), and a frac-pos sweep peaked
+at **~0.46-0.48**, so the final submission is calibrated to **frac 0.47**.
+
+| submission | frac_pred_pos | public macro-F1 | note |
+|---|---|---|---|
+| ensemble v2 (strong HGNN, F1-tuned) | 0.4605 | 0.91924 | prior best |
+| **ensemble v3 (5xHGNN + struct, greedy macro-F1)** | 0.47 | **0.92731** | **best**; +0.008 over v2 |
+
+Note: public (0.927) sits *above* our hard-negative val (macro-F1 0.866) — the val
+set is deliberately harder than the balanced test, so val is a conservative proxy.
+| 2026-06-04 23:35 | baseline:adamic_adar | seed=0_tune=f1 | 0.7626 | 0.8271 | 0.8541 | 0.3727 | 0.3620 |  | baseline |
+| 2026-06-04 23:36 | baseline:resource_allocation | seed=0_tune=f1 | 0.7512 | 0.8138 | 0.8319 | 0.0127 | 0.4009 |  | baseline |
+| 2026-06-04 23:37 | baseline:jaccard | seed=0_tune=f1 | 0.7475 | 0.8121 | 0.8199 | 0.0132 | 0.3686 |  | baseline |
+| 2026-06-04 23:42 | hgnn_s1 | L3_h128_o128_bce_e793_tune=roc_auc_hardneg0.3 | 0.8417 | 0.9040 | 0.9079 | 0.4652 | 0.4644 |  | best_epoch=793 |
+| 2026-06-04 23:48 | hgnn_s2 | L3_h128_o128_bce_e772_tune=roc_auc_hardneg0.5 | 0.8370 | 0.9011 | 0.9068 | 0.3854 | 0.4551 |  | best_epoch=772 |
+| 2026-06-04 23:54 | hgnn_s4 | L4_h96_o96_bce_e752_tune=roc_auc_hardneg0.3 | 0.8322 | 0.8905 | 0.8869 | 0.5278 | 0.4645 |  | best_epoch=752 |
+| 2026-06-04 23:54 | hgnn_s3 | L2_h128_o128_bce_e757_tune=roc_auc_hardneg0.2 | 0.8409 | 0.9032 | 0.9079 | 0.4363 | 0.4502 |  | best_epoch=757 |
+| 2026-06-05 00:04 | hgnn_s5 | L3_h160_o160_bce_e742_tune=roc_auc_hardneg0.4 | 0.8448 | 0.9086 | 0.9173 | 0.4892 | 0.4532 |  | best_epoch=742 |
+| 2026-06-05 00:11 | ensemble | hgnn_s1:0.01+hgnn_s3:0.01+hgnn_s5:0.03+resource_allocation:0.69+jaccard:0.17+popularity:0.05+feature_sim:0.03_tune=macro_f1 | 0.8618 | 0.9224 | 0.9344 | 0.0752 | 0.4262 |  | weighted score fusion |
+| 2026-06-05 00:15 | ensemble | hgnn_s1:0.01+hgnn_s3:0.01+hgnn_s5:0.03+resource_allocation:0.69+jaccard:0.17+popularity:0.05+feature_sim:0.03_tune=macro_f1_pr0.47 | 0.8618 | 0.9224 | 0.9344 | 0.0752 | 0.4700 | 0.92731 | v3 ensemble; best so far (+0.008 over v2) |

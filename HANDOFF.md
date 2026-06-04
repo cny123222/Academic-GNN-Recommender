@@ -170,7 +170,15 @@ On a machine with normal internet the official CLI works directly. Token lives a
 `~/.kaggle/access_token` (KGAT...). Daily limit: 5. Format is `Index,Predicted`,
 2,047,262 rows in `bipartite_test_ann.txt` order (the writer handles this).
 
-Best public so far: **0.91924** (v2 ensemble, up from 0.896).
+Best public so far: **0.92731** (v3 ensemble: 5 HGNN variants with the rewritten
+full-batch+cosine+gradclip+hardneg training, AUC 0.90-0.91, + vectorized
+Adamic-Adar/RA/Jaccard structural features, fused by greedy macro-F1 selection and
+calibrated to frac 0.47). Up from v2 0.91924 and v1 0.896. Daily limit (5) reached
+for 2026-06-04. See `experiments.md` "Leaderboard campaign v3" for the full recipe.
+Reproduce: train `hgnn --full-batch --grad-clip 1.0 --hard-frac {0.2..0.5} --tag sN`
+for 5 seeds-of-config, run the 3 structural baselines, then
+`ensemble --models hgnn_s1..s5 adamic_adar resource_allocation jaccard popularity
+feature_sim --tune-metric macro_f1 --method greedy --target-pos-rate 0.47`.
 
 ---
 

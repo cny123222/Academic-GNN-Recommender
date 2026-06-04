@@ -46,10 +46,48 @@ def thresholded_metrics(y_true: np.ndarray, scores: np.ndarray, threshold: float
     pred = (scores >= threshold).astype(np.int64)
     return {
         "f1": float(f1_score(y_true, pred, zero_division=0)),
+        "macro_f1": float(f1_score(y_true, pred, average="macro", zero_division=0)),
         "accuracy": float(accuracy_score(y_true, pred)),
         "precision": float(precision_score(y_true, pred, zero_division=0)),
         "recall": float(recall_score(y_true, pred, zero_division=0)),
     }
+
+
+def _best_macro_f1_threshold(y_true: np.ndarray, scores: np.ndarray) -> ThresholdResult:
+    """Vectorized exact macro-F1-maximizing threshold (one sort + cumsum).
+
+    The leaderboard metric is macro-F1 on a balanced test set, so we maximize the
+    mean of the positive- and negative-class F1 directly. Predicting the top-k by
+    score positive gives TP=cumsum(y); everything else follows in closed form.
+    """
+    y = np.asarray(y_true, dtype=np.float64)
+    s = np.asarray(scores, dtype=np.float64)
+    n = len(s)
+    total_pos = y.sum()
+    total_neg = n - total_pos
+    if total_pos == 0 or total_neg == 0:
+        return ThresholdResult(threshold=float(s.max()) + 1.0, metric="macro_f1", value=0.0)
+
+    order = np.argsort(-s, kind="stable")
+    s_sorted = s[order]
+    y_sorted = y[order]
+    cum_tp = np.cumsum(y_sorted)
+    k = np.arange(1, n + 1)
+    fp = k - cum_tp
+    fn = total_pos - cum_tp
+    tn = total_neg - fp
+    f1_pos = np.where(2 * cum_tp + fp + fn > 0, 2 * cum_tp / (2 * cum_tp + fp + fn), 0.0)
+    f1_neg = np.where(2 * tn + fn + fp > 0, 2 * tn / (2 * tn + fn + fp), 0.0)
+    macro = 0.5 * (f1_pos + f1_neg)
+
+    valid = np.ones(n, dtype=bool)
+    valid[:-1] = s_sorted[:-1] != s_sorted[1:]
+    macro_valid = np.where(valid, macro, -1.0)
+
+    best_i = int(np.argmax(macro_valid))
+    return ThresholdResult(
+        threshold=float(s_sorted[best_i]), metric="macro_f1", value=float(macro[best_i])
+    )
 
 
 def _best_f1_threshold(y_true: np.ndarray, scores: np.ndarray) -> ThresholdResult:
@@ -139,6 +177,8 @@ def best_threshold(
 
     if metric == "f1":
         return _best_f1_threshold(y_true, scores)
+    if metric == "macro_f1":
+        return _best_macro_f1_threshold(y_true, scores)
     if metric == "accuracy":
         return _best_accuracy_threshold(y_true, scores)
     raise ValueError(f"unsupported metric for threshold search: {metric}")

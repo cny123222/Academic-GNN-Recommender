@@ -68,6 +68,8 @@ def _override(cfg: config.Config, args) -> config.Config:
         cfg.patience = args.patience
     if getattr(args, "lr", None) is not None:
         cfg.lr = args.lr
+    if getattr(args, "neg_ratio", None) is not None:
+        cfg.train_neg_ratio = args.neg_ratio
     return cfg
 
 
@@ -111,11 +113,26 @@ def train_hgnn(args) -> None:
     ).to(device)
     print(f"relation_attention={use_attention} author_feat_init={author_feat_init is not None}")
     optimizer = torch.optim.Adam(model.parameters(), lr=cfg.lr, weight_decay=cfg.weight_decay)
+    lr_schedule = getattr(args, "lr_schedule", "cosine") or "cosine"
+    scheduler = (
+        torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=max(cfg.num_epochs, 1))
+        if lr_schedule == "cosine" else None
+    )
+    grad_clip = float(getattr(args, "grad_clip", 1.0) or 0.0)
 
     pos_edges = _to_edge_index(split.train_pos, device)
     sampler = NegativeSampler(raw, raw.train_refs, seed=cfg.seed)
     hard_frac = float(getattr(args, "hard_frac", 0.0) or 0.0)
-    batch = min(cfg.train_edge_batch_size, pos_edges.size(1))
+    neg_ratio = max(1, int(cfg.train_neg_ratio))
+
+    num_pos = pos_edges.size(1)
+    if getattr(args, "full_batch", False) or getattr(args, "batch_size", None) is None:
+        batch = num_pos                      # full coverage in a single step
+    else:
+        batch = min(int(args.batch_size), num_pos)
+    steps_per_epoch = (num_pos + batch - 1) // batch
+    print(f"train edges={num_pos} batch={batch} steps/epoch={steps_per_epoch} "
+          f"neg_ratio={neg_ratio} lr_schedule={lr_schedule} grad_clip={grad_clip}")
 
     val_pairs, val_y = _val_arrays(split)
     val_edge_index = _to_edge_index(val_pairs, device)
@@ -126,29 +143,45 @@ def train_hgnn(args) -> None:
 
     for epoch in range(cfg.num_epochs):
         model.train()
-        optimizer.zero_grad()
+        perm_all = torch.randperm(num_pos, device=device)
+        epoch_loss = 0.0
+        for step in range(steps_per_epoch):
+            optimizer.zero_grad()
+            idx = perm_all[step * batch:(step + 1) * batch]
+            pos_batch = pos_edges[:, idx]
 
-        perm = torch.randperm(pos_edges.size(1), device=device)[:batch]
-        pos_batch = pos_edges[:, perm]
+            # negatives anchored on the positive batch's authors (neg_ratio per pos)
+            anchor_authors = pos_batch[0].detach().cpu().numpy()
+            if neg_ratio > 1:
+                anchor_authors = np.repeat(anchor_authors, neg_ratio)
+            neg_np = _sample_train_negatives(
+                anchor_authors, sampler, hard_frac,
+                cfg.seed + epoch * steps_per_epoch + step,
+            )
+            neg_batch = _to_edge_index(neg_np, device)
 
-        # negatives anchored on the positive batch's authors
-        anchor_authors = pos_batch[0].detach().cpu().numpy()
-        neg_np = _sample_train_negatives(anchor_authors, sampler, hard_frac, cfg.seed + epoch)
-        neg_batch = _to_edge_index(neg_np, device)
+            z_dict = model.encode(data)
+            pos_score = model.score(z_dict, pos_batch)
+            neg_score = model.score(z_dict, neg_batch)
 
-        z_dict = model.encode(data)
-        pos_score = model.score(z_dict, pos_batch)
-        neg_score = model.score(z_dict, neg_batch)
+            if cfg.loss == "ranking":
+                # broadcast each positive against its neg_ratio negatives
+                ps = pos_score.repeat_interleave(neg_ratio) if neg_ratio > 1 else pos_score
+                loss = (cfg.margin - ps + neg_score).clamp(min=0).mean()
+            else:  # bce on logits
+                logits = torch.cat([pos_score, neg_score])
+                labels = torch.cat([torch.ones_like(pos_score), torch.zeros_like(neg_score)])
+                loss = F.binary_cross_entropy_with_logits(logits, labels)
 
-        if cfg.loss == "ranking":
-            loss = (cfg.margin - pos_score + neg_score).clamp(min=0).mean()
-        else:  # bce on logits
-            logits = torch.cat([pos_score, neg_score])
-            labels = torch.cat([torch.ones_like(pos_score), torch.zeros_like(neg_score)])
-            loss = F.binary_cross_entropy_with_logits(logits, labels)
+            loss.backward()
+            if grad_clip > 0:
+                torch.nn.utils.clip_grad_norm_(model.parameters(), grad_clip)
+            optimizer.step()
+            epoch_loss += loss.item()
 
-        loss.backward()
-        optimizer.step()
+        if scheduler is not None:
+            scheduler.step()
+        epoch_loss /= steps_per_epoch
 
         # validation
         model.eval()
@@ -166,7 +199,8 @@ def train_hgnn(args) -> None:
             best_state = copy.deepcopy(model.state_dict())
 
         if epoch % 5 == 0 or improved:
-            print(f"epoch {epoch:03d} loss={loss.item():.4f} "
+            lr_now = optimizer.param_groups[0]["lr"]
+            print(f"epoch {epoch:03d} loss={epoch_loss:.4f} lr={lr_now:.2e} "
                   f"val_{sel_metric}={metrics[sel_metric]:.4f} f1={metrics['f1']:.4f} "
                   f"acc={metrics['accuracy']:.4f} auc={metrics['roc_auc']:.4f} "
                   f"thr={thr.threshold:.3f}{'  *' if improved else ''}")
@@ -190,22 +224,25 @@ def train_hgnn(args) -> None:
     print(f"\nbest val: select_{sel_metric}={metrics[sel_metric]:.4f} f1={metrics['f1']:.4f} "
           f"acc={metrics['accuracy']:.4f} auc={metrics['roc_auc']:.4f} "
           f"pr_auc={metrics['pr_auc']:.4f} thr={thr.threshold:.3f}")
-    save_val("hgnn", val_scores, val_y)
+
+    tag = getattr(args, "tag", None)
+    cache = f"hgnn_{tag}" if tag else "hgnn"
+    save_val(cache, val_scores, val_y)
 
     print("scoring test pairs...")
     test_scores = _score_test(model, z_cpu, raw.test_refs, device, cfg.score_batch_size)
-    save_scores("hgnn", test_scores)
-    save_scores("hgnn__val", val_scores)
+    save_scores(cache, test_scores)
+    save_scores(f"{cache}__val", val_scores)
     save_scores("val__labels", val_y)
     cfg_str = f"L{cfg.num_layers}_h{cfg.hidden_dim}_o{cfg.out_dim}_{cfg.loss}_e{best_epoch}"
     path, stats = make_submission_calibrated(
-        test_scores, thr.threshold, name=f"hgnn_{cfg_str}",
+        test_scores, thr.threshold, name=f"{cache}_{cfg_str}",
         target_pos_rate=cfg.target_pos_rate,
     )
     print(f"submission -> {path}  (frac_pos={stats['frac_pred_pos']:.4f})")
 
     log_experiment({
-        "model": "hgnn",
+        "model": cache,
         "config": cfg_str + f"_tune={sel_metric}"
                   + (f"_hardneg{hard_frac}" if hard_frac else "")
                   + (f"_pr{cfg.target_pos_rate}" if cfg.target_pos_rate else ""),

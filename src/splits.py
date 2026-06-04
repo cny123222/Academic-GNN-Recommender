@@ -117,25 +117,52 @@ class NegativeSampler:
             pool = pool[~np.isin(pool, own)]
         return pool
 
-    def sample_hard(self, authors: np.ndarray) -> np.ndarray:
-        """One hard negative per author; falls back to random when no pool."""
-        authors = authors.astype(np.int64)
-        out = np.empty(len(authors), dtype=np.int64)
-        for i, a in enumerate(authors.tolist()):
+    def _build_hard_pools(self) -> None:
+        """Precompute every author's hard-negative pool as a CSR (offsets+data).
+
+        Each pool already excludes the author's known positives (see ``_hard_pool``),
+        so any entry is guaranteed to be a valid negative -- no per-pick re-check
+        is needed at sample time. Built once, lazily.
+        """
+        offsets = np.zeros(self.num_authors + 1, dtype=np.int64)
+        pools: list[np.ndarray] = []
+        for a in range(self.num_authors):
             pool = self._hard_pool(a)
-            chosen = -1
-            if pool.size:
-                for _ in range(8):
-                    cand = int(pool[self.rng.integers(0, pool.size)])
-                    if self._is_neg(a, cand):
-                        chosen = cand
-                        break
-            if chosen < 0:
-                cand = int(self.rng.integers(0, self.num_papers))
-                while not self._is_neg(a, cand):
-                    cand = int(self.rng.integers(0, self.num_papers))
-                chosen = cand
-            out[i] = chosen
+            pools.append(pool)
+            offsets[a + 1] = offsets[a] + pool.size
+        self._pool_offsets = offsets
+        self._pool_data = (
+            np.concatenate(pools).astype(np.int64) if offsets[-1] > 0
+            else np.zeros(0, dtype=np.int64)
+        )
+
+    def sample_hard(self, authors: np.ndarray) -> np.ndarray:
+        """One hard negative per author (vectorized); random fallback if no pool."""
+        authors = authors.astype(np.int64)
+        n = len(authors)
+        if n == 0:
+            return np.zeros((0, 2), dtype=np.int64)
+        if not hasattr(self, "_pool_offsets"):
+            self._build_hard_pools()
+
+        starts = self._pool_offsets[authors]
+        sizes = self._pool_offsets[authors + 1] - starts
+        has_pool = sizes > 0
+
+        out = np.empty(n, dtype=np.int64)
+        if has_pool.any():
+            # uniform pick within each author's pool block
+            r = self.rng.random(int(has_pool.sum()))
+            picks = (r * sizes[has_pool]).astype(np.int64)
+            picks = np.minimum(picks, sizes[has_pool] - 1)
+            out[has_pool] = self._pool_data[starts[has_pool] + picks]
+
+        # authors without a hard pool fall back to vectorized random negatives
+        if (~has_pool).any():
+            rand_authors = authors[~has_pool]
+            rand_pairs = self.sample_random(rand_authors)
+            out[~has_pool] = rand_pairs[:, 1]
+
         return np.stack([authors, out], axis=1)
 
 
