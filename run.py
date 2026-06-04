@@ -1,0 +1,140 @@
+"""Thin orchestration CLI for the Academic-GNN-Recommender pipeline.
+
+Examples
+--------
+    python run.py baseline --name feature_sim
+    python run.py baseline --name popularity
+    python run.py hgnn --epochs 100
+    python run.py lightgcn --epochs 200
+"""
+from __future__ import annotations
+
+import argparse
+
+import numpy as np
+
+from src import config
+from src.baselines import BASELINES
+from src.data import describe, load_raw
+from src.logging_utils import log_experiment
+from src.metrics import evaluate
+from src.predict import make_submission, save_scores, save_val, score_in_batches
+from src.splits import make_split
+
+
+def _prepare(cfg: config.Config):
+    config.ensure_dirs()
+    config.set_seed(cfg.seed)
+    raw = load_raw()
+    print(describe(raw))
+    split = make_split(raw, cfg)
+    print(f"\nsplit -> train_pos={len(split.train_pos)} "
+          f"val_pos={len(split.val_pos)} val_neg={len(split.val_neg)}")
+    return raw, split
+
+
+def _val_arrays(split):
+    val_pairs = np.concatenate([split.val_pos, split.val_neg], axis=0)
+    val_y = np.concatenate(
+        [np.ones(len(split.val_pos)), np.zeros(len(split.val_neg))]
+    ).astype(np.int64)
+    return val_pairs, val_y
+
+
+def run_baseline(args) -> None:
+    cfg = config.Config(seed=args.seed, device=args.device)
+    raw, split = _prepare(cfg)
+
+    model = BASELINES[args.name]()
+    print(f"\nfitting baseline: {model.name}")
+    model.fit(raw, split.train_pos)
+
+    val_pairs, val_y = _val_arrays(split)
+    val_scores = score_in_batches(model.score, val_pairs, cfg.score_batch_size, verbose=False)
+    metrics, thr = evaluate(val_y, val_scores, tune_metric="f1")
+    print("validation:", {k: round(v, 4) for k, v in metrics.items()})
+    save_val(model.name, val_scores, val_y)
+
+    print("\nscoring test pairs...")
+    test_scores = score_in_batches(model.score, raw.test_refs, cfg.score_batch_size)
+    save_scores(model.name, test_scores)
+    save_scores(f"{model.name}__val", val_scores)
+    save_scores("val__labels", val_y)
+
+    path, stats = make_submission(test_scores, thr.threshold, name=f"baseline_{model.name}")
+    print(f"submission -> {path}  ({stats['num_pred_pos']} positives, "
+          f"frac={stats['frac_pred_pos']:.4f})")
+
+    log_experiment({
+        "model": f"baseline:{model.name}",
+        "config": f"seed={cfg.seed}",
+        "val_f1": metrics["f1"],
+        "val_roc_auc": metrics["roc_auc"],
+        "val_pr_auc": metrics["pr_auc"],
+        "threshold": thr.threshold,
+        "frac_pred_pos": stats["frac_pred_pos"],
+        "notes": "baseline",
+    })
+
+
+def run_hgnn(args) -> None:
+    from src.train import train_hgnn
+    train_hgnn(args)
+
+
+def run_lightgcn(args) -> None:
+    from src.train import train_lightgcn
+    train_lightgcn(args)
+
+
+def run_ensemble_cmd(args) -> None:
+    from src.ensemble import run_ensemble
+    run_ensemble(args)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(description="Academic-GNN-Recommender pipeline")
+    sub = p.add_subparsers(dest="command", required=True)
+
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--seed", type=int, default=0)
+    common.add_argument("--device", type=str, default=None,
+                        help="force device (cuda/mps/cpu); default auto")
+
+    b = sub.add_parser("baseline", parents=[common], help="run a baseline")
+    b.add_argument("--name", choices=list(BASELINES), required=True)
+    b.set_defaults(func=run_baseline)
+
+    h = sub.add_parser("hgnn", parents=[common], help="train the HGNN")
+    h.add_argument("--epochs", type=int, default=None)
+    h.add_argument("--loss", choices=["bce", "ranking"], default=None)
+    h.add_argument("--hidden", type=int, default=None)
+    h.add_argument("--out", type=int, default=None)
+    h.add_argument("--layers", type=int, default=None)
+    h.add_argument("--hard-frac", type=float, default=0.0,
+                   help="fraction of training negatives drawn from hard pool")
+    h.set_defaults(func=run_hgnn)
+
+    g = sub.add_parser("lightgcn", parents=[common], help="train LightGCN")
+    g.add_argument("--epochs", type=int, default=None)
+    g.add_argument("--dim", type=int, default=None)
+    g.add_argument("--layers", type=int, default=None)
+    g.set_defaults(func=run_lightgcn)
+
+    e = sub.add_parser("ensemble", help="fuse cached model scores")
+    e.add_argument("--models", nargs="+", required=True,
+                   help="cached score names, e.g. hgnn feature_sim graph_heuristic")
+    e.add_argument("--step", type=float, default=0.1)
+    e.set_defaults(func=run_ensemble_cmd)
+
+    return p
+
+
+def main() -> None:
+    parser = build_parser()
+    args = parser.parse_args()
+    args.func(args)
+
+
+if __name__ == "__main__":
+    main()
