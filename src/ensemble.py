@@ -15,7 +15,13 @@ import numpy as np
 from . import config
 from .logging_utils import log_experiment
 from .metrics import best_threshold, evaluate
-from .predict import load_scores, load_val, load_val_labels, make_submission, save_scores
+from .predict import (
+    load_scores,
+    load_val,
+    load_val_labels,
+    make_submission_calibrated,
+    save_scores,
+)
 
 
 def _normalize(val: np.ndarray, test: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -40,6 +46,8 @@ def _simplex_weights(n: int, step: float = 0.1) -> list[tuple[float, ...]]:
 def run_ensemble(args) -> None:
     config.ensure_dirs()
     names = args.models
+    metric = getattr(args, "tune_metric", "accuracy")
+    target_pos_rate = getattr(args, "target_pos_rate", None)
     val_labels = load_val_labels()
 
     val_mat, test_mat = [], []
@@ -50,32 +58,34 @@ def run_ensemble(args) -> None:
     val_mat = np.stack(val_mat, axis=1)   # (Nval, M)
     test_mat = np.stack(test_mat, axis=1)  # (Ntest, M)
 
-    best = {"f1": -1.0}
+    best = {"value": -1.0}
     for w in _simplex_weights(len(names), step=args.step):
         w_arr = np.asarray(w)
         blended = val_mat @ w_arr
-        thr = best_threshold(val_labels, blended, metric="f1")
-        if thr.value > best["f1"]:
-            best = {"f1": thr.value, "weights": w_arr, "threshold": thr.threshold}
+        thr = best_threshold(val_labels, blended, metric=metric)
+        if thr.value > best["value"]:
+            best = {"value": thr.value, "weights": w_arr, "threshold": thr.threshold}
 
     w_arr = best["weights"]
     print("component models:", names)
-    print("best weights:    ", {n: round(float(x), 3) for n, x in zip(names, w_arr)})
+    print(f"best weights ({metric}):", {n: round(float(x), 3) for n, x in zip(names, w_arr)})
 
     val_blend = val_mat @ w_arr
-    metrics, thr = evaluate(val_labels, val_blend, tune_metric="f1")
-    print(f"ensemble val: f1={metrics['f1']:.4f} auc={metrics['roc_auc']:.4f} "
-          f"pr_auc={metrics['pr_auc']:.4f} thr={thr.threshold:.3f}")
+    metrics, thr = evaluate(val_labels, val_blend, tune_metric=metric)
+    print(f"ensemble val: f1={metrics['f1']:.4f} acc={metrics['accuracy']:.4f} "
+          f"auc={metrics['roc_auc']:.4f} pr_auc={metrics['pr_auc']:.4f} thr={thr.threshold:.3f}")
 
     test_blend = test_mat @ w_arr
     save_scores("ensemble", test_blend)
     cfg_str = "+".join(f"{n}:{x:.2f}" for n, x in zip(names, w_arr) if x > 0)
-    path, stats = make_submission(test_blend, thr.threshold, name="ensemble")
+    path, stats = make_submission_calibrated(
+        test_blend, thr.threshold, name="ensemble", target_pos_rate=target_pos_rate,
+    )
     print(f"submission -> {path}  (frac_pos={stats['frac_pred_pos']:.4f})")
 
     log_experiment({
         "model": "ensemble",
-        "config": cfg_str,
+        "config": cfg_str + f"_tune={metric}" + (f"_pr{target_pos_rate}" if target_pos_rate else ""),
         "val_f1": metrics["f1"],
         "val_roc_auc": metrics["roc_auc"],
         "val_pr_auc": metrics["pr_auc"],
@@ -92,4 +102,6 @@ if __name__ == "__main__":
     p.add_argument("--models", nargs="+", required=True,
                    help="cached score names, e.g. hgnn feature_sim graph_heuristic")
     p.add_argument("--step", type=float, default=0.1)
+    p.add_argument("--tune-metric", choices=["accuracy", "f1"], default="accuracy")
+    p.add_argument("--target-pos-rate", type=float, default=None)
     run_ensemble(p.parse_args())

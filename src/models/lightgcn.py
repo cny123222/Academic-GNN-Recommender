@@ -21,7 +21,7 @@ from .. import config
 from ..data import describe, load_raw
 from ..logging_utils import log_experiment
 from ..metrics import evaluate
-from ..predict import make_submission, save_scores, save_val
+from ..predict import make_submission_calibrated, save_scores, save_val
 from ..splits import make_split
 
 
@@ -78,9 +78,14 @@ def train_lightgcn_impl(args) -> None:
         cfg.lgcn_dim = args.dim
     if getattr(args, "layers", None) is not None:
         cfg.lgcn_layers = args.layers
+    if getattr(args, "tune_metric", None) is not None:
+        cfg.tune_metric = args.tune_metric
+    if getattr(args, "target_pos_rate", None) is not None:
+        cfg.target_pos_rate = args.target_pos_rate
 
-    # CPU is the safe/fast choice for sparse propagation here.
-    device = torch.device("cpu")
+    # CUDA supports sparse mm; fall back to auto-selected device (cpu if no GPU).
+    device = cfg.resolved_device()
+    print(f"device: {device}")
     config.ensure_dirs()
     config.set_seed(cfg.seed)
 
@@ -104,7 +109,8 @@ def train_lightgcn_impl(args) -> None:
     val_a = torch.as_tensor(val_pairs[:, 0], dtype=torch.long, device=device)
     val_p = torch.as_tensor(val_pairs[:, 1], dtype=torch.long, device=device)
 
-    best_f1, best_state, best_thr, best_epoch = -1.0, None, 0.5, -1
+    sel_metric = cfg.select_metric  # early stopping on ranking quality (stable)
+    best_val, best_state, best_thr, best_epoch = -1.0, None, 0.5, -1
     patience = 20
 
     for epoch in range(cfg.lgcn_epochs):
@@ -131,17 +137,18 @@ def train_lightgcn_impl(args) -> None:
             all_emb = model.propagate(adj)
             a_emb, p_emb = model.author_paper(all_emb)
             val_scores = torch.sigmoid((a_emb[val_a] * p_emb[val_p]).sum(-1)).cpu().numpy()
-        metrics, thr = evaluate(val_y, val_scores, tune_metric="f1")
+        metrics, thr = evaluate(val_y, val_scores, tune_metric=cfg.tune_metric)
 
-        improved = metrics["f1"] > best_f1
+        improved = metrics[sel_metric] > best_val
         if improved:
-            best_f1, best_thr, best_epoch = metrics["f1"], thr.threshold, epoch
+            best_val, best_thr, best_epoch = metrics[sel_metric], thr.threshold, epoch
             best_state = copy.deepcopy(model.state_dict())
         if epoch % 10 == 0 or improved:
             print(f"epoch {epoch:03d} loss={loss.item():.4f} "
-                  f"val_f1={metrics['f1']:.4f} auc={metrics['roc_auc']:.4f}{'  *' if improved else ''}")
+                  f"val_{sel_metric}={metrics[sel_metric]:.4f} f1={metrics['f1']:.4f} "
+                  f"acc={metrics['accuracy']:.4f} auc={metrics['roc_auc']:.4f}{'  *' if improved else ''}")
         if epoch - best_epoch >= patience:
-            print(f"early stopping at epoch {epoch} (best {best_epoch}, f1={best_f1:.4f})")
+            print(f"early stopping at epoch {epoch} (best {best_epoch}, {sel_metric}={best_val:.4f})")
             break
 
     if best_state is not None:
@@ -153,8 +160,9 @@ def train_lightgcn_impl(args) -> None:
         all_emb = model.propagate(adj)
         a_emb, p_emb = model.author_paper(all_emb)
         val_scores = torch.sigmoid((a_emb[val_a] * p_emb[val_p]).sum(-1)).cpu().numpy()
-    metrics, thr = evaluate(val_y, val_scores, tune_metric="f1")
-    print(f"\nbest val: f1={metrics['f1']:.4f} auc={metrics['roc_auc']:.4f} "
+    metrics, thr = evaluate(val_y, val_scores, tune_metric=cfg.tune_metric)
+    print(f"\nbest val: select_{sel_metric}={metrics[sel_metric]:.4f} f1={metrics['f1']:.4f} "
+          f"acc={metrics['accuracy']:.4f} auc={metrics['roc_auc']:.4f} "
           f"pr_auc={metrics['pr_auc']:.4f} thr={thr.threshold:.3f}")
     save_val("lightgcn", val_scores, val_y)
 
@@ -168,21 +176,25 @@ def train_lightgcn_impl(args) -> None:
     with torch.no_grad():
         for start in range(0, n, bs):
             end = min(start + bs, n)
-            ta = torch.as_tensor(test[start:end, 0], dtype=torch.long)
-            tp = torch.as_tensor(test[start:end, 1], dtype=torch.long)
-            scores[start:end] = torch.sigmoid((a_emb[ta] * p_emb[tp]).sum(-1)).numpy()
+            ta = torch.as_tensor(test[start:end, 0], dtype=torch.long, device=device)
+            tp = torch.as_tensor(test[start:end, 1], dtype=torch.long, device=device)
+            scores[start:end] = torch.sigmoid((a_emb[ta] * p_emb[tp]).sum(-1)).cpu().numpy()
             print(f"  scored {end}/{n}", end="\r")
     print()
     save_scores("lightgcn", scores)
     save_scores("lightgcn__val", val_scores)
     save_scores("val__labels", val_y)
     cfg_str = f"d{cfg.lgcn_dim}_L{cfg.lgcn_layers}_e{best_epoch}"
-    path, stats = make_submission(scores, thr.threshold, name=f"lightgcn_{cfg_str}")
+    path, stats = make_submission_calibrated(
+        scores, thr.threshold, name=f"lightgcn_{cfg_str}",
+        target_pos_rate=cfg.target_pos_rate,
+    )
     print(f"submission -> {path}  (frac_pos={stats['frac_pred_pos']:.4f})")
 
     log_experiment({
         "model": "lightgcn",
-        "config": cfg_str,
+        "config": cfg_str + f"_tune={sel_metric}"
+                  + (f"_pr{cfg.target_pos_rate}" if cfg.target_pos_rate else ""),
         "val_f1": metrics["f1"],
         "val_roc_auc": metrics["roc_auc"],
         "val_pr_auc": metrics["pr_auc"],

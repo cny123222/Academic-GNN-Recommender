@@ -18,7 +18,12 @@ from src.baselines import BASELINES
 from src.data import describe, load_raw
 from src.logging_utils import log_experiment
 from src.metrics import evaluate
-from src.predict import make_submission, save_scores, save_val, score_in_batches
+from src.predict import (
+    make_submission_calibrated,
+    save_scores,
+    save_val,
+    score_in_batches,
+)
 from src.splits import make_split
 
 
@@ -43,6 +48,10 @@ def _val_arrays(split):
 
 def run_baseline(args) -> None:
     cfg = config.Config(seed=args.seed, device=args.device)
+    if getattr(args, "tune_metric", None) is not None:
+        cfg.tune_metric = args.tune_metric
+    if getattr(args, "target_pos_rate", None) is not None:
+        cfg.target_pos_rate = args.target_pos_rate
     raw, split = _prepare(cfg)
 
     model = BASELINES[args.name]()
@@ -51,7 +60,7 @@ def run_baseline(args) -> None:
 
     val_pairs, val_y = _val_arrays(split)
     val_scores = score_in_batches(model.score, val_pairs, cfg.score_batch_size, verbose=False)
-    metrics, thr = evaluate(val_y, val_scores, tune_metric="f1")
+    metrics, thr = evaluate(val_y, val_scores, tune_metric=cfg.tune_metric)
     print("validation:", {k: round(v, 4) for k, v in metrics.items()})
     save_val(model.name, val_scores, val_y)
 
@@ -61,13 +70,17 @@ def run_baseline(args) -> None:
     save_scores(f"{model.name}__val", val_scores)
     save_scores("val__labels", val_y)
 
-    path, stats = make_submission(test_scores, thr.threshold, name=f"baseline_{model.name}")
+    path, stats = make_submission_calibrated(
+        test_scores, thr.threshold, name=f"baseline_{model.name}",
+        target_pos_rate=cfg.target_pos_rate,
+    )
     print(f"submission -> {path}  ({stats['num_pred_pos']} positives, "
           f"frac={stats['frac_pred_pos']:.4f})")
 
     log_experiment({
         "model": f"baseline:{model.name}",
-        "config": f"seed={cfg.seed}",
+        "config": f"seed={cfg.seed}_tune={cfg.tune_metric}"
+                  + (f"_pr{cfg.target_pos_rate}" if cfg.target_pos_rate else ""),
         "val_f1": metrics["f1"],
         "val_roc_auc": metrics["roc_auc"],
         "val_pr_auc": metrics["pr_auc"],
@@ -100,6 +113,10 @@ def build_parser() -> argparse.ArgumentParser:
     common.add_argument("--seed", type=int, default=0)
     common.add_argument("--device", type=str, default=None,
                         help="force device (cuda/mps/cpu); default auto")
+    common.add_argument("--tune-metric", choices=["accuracy", "f1"], default=None,
+                        help="metric for val threshold / model selection (default: config)")
+    common.add_argument("--target-pos-rate", type=float, default=None,
+                        help="calibrate final test threshold to predict this fraction positive")
 
     b = sub.add_parser("baseline", parents=[common], help="run a baseline")
     b.add_argument("--name", choices=list(BASELINES), required=True)
@@ -113,6 +130,13 @@ def build_parser() -> argparse.ArgumentParser:
     h.add_argument("--layers", type=int, default=None)
     h.add_argument("--hard-frac", type=float, default=0.0,
                    help="fraction of training negatives drawn from hard pool")
+    h.add_argument("--no-attention", action="store_true",
+                   help="disable relation-level attention (use uniform mean)")
+    h.add_argument("--no-author-feat", action="store_true",
+                   help="disable initializing author vectors from paper features")
+    h.add_argument("--patience", type=int, default=None,
+                   help="early-stopping patience (epochs without selection-metric gain)")
+    h.add_argument("--lr", type=float, default=None, help="learning rate")
     h.set_defaults(func=run_hgnn)
 
     g = sub.add_parser("lightgcn", parents=[common], help="train LightGCN")
@@ -125,6 +149,10 @@ def build_parser() -> argparse.ArgumentParser:
     e.add_argument("--models", nargs="+", required=True,
                    help="cached score names, e.g. hgnn feature_sim graph_heuristic")
     e.add_argument("--step", type=float, default=0.1)
+    e.add_argument("--tune-metric", choices=["accuracy", "f1"], default="accuracy",
+                   help="metric for weight search / val threshold (default accuracy)")
+    e.add_argument("--target-pos-rate", type=float, default=None,
+                   help="calibrate final test threshold to predict this fraction positive")
     e.set_defaults(func=run_ensemble_cmd)
 
     return p

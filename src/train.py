@@ -18,7 +18,7 @@ from .data import build_hetero_data, describe, load_raw
 from .logging_utils import log_experiment
 from .metrics import evaluate
 from .models.hgnn import HeteroRecommender
-from .predict import make_submission, save_scores, save_val
+from .predict import make_submission_calibrated, save_scores, save_val
 from .splits import NegativeSampler, make_split
 
 
@@ -37,6 +37,18 @@ def _to_edge_index(pairs_np: np.ndarray, device) -> torch.Tensor:
     return torch.as_tensor(pairs_np.T, dtype=torch.long, device=device)
 
 
+def _author_feat_init(raw, train_pos: np.ndarray) -> torch.Tensor:
+    """Each author's mean referenced-paper feature (cold-start content prior)."""
+    feat = raw.paper_feature  # (P, D) float on cpu
+    prof = torch.zeros(raw.num_authors, feat.size(1))
+    cnt = torch.zeros(raw.num_authors, 1)
+    a = torch.as_tensor(train_pos[:, 0], dtype=torch.long)
+    p = torch.as_tensor(train_pos[:, 1], dtype=torch.long)
+    prof.index_add_(0, a, feat[p])
+    cnt.index_add_(0, a, torch.ones(len(a), 1))
+    return prof / cnt.clamp(min=1.0)
+
+
 def _override(cfg: config.Config, args) -> config.Config:
     if getattr(args, "epochs", None) is not None:
         cfg.num_epochs = args.epochs
@@ -48,6 +60,14 @@ def _override(cfg: config.Config, args) -> config.Config:
         cfg.out_dim = args.out
     if getattr(args, "layers", None) is not None:
         cfg.num_layers = args.layers
+    if getattr(args, "tune_metric", None) is not None:
+        cfg.tune_metric = args.tune_metric
+    if getattr(args, "target_pos_rate", None) is not None:
+        cfg.target_pos_rate = args.target_pos_rate
+    if getattr(args, "patience", None) is not None:
+        cfg.patience = args.patience
+    if getattr(args, "lr", None) is not None:
+        cfg.lr = args.lr
     return cfg
 
 
@@ -70,6 +90,12 @@ def train_hgnn(args) -> None:
     # Build graph from TRAIN positives only (no validation leakage).
     data = build_hetero_data(raw, ref_edges=split.train_pos, device=device)
 
+    use_attention = not getattr(args, "no_attention", False)
+    author_feat_init = (
+        None if getattr(args, "no_author_feat", False)
+        else _author_feat_init(raw, split.train_pos)
+    )
+
     model = HeteroRecommender(
         data.metadata(),
         num_authors=raw.num_authors,
@@ -80,7 +106,10 @@ def train_hgnn(args) -> None:
         author_in_dim=cfg.author_in_dim,
         num_layers=cfg.num_layers,
         dropout=cfg.dropout,
+        use_attention=use_attention,
+        author_feat_init=author_feat_init,
     ).to(device)
+    print(f"relation_attention={use_attention} author_feat_init={author_feat_init is not None}")
     optimizer = torch.optim.Adam(model.parameters(), lr=cfg.lr, weight_decay=cfg.weight_decay)
 
     pos_edges = _to_edge_index(split.train_pos, device)
@@ -91,7 +120,8 @@ def train_hgnn(args) -> None:
     val_pairs, val_y = _val_arrays(split)
     val_edge_index = _to_edge_index(val_pairs, device)
 
-    best_f1, best_state, best_thr, best_epoch = -1.0, None, 0.5, -1
+    sel_metric = cfg.select_metric  # early stopping on ranking quality (stable)
+    best_val, best_state, best_thr, best_epoch = -1.0, None, 0.5, -1
     patience = cfg.patience
 
     for epoch in range(cfg.num_epochs):
@@ -126,22 +156,24 @@ def train_hgnn(args) -> None:
             z_eval = model.encode(data)
             # Probability space, matching the sigmoid used when scoring test pairs.
             val_scores = torch.sigmoid(model.score(z_eval, val_edge_index)).detach().cpu().numpy()
-        metrics, thr = evaluate(val_y, val_scores, tune_metric="f1")
+        metrics, thr = evaluate(val_y, val_scores, tune_metric=cfg.tune_metric)
 
-        improved = metrics["f1"] > best_f1
+        improved = metrics[sel_metric] > best_val
         if improved:
-            best_f1 = metrics["f1"]
+            best_val = metrics[sel_metric]
             best_thr = thr.threshold
             best_epoch = epoch
             best_state = copy.deepcopy(model.state_dict())
 
         if epoch % 5 == 0 or improved:
             print(f"epoch {epoch:03d} loss={loss.item():.4f} "
-                  f"val_f1={metrics['f1']:.4f} auc={metrics['roc_auc']:.4f} "
+                  f"val_{sel_metric}={metrics[sel_metric]:.4f} f1={metrics['f1']:.4f} "
+                  f"acc={metrics['accuracy']:.4f} auc={metrics['roc_auc']:.4f} "
                   f"thr={thr.threshold:.3f}{'  *' if improved else ''}")
 
         if epoch - best_epoch >= patience:
-            print(f"early stopping at epoch {epoch} (best epoch {best_epoch}, f1={best_f1:.4f})")
+            print(f"early stopping at epoch {epoch} (best epoch {best_epoch}, "
+                  f"{sel_metric}={best_val:.4f})")
             break
 
     # restore best, re-evaluate, score test
@@ -154,8 +186,9 @@ def train_hgnn(args) -> None:
         z_eval = model.encode(data)
         z_cpu = {k: v.detach() for k, v in z_eval.items()}
         val_scores = torch.sigmoid(model.score(z_eval, val_edge_index)).detach().cpu().numpy()
-    metrics, thr = evaluate(val_y, val_scores, tune_metric="f1")
-    print(f"\nbest val: f1={metrics['f1']:.4f} auc={metrics['roc_auc']:.4f} "
+    metrics, thr = evaluate(val_y, val_scores, tune_metric=cfg.tune_metric)
+    print(f"\nbest val: select_{sel_metric}={metrics[sel_metric]:.4f} f1={metrics['f1']:.4f} "
+          f"acc={metrics['accuracy']:.4f} auc={metrics['roc_auc']:.4f} "
           f"pr_auc={metrics['pr_auc']:.4f} thr={thr.threshold:.3f}")
     save_val("hgnn", val_scores, val_y)
 
@@ -165,12 +198,17 @@ def train_hgnn(args) -> None:
     save_scores("hgnn__val", val_scores)
     save_scores("val__labels", val_y)
     cfg_str = f"L{cfg.num_layers}_h{cfg.hidden_dim}_o{cfg.out_dim}_{cfg.loss}_e{best_epoch}"
-    path, stats = make_submission(test_scores, thr.threshold, name=f"hgnn_{cfg_str}")
+    path, stats = make_submission_calibrated(
+        test_scores, thr.threshold, name=f"hgnn_{cfg_str}",
+        target_pos_rate=cfg.target_pos_rate,
+    )
     print(f"submission -> {path}  (frac_pos={stats['frac_pred_pos']:.4f})")
 
     log_experiment({
         "model": "hgnn",
-        "config": cfg_str + (f"_hardneg{hard_frac}" if hard_frac else ""),
+        "config": cfg_str + f"_tune={sel_metric}"
+                  + (f"_hardneg{hard_frac}" if hard_frac else "")
+                  + (f"_pr{cfg.target_pos_rate}" if cfg.target_pos_rate else ""),
         "val_f1": metrics["f1"],
         "val_roc_auc": metrics["roc_auc"],
         "val_pr_auc": metrics["pr_auc"],

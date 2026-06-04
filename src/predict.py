@@ -87,3 +87,29 @@ def make_submission(
         "path": str(path),
     }
     return path, stats
+
+
+def make_submission_calibrated(
+    scores: np.ndarray,
+    val_threshold: float,
+    name: str = "submission",
+    target_pos_rate: float | None = None,
+) -> tuple[Path, dict]:
+    """Write a submission, calibrating the threshold to ``target_pos_rate`` if given.
+
+    When the true test positive ratio is known (e.g. measured from an all-zeros
+    probe submission), predicting that same fraction positive is more robust for
+    accuracy than reusing a validation-tuned threshold that may not transfer
+    across the val/test distribution gap.
+    """
+    from .metrics import threshold_for_pos_rate
+
+    if target_pos_rate is not None:
+        thr = threshold_for_pos_rate(scores, target_pos_rate)
+    else:
+        thr = float(val_threshold)
+    path, stats = make_submission(scores, thr, name=name)
+    stats["calibrated_pos_rate"] = (
+        float(target_pos_rate) if target_pos_rate is not None else None
+    )
+    return path, stats

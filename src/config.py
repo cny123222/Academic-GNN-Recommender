@@ -117,6 +117,17 @@ class Config:
 
     # Scoring / submission
     score_batch_size: int = 200_000
+    # Threshold tuning metric for the val threshold / submission ("accuracy" or "f1").
+    # The Kaggle leaderboard scores binary {0,1} labels, so accuracy is the default.
+    tune_metric: str = "accuracy"
+    # Metric for early stopping / best-epoch selection. Kept as a threshold-free
+    # ranking metric ("roc_auc") because accuracy on a ~balanced val set is noisy
+    # and triggers premature early stopping even while ranking quality improves.
+    select_metric: str = "roc_auc"
+    # If set (e.g. measured from an all-zeros probe submission), the FINAL test
+    # threshold is calibrated so this fraction of test pairs is predicted positive,
+    # overriding the val-tuned threshold (which often fails to transfer).
+    target_pos_rate: float | None = None
 
     def resolved_device(self) -> torch.device:
         return resolve_device(self.device)

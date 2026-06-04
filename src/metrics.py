@@ -85,6 +85,44 @@ def _best_f1_threshold(y_true: np.ndarray, scores: np.ndarray) -> ThresholdResul
     return ThresholdResult(threshold=thr_score, metric="f1", value=float(f1[best_i]))
 
 
+def _best_accuracy_threshold(y_true: np.ndarray, scores: np.ndarray) -> ThresholdResult:
+    """Vectorized exact accuracy-maximizing threshold via a single sort + cumsum.
+
+    Predicting the top-k highest-scoring items as positive gives
+    ``acc(k) = (TP(k) + TN(k)) / n`` where ``TP(k) = cumsum(y)`` and
+    ``TN(k) = total_neg - (k - TP(k))``. We also consider k=0 (predict all
+    negative). Only distinct-value boundaries are valid cut points because a
+    ``>=`` threshold includes a whole block of tied scores.
+    """
+    y = np.asarray(y_true, dtype=np.float64)
+    s = np.asarray(scores, dtype=np.float64)
+    n = len(s)
+    total_pos = y.sum()
+    total_neg = n - total_pos
+
+    order = np.argsort(-s, kind="stable")
+    s_sorted = s[order]
+    y_sorted = y[order]
+    cum_tp = np.cumsum(y_sorted)               # TP for predicting top-k positive
+    k = np.arange(1, n + 1)
+    cum_fp = k - cum_tp
+    acc = (cum_tp + (total_neg - cum_fp)) / n  # (TP + TN) / n
+
+    valid = np.ones(n, dtype=bool)
+    valid[:-1] = s_sorted[:-1] != s_sorted[1:]
+    acc_valid = np.where(valid, acc, -1.0)
+
+    best_i = int(np.argmax(acc_valid))
+    best_acc = float(acc[best_i])
+    best_thr = float(s_sorted[best_i])
+
+    # k=0: predict everything negative -> threshold strictly above the max score.
+    acc_none = float(total_neg / n)
+    if acc_none > best_acc:
+        return ThresholdResult(threshold=float(s_sorted[0]) + 1.0, metric="accuracy", value=acc_none)
+    return ThresholdResult(threshold=best_thr, metric="accuracy", value=best_acc)
+
+
 def best_threshold(
     y_true: np.ndarray,
     scores: np.ndarray,
@@ -101,18 +139,25 @@ def best_threshold(
 
     if metric == "f1":
         return _best_f1_threshold(y_true, scores)
+    if metric == "accuracy":
+        return _best_accuracy_threshold(y_true, scores)
+    raise ValueError(f"unsupported metric for threshold search: {metric}")
 
-    if metric != "accuracy":
-        raise ValueError(f"unsupported metric for threshold search: {metric}")
 
-    qs = np.linspace(0.0, 1.0, num_candidates)
-    candidates = np.unique(np.quantile(scores, qs))
-    best_val, best_thr = -1.0, float(candidates[0])
-    for t in candidates:
-        v = float(accuracy_score(y_true, (scores >= t).astype(np.int64)))
-        if v > best_val:
-            best_val, best_thr = v, float(t)
-    return ThresholdResult(threshold=best_thr, metric=metric, value=best_val)
+def threshold_for_pos_rate(scores: np.ndarray, pos_rate: float) -> float:
+    """Threshold that labels (about) the top ``pos_rate`` fraction as positive.
+
+    Used to calibrate the submission to the known test positive ratio: predicting
+    the same fraction positive as the true base rate is optimal for accuracy when
+    the score ranking is good but the val-tuned threshold does not transfer.
+    """
+    scores = np.asarray(scores, dtype=np.float64)
+    pos_rate = float(min(max(pos_rate, 0.0), 1.0))
+    if pos_rate <= 0.0:
+        return float(scores.max()) + 1.0
+    if pos_rate >= 1.0:
+        return float(scores.min())
+    return float(np.quantile(scores, 1.0 - pos_rate))
 
 
 def evaluate(

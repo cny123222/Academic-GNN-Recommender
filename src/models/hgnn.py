@@ -18,24 +18,38 @@ import torch.nn.functional as F
 
 
 class HeteroMeanConv(nn.Module):
-    """Per-relation mean aggregation + relation-specific linear maps.
+    """Per-relation mean aggregation with relation-level attention.
 
-    Each destination node averages incoming source features per relation, applies
-    a relation-specific linear map, and adds a self transform; the result is the
-    mean over (self + incoming relations).
+    Each destination node averages incoming source features per relation and
+    applies a relation-specific linear map. The self transform and the incoming
+    relations are then combined with *learnable, softmax-normalized* relation
+    weights (per destination node type) instead of a uniform mean, so the model
+    can adaptively down-weight noisy relations (e.g. coauthor vs citation).
+    Setting ``use_attention=False`` recovers the original uniform mean.
     """
 
-    def __init__(self, metadata, in_dims: dict[str, int], out_dim: int):
+    def __init__(self, metadata, in_dims: dict[str, int], out_dim: int,
+                 use_attention: bool = True):
         super().__init__()
         node_types, edge_types = metadata
         self.node_types = list(node_types)
         self.edge_types = list(edge_types)
+        self.use_attention = use_attention
         self.rel_lins = nn.ModuleDict({
             self._key(et): nn.Linear(in_dims[et[0]], out_dim, bias=False)
             for et in self.edge_types
         })
         self.self_lins = nn.ModuleDict({
             nt: nn.Linear(in_dims[nt], out_dim) for nt in self.node_types
+        })
+        # One learnable logit for the self term (per node type) and one per
+        # relation; softmax over {self + relations into a node type} gives the
+        # relation-level attention weights.
+        self.self_logit = nn.ParameterDict({
+            nt: nn.Parameter(torch.zeros(())) for nt in self.node_types
+        })
+        self.rel_logit = nn.ParameterDict({
+            self._key(et): nn.Parameter(torch.zeros(())) for et in self.edge_types
         })
 
     @staticmethod
@@ -47,10 +61,16 @@ class HeteroMeanConv(nn.Module):
             layer.reset_parameters()
         for layer in self.self_lins.values():
             layer.reset_parameters()
+        for p in self.self_logit.values():
+            nn.init.zeros_(p)
+        for p in self.rel_logit.values():
+            nn.init.zeros_(p)
 
     def forward(self, x_dict, edge_index_dict, num_nodes_dict):
-        out = {nt: self.self_lins[nt](x_dict[nt]) for nt in self.node_types}
-        rel_count = {nt: 1 for nt in self.node_types}  # self term
+        self_out = {nt: self.self_lins[nt](x_dict[nt]) for nt in self.node_types}
+        # collected (logit, value) contributions per destination node type
+        contribs: dict[str, list] = {nt: [(self.self_logit[nt], self_out[nt])]
+                                     for nt in self.node_types}
 
         for edge_type, edge_index in edge_index_dict.items():
             src_type, _, dst_type = edge_type
@@ -61,10 +81,18 @@ class HeteroMeanConv(nn.Module):
             agg.index_add_(0, dst, src_x[src])
             deg.index_add_(0, dst, torch.ones((dst.numel(), 1), dtype=src_x.dtype, device=src_x.device))
             agg = agg / deg.clamp(min=1.0)
-            out[dst_type] = out[dst_type] + self.rel_lins[self._key(edge_type)](agg)
-            rel_count[dst_type] += 1
+            key = self._key(edge_type)
+            contribs[dst_type].append((self.rel_logit[key], self.rel_lins[key](agg)))
 
-        return {nt: out[nt] / rel_count[nt] for nt in self.node_types}
+        out = {}
+        for nt, items in contribs.items():
+            if self.use_attention and len(items) > 1:
+                logits = torch.stack([lg for lg, _ in items])
+                weights = torch.softmax(logits, dim=0)
+                out[nt] = sum(w * v for w, (_, v) in zip(weights, items))
+            else:
+                out[nt] = sum(v for _, v in items) / len(items)
+        return out
 
 
 class HeteroRecommender(nn.Module):
@@ -79,6 +107,8 @@ class HeteroRecommender(nn.Module):
         author_in_dim: int = 256,
         num_layers: int = 2,
         dropout: float = 0.2,
+        use_attention: bool = True,
+        author_feat_init: torch.Tensor | None = None,
     ):
         super().__init__()
         self.num_nodes_dict = {"author": num_authors, "paper": num_papers}
@@ -87,12 +117,24 @@ class HeteroRecommender(nn.Module):
         self.author_emb = nn.Embedding(num_authors, author_in_dim)
         self.paper_lin = nn.Linear(paper_in_dim, author_in_dim)
 
+        # Optional content-based prior for authors: a fixed (num_authors,
+        # paper_in_dim) tensor of each author's mean referenced-paper feature,
+        # projected and added to the learnable embedding. This warm-starts
+        # cold-start authors (few/no training links) with semantic content.
+        if author_feat_init is not None:
+            self.register_buffer("author_feat", author_feat_init)
+            self.author_feat_lin = nn.Linear(paper_in_dim, author_in_dim)
+        else:
+            self.author_feat = None
+            self.author_feat_lin = None
+
         dims = [author_in_dim] + [hidden_dim] * (num_layers - 1) + [out_dim]
         self.convs = nn.ModuleList()
         for i in range(num_layers):
             in_d = dims[i]
             self.convs.append(
-                HeteroMeanConv(metadata, {"author": in_d, "paper": in_d}, dims[i + 1])
+                HeteroMeanConv(metadata, {"author": in_d, "paper": in_d}, dims[i + 1],
+                               use_attention=use_attention)
             )
 
         # Unified decoder: [h_a, h_p, h_a*h_p, |h_a-h_p|] -> scalar logit.
@@ -107,12 +149,17 @@ class HeteroRecommender(nn.Module):
     def reset_parameters(self) -> None:
         nn.init.xavier_uniform_(self.author_emb.weight)
         self.paper_lin.reset_parameters()
+        if self.author_feat_lin is not None:
+            self.author_feat_lin.reset_parameters()
         for conv in self.convs:
             conv.reset_parameters()
 
     def encode(self, data) -> dict[str, torch.Tensor]:
+        author_x = self.author_emb.weight
+        if self.author_feat is not None:
+            author_x = author_x + self.author_feat_lin(self.author_feat)
         x_dict = {
-            "author": self.author_emb.weight,
+            "author": author_x,
             "paper": self.paper_lin(data["paper"].x),
         }
         for i, conv in enumerate(self.convs):
