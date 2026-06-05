@@ -69,10 +69,48 @@ def eval_config(names, fit_idx, eval_idx, y, vmat, rounds=80):
     return macro, fpos, w
 
 
+ALL_MODELS = [
+    "hgnn_s1", "hgnn_s2", "hgnn_s3", "hgnn_s4", "hgnn_s5",
+    "adamic_adar", "resource_allocation", "jaccard", "common_neighbors",
+    "metapath_cite2", "pref_attach", "feat_sim_max", "feature_sim",
+    "popularity", "lightgcn", "graph_heuristic",
+]
+
+
+def eval_stack_heldout(models, fit_idx, eval_idx, y, vmat):
+    """STRICT honest test: fit stacker on fit half, score the untouched eval half.
+
+    More conservative than 5-fold OOF (the eval half is never seen, not even via
+    fold rotation), so it exposes any GBDT over-optimism on the val distribution.
+    """
+    from sklearn.ensemble import HistGradientBoostingClassifier
+    from sklearn.linear_model import LogisticRegression
+
+    results = {}
+    learners = {
+        "hgb": HistGradientBoostingClassifier(
+            max_iter=400, learning_rate=0.05, max_depth=4,
+            l2_regularization=1.0, early_stopping=True,
+            validation_fraction=0.1, random_state=0),
+        "logreg": LogisticRegression(C=1.0, max_iter=2000),
+    }
+    for kind, clf in learners.items():
+        clf.fit(vmat[fit_idx], y[fit_idx])
+        ev = clf.predict_proba(vmat[eval_idx])[:, 1]
+        thr = _best_macro_f1_threshold(y[fit_idx],
+                                       clf.predict_proba(vmat[fit_idx])[:, 1]).threshold
+        m = thresholded_metrics(y[eval_idx], ev, threshold=thr)
+        fpos = float((ev >= thr).mean())
+        results[kind] = (m["macro_f1"], fpos, ev)
+    return results
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--sets", type=str, default="")
     p.add_argument("--rounds", type=int, default=80)
+    p.add_argument("--stack", action="store_true",
+                   help="also evaluate the stacking meta-learner on the held-out half")
     args = p.parse_args()
 
     y = load_val_labels()
@@ -95,6 +133,25 @@ def main():
                 "popularity", "feature_sim"],
         "best3+struct": ["hgnn_s5", "hgnn_s1", "hgnn_s3",
                          "adamic_adar", "resource_allocation"],
+        "v3_all": ["hgnn_s1", "hgnn_s2", "hgnn_s3", "hgnn_s4", "hgnn_s5",
+                   "adamic_adar", "resource_allocation", "jaccard",
+                   "popularity", "feature_sim"],
+        "all+newfeats": ["hgnn_s1", "hgnn_s2", "hgnn_s3", "hgnn_s4", "hgnn_s5",
+                         "adamic_adar", "resource_allocation", "jaccard",
+                         "common_neighbors", "metapath_cite2", "feat_sim_max",
+                         "popularity", "feature_sim"],
+        "struct_newfeats": ["hgnn_s5", "hgnn_s1", "adamic_adar",
+                            "resource_allocation", "metapath_cite2",
+                            "feat_sim_max", "popularity"],
+        # v3 = best public config (0.92731). Test whether the new JK HGNN helps.
+        "v3core": ["hgnn_s1", "hgnn_s3", "hgnn_s5",
+                   "resource_allocation", "jaccard", "popularity", "feature_sim"],
+        "v3core+s6jk": ["hgnn_s1", "hgnn_s3", "hgnn_s5", "hgnn_s6jk",
+                        "resource_allocation", "jaccard", "popularity", "feature_sim"],
+        "v3core+s6jk+s2": ["hgnn_s1", "hgnn_s2", "hgnn_s3", "hgnn_s5", "hgnn_s6jk",
+                           "resource_allocation", "jaccard", "popularity", "feature_sim"],
+        "v3core+jk2": ["hgnn_s1", "hgnn_s3", "hgnn_s5", "hgnn_s6jk", "hgnn_s7jk",
+                       "resource_allocation", "jaccard", "popularity", "feature_sim"],
     }
     if args.sets:
         wanted = set(args.sets.split(","))
@@ -124,6 +181,20 @@ def main():
         m = thresholded_metrics(ye, eb, threshold=thr)
         print(f"  target_pos={fp:.2f} thr={thr:.4f} macro_f1={m['macro_f1']:.4f} "
               f"f1={m['f1']:.4f} acc={m['accuracy']:.4f}")
+
+    if args.stack:
+        print(f"\n=== STRICT held-out stacking ({len(ALL_MODELS)} models) ===")
+        vmat_all, _ = load_matrix(ALL_MODELS)
+        res = eval_stack_heldout(ALL_MODELS, fit_idx, eval_idx, y, vmat_all)
+        for kind, (macro, fpos, ev) in res.items():
+            print(f"  [{kind:7s}] heldout macro_f1={macro:.4f} frac_pos={fpos:.3f}")
+        # frac sweep for hgb stacker on held-out
+        ev = res["hgb"][2]
+        print("  hgb frac_pos sweep on held-out:")
+        for fp in [0.44, 0.46, 0.48, 0.50]:
+            thr = np.quantile(ev, 1.0 - fp)
+            m = thresholded_metrics(ye, ev, threshold=thr)
+            print(f"    target_pos={fp:.2f} macro_f1={m['macro_f1']:.4f}")
 
 
 if __name__ == "__main__":

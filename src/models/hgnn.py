@@ -109,10 +109,12 @@ class HeteroRecommender(nn.Module):
         dropout: float = 0.2,
         use_attention: bool = True,
         author_feat_init: torch.Tensor | None = None,
+        jk: bool = False,
     ):
         super().__init__()
         self.num_nodes_dict = {"author": num_authors, "paper": num_papers}
         self.dropout = dropout
+        self.jk = jk
 
         self.author_emb = nn.Embedding(num_authors, author_in_dim)
         self.paper_lin = nn.Linear(paper_in_dim, author_in_dim)
@@ -137,6 +139,17 @@ class HeteroRecommender(nn.Module):
                                use_attention=use_attention)
             )
 
+        # Jumping Knowledge: concat every layer's output (per node type) and
+        # project to ``out_dim``. Mitigates over-smoothing and lets the decoder
+        # see both shallow (content) and deep (structure) representations.
+        if jk:
+            jk_in = sum(dims[1:])  # hidden*(L-1) + out_dim
+            self.jk_lins = nn.ModuleDict({
+                nt: nn.Linear(jk_in, out_dim) for nt in self.num_nodes_dict
+            })
+        else:
+            self.jk_lins = None
+
         # Unified decoder: [h_a, h_p, h_a*h_p, |h_a-h_p|] -> scalar logit.
         self.decoder = nn.Sequential(
             nn.Linear(4 * out_dim, out_dim),
@@ -153,6 +166,9 @@ class HeteroRecommender(nn.Module):
             self.author_feat_lin.reset_parameters()
         for conv in self.convs:
             conv.reset_parameters()
+        if self.jk_lins is not None:
+            for lin in self.jk_lins.values():
+                lin.reset_parameters()
 
     def encode(self, data) -> dict[str, torch.Tensor]:
         author_x = self.author_emb.weight
@@ -162,11 +178,18 @@ class HeteroRecommender(nn.Module):
             "author": author_x,
             "paper": self.paper_lin(data["paper"].x),
         }
+        layer_outs = []
         for i, conv in enumerate(self.convs):
             x_dict = conv(x_dict, data.edge_index_dict, self.num_nodes_dict)
             if i < len(self.convs) - 1:
                 x_dict = {k: F.dropout(F.relu(v), p=self.dropout, training=self.training)
                           for k, v in x_dict.items()}
+            layer_outs.append(x_dict)
+        if self.jk_lins is not None:
+            x_dict = {
+                nt: self.jk_lins[nt](torch.cat([lo[nt] for lo in layer_outs], dim=-1))
+                for nt in self.num_nodes_dict
+            }
         return x_dict
 
     def score(self, z_dict, pairs) -> torch.Tensor:

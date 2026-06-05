@@ -75,6 +75,38 @@ at **~0.46-0.48**, so the final submission is calibrated to **frac 0.47**.
 
 Note: public (0.927) sits *above* our hard-negative val (macro-F1 0.866) — the val
 set is deliberately harder than the balanced test, so val is a conservative proxy.
+
+## Leaderboard campaign Day 2 2026-06-05 (richer features + non-linear stacking)
+
+Literature-guided (MAGNN/SeHGNN meta-path aggregation, Paths2Pair, citation-network
+link-prediction): the balanced test rewards pure structural link-prediction, so we
+(a) widened the structural/meta-path feature bank and (b) replaced linear fusion
+with a non-linear stacker.
+
+New feature baselines in [`src/baselines.py`](src/baselines.py) (val AUC):
+- `metapath_cite2` (A-P-P-P 2-hop citation): 0.850
+- `feat_sim_max` (max sim to author's papers, vs mean `feature_sim` 0.72): 0.848
+- `common_neighbors` (raw CN, both channels): 0.820
+- `pref_attach` (log-deg(a)*log-deg(p)): 0.771
+LightGCN retrained with full-coverage minibatches: AUC 0.72 -> 0.74 (diversity).
+
+Stacking ([`src/stack.py`](src/stack.py), `run.py stack`): a sklearn
+`HistGradientBoostingClassifier` over 16 normalized base signals, fit with 5-fold
+**out-of-fold** predictions to keep the val estimate honest.
+
+| fusion | honest val macro-F1 | note |
+|---|---|---|
+| linear greedy (v3) | 0.866 (heldout) | prior best, public 0.92731 |
+| stack logreg | 0.864 (heldout) | ~ linear |
+| **stack HGB** | **0.9534 (strict heldout) / 0.9555 (5-fold OOF)** | non-linear; big jump |
+| stack HGB, no HGNN scores | 0.9491 (heldout) | gain is from leak-free structural feats |
+
+Robustness checks ([`tools/ensemble_search.py --stack`](tools/ensemble_search.py)):
+strict 50/50 held-out (eval half never seen) reproduces ~0.953; excluding the
+(mildly val-optimistic) HGNN scores still gives 0.949, so the lift comes from the
+leak-free structural/meta-path features under a non-linear GBDT. Held-out frac-pos
+sweep peaks near 0.50 (balanced test), so the v4 submission is calibrated to frac
+0.50 (not 0.47 like the linear ensemble).
 | 2026-06-04 23:35 | baseline:adamic_adar | seed=0_tune=f1 | 0.7626 | 0.8271 | 0.8541 | 0.3727 | 0.3620 |  | baseline |
 | 2026-06-04 23:36 | baseline:resource_allocation | seed=0_tune=f1 | 0.7512 | 0.8138 | 0.8319 | 0.0127 | 0.4009 |  | baseline |
 | 2026-06-04 23:37 | baseline:jaccard | seed=0_tune=f1 | 0.7475 | 0.8121 | 0.8199 | 0.0132 | 0.3686 |  | baseline |
@@ -85,3 +117,39 @@ set is deliberately harder than the balanced test, so val is a conservative prox
 | 2026-06-05 00:04 | hgnn_s5 | L3_h160_o160_bce_e742_tune=roc_auc_hardneg0.4 | 0.8448 | 0.9086 | 0.9173 | 0.4892 | 0.4532 |  | best_epoch=742 |
 | 2026-06-05 00:11 | ensemble | hgnn_s1:0.01+hgnn_s3:0.01+hgnn_s5:0.03+resource_allocation:0.69+jaccard:0.17+popularity:0.05+feature_sim:0.03_tune=macro_f1 | 0.8618 | 0.9224 | 0.9344 | 0.0752 | 0.4262 |  | weighted score fusion |
 | 2026-06-05 00:15 | ensemble | hgnn_s1:0.01+hgnn_s3:0.01+hgnn_s5:0.03+resource_allocation:0.69+jaccard:0.17+popularity:0.05+feature_sim:0.03_tune=macro_f1_pr0.47 | 0.8618 | 0.9224 | 0.9344 | 0.0752 | 0.4700 | 0.92731 | v3 ensemble; best so far (+0.008 over v2) |
+| 2026-06-05 10:17 | baseline:pref_attach | seed=0_tune=f1 | 0.7255 | 0.7707 | 0.7720 | 7.6123 | 0.5729 |  | baseline |
+| 2026-06-05 10:17 | baseline:feat_sim_max | seed=0_tune=f1 | 0.7628 | 0.8483 | 0.8805 | 0.6703 | 0.4436 |  | baseline |
+| 2026-06-05 10:17 | baseline:common_neighbors | seed=0_tune=f1 | 0.7574 | 0.8204 | 0.8256 | 2.0000 | 0.3379 |  | baseline |
+| 2026-06-05 10:18 | baseline:metapath_cite2 | seed=0_tune=f1 | 0.7754 | 0.8503 | 0.8508 | 3.0000 | 0.4479 |  | baseline |
+| 2026-06-05 10:19 | lightgcn | d128_L4_e3_tune=roc_auc | 0.6944 | 0.7413 | 0.7562 | 0.5000 | 0.6151 |  | best_epoch=3 |
+| 2026-06-05 10:27 | stack_hgb | hgb_folds5_n16_pr0.47 | 0.9556 | 0.9927 | 0.9928 | 0.4955 | 0.4700 |  | OOF macro_f1=0.9555 |
+| 2026-06-05 10:27 | stack_logreg | logreg_folds5_n16_pr0.47 | 0.8608 | 0.9346 | 0.9458 | 0.5354 | 0.4700 |  | OOF macro_f1=0.8641 |
+| 2026-06-05 10:31 | stack_hgb | hgb_folds5_n16_pr0.5 | 0.9556 | 0.9927 | 0.9928 | 0.4955 | 0.5000 |  | OOF macro_f1=0.9555 |
+| 2026-06-05 11:18 | ensemble | hgnn_s1:0.01+hgnn_s5:0.03+resource_allocation:0.47+jaccard:0.17+metapath_cite2:0.21+feat_sim_max:0.03+popularity:0.06+feature_sim:0.01_tune=macro_f1_pr0.47 | 0.8627 | 0.9250 | 0.9388 | 0.0829 | 0.4700 |  | weighted score fusion |
+| 2026-06-05 11:25 | hgnn_smoke_jk | L3_h256_o256_bce_e0_tune=roc_auc | 0.6848 | 0.6270 | 0.6163 | 0.7891 | 0.8996 |  | best_epoch=0 |
+| 2026-06-05 11:34 | hgnn_s6jk | L3_h256_o256_bce_e1136_tune=roc_auc_hardneg0.4 | 0.8366 | 0.9046 | 0.9158 | 0.2646 | 0.4389 |  | best_epoch=1136 |
+| 2026-06-05 11:42 | hgnn_s7jk | L4_h192_o192_bce_e283_tune=roc_auc_hardneg0.4 | 0.8084 | 0.8634 | 0.8507 | 0.4061 | 0.5039 |  | best_epoch=283 |
+
+## Day 2 stronger-HGNN attempt 2026-06-05 (Jumping Knowledge) — NEGATIVE, NOT submitted
+
+After v4 (HGB stacking, public 0.92202) and v5 (linear + new feats, public 0.92610)
+both came in *under* v3 (0.92731), the conclusion was that val no longer predicts
+public at this granularity, so we stopped tweaking fusion and tried to make the
+**base ranking** stronger instead. Added a Jumping-Knowledge option to the HGNN
+(`src/models/hgnn.py --jk`: concat every layer's output -> linear -> out_dim,
+the standard anti-over-smoothing trick) wired through `run.py` / `src/train.py`.
+
+Two variants trained (seed 0, shared val split, hard-frac 0.4):
+- `hgnn_s6jk` (JK, L3, h256): val AUC **0.9046** — tied with `s5` (0.9086), not stronger.
+- `hgnn_s7jk` (JK, L4, h192): val AUC **0.8634** — depth still hurts even *with* JK.
+
+Honest 50/50 held-out (`tools/ensemble_search.py`):
+- `v3core` (exact best public config): held-out macro-F1 **0.8664**.
+- `v3core + s6jk`: **0.8650** (greedy weight on s6jk ~0.015).
+- `v3core + s6jk + s7jk`: **0.8650** (greedy drops s7jk entirely).
+
+Verdict: neither stronger/diverse HGNN improves the honest held-out ensemble, so
+**nothing was submitted**. The frac-pos sweep again peaks at 0.46-0.48, confirming
+v3's 0.47 calibration is already near-optimal. We appear to have plateaued ~0.927
+with the HGNN + structural + linear-fusion family on this test distribution.
+Submissions used today: 2/5 (v4, v5); 3 left, held for a higher-confidence idea.

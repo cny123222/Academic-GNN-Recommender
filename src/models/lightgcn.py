@@ -102,6 +102,7 @@ def train_lightgcn_impl(args) -> None:
     pos = torch.as_tensor(split.train_pos, dtype=torch.long, device=device)
     n_pos = pos.size(0)
     batch_size = min(100_000, n_pos)
+    steps_per_epoch = (n_pos + batch_size - 1) // batch_size
     rng = np.random.default_rng(cfg.seed)
 
     val_pairs = np.concatenate([split.val_pos, split.val_neg], axis=0)
@@ -115,22 +116,26 @@ def train_lightgcn_impl(args) -> None:
 
     for epoch in range(cfg.lgcn_epochs):
         model.train()
-        optimizer.zero_grad()
-
-        sel = torch.as_tensor(rng.integers(0, n_pos, size=batch_size), dtype=torch.long, device=device)
-        batch = pos[sel]
-        neg_p = torch.as_tensor(
-            rng.integers(0, raw.num_papers, size=batch_size), dtype=torch.long, device=device
-        )
-
-        all_emb = model.propagate(adj)
-        a_emb, p_emb = model.author_paper(all_emb)
-        ea = a_emb[batch[:, 0]]
-        pos_score = (ea * p_emb[batch[:, 1]]).sum(-1)
-        neg_score = (ea * p_emb[neg_p]).sum(-1)
-        loss = -torch.nn.functional.logsigmoid(pos_score - neg_score).mean()
-        loss.backward()
-        optimizer.step()
+        perm = torch.as_tensor(rng.permutation(n_pos), dtype=torch.long, device=device)
+        epoch_loss = 0.0
+        for step in range(steps_per_epoch):
+            optimizer.zero_grad()
+            sel = perm[step * batch_size:(step + 1) * batch_size]
+            batch = pos[sel]
+            neg_p = torch.as_tensor(
+                rng.integers(0, raw.num_papers, size=sel.size(0)),
+                dtype=torch.long, device=device,
+            )
+            all_emb = model.propagate(adj)
+            a_emb, p_emb = model.author_paper(all_emb)
+            ea = a_emb[batch[:, 0]]
+            pos_score = (ea * p_emb[batch[:, 1]]).sum(-1)
+            neg_score = (ea * p_emb[neg_p]).sum(-1)
+            loss = -torch.nn.functional.logsigmoid(pos_score - neg_score).mean()
+            loss.backward()
+            optimizer.step()
+            epoch_loss += loss.item()
+        loss = torch.tensor(epoch_loss / steps_per_epoch)
 
         model.eval()
         with torch.no_grad():

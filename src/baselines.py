@@ -210,6 +210,16 @@ class StructuralBaseline(Baseline):
             co_vec = np.asarray((self.Cw[a] @ self.R).todense()).ravel()
             ci_vec = np.asarray((self.Rw[a] @ self.Cite).todense()).ravel()
             return co_vec, ci_vec
+        if self.variant == "common_neighbors":
+            # raw common-neighbour counts on each channel (unweighted)
+            co_vec = np.asarray((self.C[a] @ self.R).todense()).ravel()
+            ci_vec = np.asarray((self.R[a] @ self.Cite).todense()).ravel()
+            return co_vec, ci_vec
+        if self.variant == "metapath_cite2":
+            # A-P-P-P: author's referenced papers -> 2-hop citation neighbourhood.
+            r1 = self.R[a] @ self.Cite              # 1 x P sparse (1-hop)
+            ci_vec = np.asarray((r1 @ self.Cite).todense()).ravel()  # 2-hop
+            return np.zeros(self.num_papers, dtype=np.float64), ci_vec
         # jaccard: counts then size-normalized
         cn_co = np.asarray((self.C[a] @ self.R).todense()).ravel()       # over papers
         cn_ci = np.asarray((self.R[a] @ self.Cite).todense()).ravel()
@@ -251,6 +261,79 @@ class JaccardBaseline(StructuralBaseline):
     variant = "jaccard"
 
 
+class CommonNeighborsBaseline(StructuralBaseline):
+    name = "common_neighbors"
+    variant = "common_neighbors"
+
+
+class MetapathCite2Baseline(StructuralBaseline):
+    name = "metapath_cite2"
+    variant = "metapath_cite2"
+
+
+class PreferentialAttachmentBaseline(Baseline):
+    """Score = log-degree(author) * log-degree(paper).
+
+    Preferential-attachment link-prediction index: high-activity authors and
+    popular papers are more likely to connect. Log-compressed to tame the tail.
+    """
+
+    name = "pref_attach"
+
+    def fit(self, raw: RawData, train_pos: np.ndarray) -> "PreferentialAttachmentBaseline":
+        self.author_deg = np.zeros(raw.num_authors, dtype=np.float64)
+        np.add.at(self.author_deg, train_pos[:, 0], 1.0)
+        self.paper_deg = np.zeros(raw.num_papers, dtype=np.float64)
+        np.add.at(self.paper_deg, train_pos[:, 1], 1.0)
+        return self
+
+    def score(self, pairs: np.ndarray) -> np.ndarray:
+        a = pairs[:, 0]
+        p = pairs[:, 1]
+        return np.log1p(self.author_deg[a]) * np.log1p(self.paper_deg[p])
+
+
+class FeatureSimMaxBaseline(Baseline):
+    """Max cosine similarity between paper p and the author's referenced papers.
+
+    The mean-profile ``feature_sim`` baseline blurs an author's interests; the
+    MAX over referenced papers captures a single strong niche match, which is
+    often the real reason a specific paper is relevant. Computed per author on
+    the GPU when available.
+    """
+
+    name = "feat_sim_max"
+
+    def fit(self, raw: RawData, train_pos: np.ndarray) -> "FeatureSimMaxBaseline":
+        from . import config
+
+        self.device = config.Config().resolved_device()
+        self.feat = torch.nn.functional.normalize(raw.paper_feature, dim=1)
+        self.author_papers = _group_targets(train_pos, raw.num_authors)
+        self._empty = np.zeros(0, dtype=np.int64)
+        return self
+
+    def score(self, pairs: np.ndarray) -> np.ndarray:
+        authors = pairs[:, 0].astype(np.int64)
+        papers = pairs[:, 1].astype(np.int64)
+        out = np.zeros(len(pairs), dtype=np.float64)
+        order = np.argsort(authors, kind="stable")
+        a_sorted = authors[order]
+        uniq, starts = np.unique(a_sorted, return_index=True)
+        ends = np.append(starts[1:], len(a_sorted))
+        for a, s, e in zip(uniq.tolist(), starts, ends):
+            ref = self.author_papers.get(int(a), self._empty)
+            idx = order[s:e]
+            if ref.size == 0:
+                continue
+            cand = papers[idx]
+            cf = self.feat[torch.as_tensor(cand, dtype=torch.long)].to(self.device)
+            rf = self.feat[torch.as_tensor(ref, dtype=torch.long)].to(self.device)
+            sims = cf @ rf.T                       # (m, k) cosine sims
+            out[idx] = sims.max(dim=1).values.detach().cpu().numpy()
+        return out
+
+
 BASELINES: dict[str, type[Baseline]] = {
     PopularityBaseline.name: PopularityBaseline,
     FeatureSimilarityBaseline.name: FeatureSimilarityBaseline,
@@ -258,4 +341,8 @@ BASELINES: dict[str, type[Baseline]] = {
     AdamicAdarBaseline.name: AdamicAdarBaseline,
     ResourceAllocationBaseline.name: ResourceAllocationBaseline,
     JaccardBaseline.name: JaccardBaseline,
+    CommonNeighborsBaseline.name: CommonNeighborsBaseline,
+    MetapathCite2Baseline.name: MetapathCite2Baseline,
+    PreferentialAttachmentBaseline.name: PreferentialAttachmentBaseline,
+    FeatureSimMaxBaseline.name: FeatureSimMaxBaseline,
 }

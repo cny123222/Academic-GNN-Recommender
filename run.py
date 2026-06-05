@@ -105,6 +105,11 @@ def run_ensemble_cmd(args) -> None:
     run_ensemble(args)
 
 
+def run_stack_cmd(args) -> None:
+    from src.stack import run_stack
+    run_stack(args)
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description="Academic-GNN-Recommender pipeline")
     sub = p.add_subparsers(dest="command", required=True)
@@ -149,6 +154,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="negatives per positive during training")
     h.add_argument("--tag", type=str, default=None,
                    help="cache/submission name suffix, e.g. s1 -> hgnn_s1 (for ensembling variants)")
+    h.add_argument("--jk", action="store_true",
+                   help="enable Jumping-Knowledge (concat all layer outputs -> out_dim)")
     h.set_defaults(func=run_hgnn)
 
     g = sub.add_parser("lightgcn", parents=[common], help="train LightGCN")
@@ -170,6 +177,15 @@ def build_parser() -> argparse.ArgumentParser:
     e.add_argument("--target-pos-rate", type=float, default=None,
                    help="calibrate final test threshold to predict this fraction positive")
     e.set_defaults(func=run_ensemble_cmd)
+
+    s = sub.add_parser("stack", help="non-linear stacking meta-learner over cached scores")
+    s.add_argument("--models", nargs="+", required=True,
+                   help="cached score names to stack")
+    s.add_argument("--learner", choices=["hgb", "logreg"], default="hgb")
+    s.add_argument("--folds", type=int, default=5)
+    s.add_argument("--target-pos-rate", type=float, default=None,
+                   help="calibrate final test threshold to predict this fraction positive")
+    s.set_defaults(func=run_stack_cmd)
 
     return p
 

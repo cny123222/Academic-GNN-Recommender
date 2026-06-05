@@ -110,8 +110,10 @@ def train_hgnn(args) -> None:
         dropout=cfg.dropout,
         use_attention=use_attention,
         author_feat_init=author_feat_init,
+        jk=getattr(args, "jk", False),
     ).to(device)
-    print(f"relation_attention={use_attention} author_feat_init={author_feat_init is not None}")
+    print(f"relation_attention={use_attention} author_feat_init={author_feat_init is not None} "
+          f"jk={getattr(args, 'jk', False)}")
     optimizer = torch.optim.Adam(model.parameters(), lr=cfg.lr, weight_decay=cfg.weight_decay)
     lr_schedule = getattr(args, "lr_schedule", "cosine") or "cosine"
     scheduler = (
