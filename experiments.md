@@ -153,3 +153,46 @@ Verdict: neither stronger/diverse HGNN improves the honest held-out ensemble, so
 v3's 0.47 calibration is already near-optimal. We appear to have plateaued ~0.927
 with the HGNN + structural + linear-fusion family on this test distribution.
 Submissions used today: 2/5 (v4, v5); 3 left, held for a higher-confidence idea.
+| 2026-06-05 14:25 | hgnn_fusion | fusion_L3_h160_o160_hard0.15_e27_sel=vr_roc_auc | 0.9011 | 0.9554 | 0.9667 | 0.0697 | 0.4485 |  | SEAL-fusion on val_random; macro_f1=0.9049 best_epoch=27 |
+
+## Day 2 honest measurement + SEAL fusion 2026-06-05 (NOT yet submitted)
+
+The plateau diagnosis: our validation used 50% hard negatives, but public 0.896
+>> hard-val 0.80 and the v5 hard-neg features helped hard-val yet hurt public ->
+**the test set almost certainly uses RANDOM negatives**, so hard-val stopped
+predicting the leaderboard.
+
+**Track A - test-matched `val_random`** (`tools/build_val_random.py`, held-out
+positives + 100% random negatives, balanced). Per-feature macro-F1, hard-val vs
+val_random:
+
+| feature | hard-val mF1 | val_random mF1 | vr roc_auc |
+|---|---|---|---|
+| common_neighbors | 0.781 | 0.912 | 0.919 |
+| adamic_adar | 0.779 | 0.912 | 0.920 |
+| resource_allocation | 0.757 | 0.912 | 0.920 |
+| jaccard | 0.761 | 0.912 | 0.921 |
+| metapath_cite2 | 0.765 | **0.915** | **0.953** |
+| feat_sim_max | 0.765 | 0.842 | 0.906 |
+| feature_sim | 0.679 | 0.777 | 0.824 |
+| popularity | 0.714 | 0.765 | 0.839 |
+
+val_random sits in the public range (0.91-0.92) vs hard-val (0.76-0.86), so it
+tracks the leaderboard far better. Honest 50/50 held-out greedy ensemble on
+val_random = **jaccard+metapath_cite2 (0.5/0.5)**, eval macro-F1 **0.9358**,
+frac_pos ~0.49 (in-sample 0.9356 == held-out 0.9358 -> not overfit). Note this
+config differs from the hard-val-tuned v3, because hard-val mis-weighted features.
+
+**Track B - SEAL-style feature fusion** (`--feat-fusion`, structural/content
+heuristics fed into the HGNN decoder, trained on a fixed pair set, selected on
+val_random ROC-AUC). Result: best **roc_auc 0.9554** (highest of any single
+model, > metapath 0.9534) but it overfits fast (loss -> 1e-3 by epoch 50) and its
+saturated sigmoid scores threshold poorly: macro-F1 only **0.9049**, and the
+greedy ensemble refuses to include it (adding it drops the blend to 0.9098).
+NEGATIVE result: fusion does not beat the simple re-tuned structural blend.
+
+**Track C - candidate (NOT submitted, awaiting review):**
+`v6_jaccard_metapath_valrand.csv` = jaccard+metapath_cite2 (0.5/0.5), frac 0.48
+(frac_pred_pos 0.4925). Honest val_random macro-F1 0.9358. This is our best
+estimate to beat v3 (public 0.92731) IF val_random tracks public as the evidence
+suggests. Submissions used today: 2/5 (v4, v5); decision held for user review.

@@ -62,6 +62,17 @@ CANDIDATES = [
 ]
 
 
+def _heldout_split(y, seed=0):
+    rng = np.random.default_rng(seed)
+    pos = np.where(y == 1)[0]
+    neg = np.where(y == 0)[0]
+    rng.shuffle(pos)
+    rng.shuffle(neg)
+    fit = np.concatenate([pos[: len(pos) // 2], neg[: len(neg) // 2]])
+    ev = np.concatenate([pos[len(pos) // 2:], neg[len(neg) // 2:]])
+    return fit, ev
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--models", nargs="+", default=None,
@@ -86,7 +97,7 @@ def main():
     vmat = np.stack([_normalize(cols[n]) for n in names], axis=1)
     w, best_v = greedy(vmat, y, args.rounds)
     wstr = {n: round(float(x), 3) for n, x in zip(names, w) if x > 0}
-    print(f"\ngreedy ensemble macro_f1={best_v:.4f}")
+    print(f"\n[in-sample] greedy ensemble macro_f1={best_v:.4f}")
     print(f"weights={wstr}")
 
     blend = vmat @ w
@@ -96,6 +107,36 @@ def main():
         m = thresholded_metrics(y, blend, threshold=thr)
         print(f"  target_pos={fp:.2f} thr={thr:.4f} macro_f1={m['macro_f1']:.4f} "
               f"f1={m['f1']:.4f} acc={m['accuracy']:.4f}")
+
+    # ---- HONEST held-out: fit weights + threshold on one half, eval the other ----
+    fit, ev = _heldout_split(y)
+    print(f"\n=== HONEST held-out (fit n={len(fit)}, eval n={len(ev)}) ===")
+
+    def _eval_blend(weights, label):
+        wfit_thr = _best_macro_f1_threshold(y[fit], (vmat[fit] @ weights)).threshold
+        eb = vmat[ev] @ weights
+        m = thresholded_metrics(y[ev], eb, threshold=wfit_thr)
+        fpos = float((eb >= wfit_thr).mean())
+        print(f"  {label:32s} eval macro_f1={m['macro_f1']:.4f} frac_pos={fpos:.3f}")
+
+    w_fit, _ = greedy(vmat[fit], y[fit], args.rounds)
+    wfit_str = {n: round(float(x), 3) for n, x in zip(names, w_fit) if x > 0}
+    _eval_blend(w_fit, "greedy (fit on fit-half)")
+    print(f"      weights={wfit_str}")
+
+    # fixed candidate blends for reference
+    idx = {n: i for i, n in enumerate(names)}
+    if "jaccard" in idx and "metapath_cite2" in idx:
+        wjm = np.zeros(len(names)); wjm[idx["jaccard"]] = 0.5; wjm[idx["metapath_cite2"]] = 0.5
+        _eval_blend(wjm, "jaccard+metapath_cite2 (0.5/0.5)")
+    if "hgnn_fusion" in idx:
+        wf = np.zeros(len(names)); wf[idx["hgnn_fusion"]] = 1.0
+        _eval_blend(wf, "hgnn_fusion alone")
+        if "jaccard" in idx and "metapath_cite2" in idx:
+            wmix = np.zeros(len(names))
+            wmix[idx["jaccard"]] = 0.33; wmix[idx["metapath_cite2"]] = 0.34
+            wmix[idx["hgnn_fusion"]] = 0.33
+            _eval_blend(wmix, "jaccard+metapath+fusion")
 
 
 if __name__ == "__main__":

@@ -180,6 +180,18 @@ for 5 seeds-of-config, run the 3 structural baselines, then
 `ensemble --models hgnn_s1..s5 adamic_adar resource_allocation jaccard popularity
 feature_sim --tune-metric macro_f1 --method greedy --target-pos-rate 0.47`.
 
+**Day 2 (honest measurement, not yet submitted).** Key insight: the test set
+uses RANDOM negatives, so the old 50%-hard-negative val stopped predicting public.
+Built `val_random` (held-out positives + random negatives) via
+`python tools/build_val_random.py`; evaluate any cached model on it with
+`python tools/eval_val_random.py` (includes an honest 50/50 held-out split).
+On val_random the leaderboard-tracking best is a clean **jaccard+metapath_cite2
+(0.5/0.5)** blend, honest macro-F1 **0.9358** (frac ~0.49) -- candidate
+`outputs/submissions/v6_jaccard_metapath_valrand.csv`, built with
+`python tools/make_blend_submission.py --models jaccard metapath_cite2 --weights
+0.5 0.5 --frac 0.48`. A SEAL-style feature-fusion HGNN (`--feat-fusion`) has the
+best ranking (roc_auc 0.9554) but overfits and does NOT beat the blend on macro-F1.
+
 ---
 
 ## 6. Key design decisions (and one bug already fixed)
