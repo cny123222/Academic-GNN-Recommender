@@ -227,7 +227,14 @@ pos-rate), so forcing uniform per-author scaling mis-calibrates the threshold an
 hurts. Lesson: any per-author transform must NOT be tuned on the per-author-
 balanced val_random. metapath_aa (Direction B) does not have this dependency.
 
-**v8 prepared (NOT yet submitted):** jaccard+metapath_aa (0.5/0.5), GLOBAL min-max,
-frac 0.48 -- identical to v6 except metapath_cite2 -> metapath_aa, to isolate
-Direction B on the leaderboard cleanly (98.3% agreement with v6). v6 (0.94998)
-remains best so far. Submissions used today: 1/5 (v7).
+**v8 SUBMITTED -> public 0.95277 (NEW BEST, +0.0028 over v6, crosses 0.95).**
+jaccard+metapath_aa (0.5/0.5), GLOBAL min-max, frac 0.48 -- identical to v6 except
+metapath_cite2 -> metapath_aa (98.3% agreement with v6). This cleanly confirms the
+diagnosis: metapath_aa (the hub-down-weighted 2-hop citation metapath) is a genuine
+improvement that transfers (offline +0.0039 -> public +0.0028), while v7's drop was
+purely the per-author-norm artifact. Direction B WIN, Direction A discarded.
+Submissions used today (UTC): 5/5 -- v4, v5, v6, v7, v8. Best = v8 0.95277.
+
+Repro: `python tools/build_pa_submission.py --norm global --weights metapath_aa:0.5
+jaccard:0.5 --frac 0.48 --name v8_global_metaaa_jac` (metapath_aa = StructuralBaseline
+variant in src/baselines.py, fit on full train_refs).
