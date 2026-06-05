@@ -56,6 +56,38 @@ def load_val_labels() -> np.ndarray:
     return np.load(config.SCORE_DIR / "val_labels.npy")
 
 
+# --------------------------------------------------------------------------- #
+# Test-matched validation (val_random): held-out positives + 100% RANDOM
+# negatives, mirroring the suspected balanced/random test distribution. Stored
+# separately from the hard-negative val so the two metrics can be compared.
+# --------------------------------------------------------------------------- #
+def save_val_random_meta(pairs: np.ndarray, labels: np.ndarray) -> None:
+    config.ensure_dirs()
+    np.save(config.SCORE_DIR / "val_random_pairs.npy", np.asarray(pairs).astype(np.int64))
+    np.save(config.SCORE_DIR / "val_random_labels.npy", np.asarray(labels).astype(np.int64))
+
+
+def val_random_exists() -> bool:
+    return (config.SCORE_DIR / "val_random_pairs.npy").exists()
+
+
+def load_val_random_pairs() -> np.ndarray:
+    return np.load(config.SCORE_DIR / "val_random_pairs.npy")
+
+
+def load_val_random_labels() -> np.ndarray:
+    return np.load(config.SCORE_DIR / "val_random_labels.npy")
+
+
+def save_val_random(name: str, scores: np.ndarray) -> None:
+    config.ensure_dirs()
+    np.save(config.SCORE_DIR / f"{name}_valrand.npy", np.asarray(scores).astype(np.float32))
+
+
+def load_val_random(name: str) -> np.ndarray:
+    return np.load(config.SCORE_DIR / f"{name}_valrand.npy")
+
+
 def binarize(scores: np.ndarray, threshold: float) -> np.ndarray:
     return (np.asarray(scores) >= threshold).astype(np.int64)
 

@@ -156,6 +156,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="cache/submission name suffix, e.g. s1 -> hgnn_s1 (for ensembling variants)")
     h.add_argument("--jk", action="store_true",
                    help="enable Jumping-Knowledge (concat all layer outputs -> out_dim)")
+    h.add_argument("--feat-fusion", action="store_true",
+                   help="SEAL-style: feed structural/content heuristics into the decoder, "
+                        "train on a fixed pair set, select on test-matched val_random")
     h.set_defaults(func=run_hgnn)
 
     g = sub.add_parser("lightgcn", parents=[common], help="train LightGCN")

@@ -15,10 +15,26 @@ import torch.nn.functional as F
 
 from . import config
 from .data import build_hetero_data, describe, load_raw
+from .features import (
+    FUSION_FEATURES,
+    apply_standardizer,
+    feature_matrix,
+    fit_baselines,
+    standardizer,
+    test_feature_matrix,
+)
 from .logging_utils import log_experiment
 from .metrics import evaluate
 from .models.hgnn import HeteroRecommender
-from .predict import make_submission_calibrated, save_scores, save_val
+from .predict import (
+    make_submission_calibrated,
+    save_scores,
+    save_val,
+    save_val_random,
+    val_random_exists,
+    load_val_random_pairs,
+    load_val_random_labels,
+)
 from .splits import NegativeSampler, make_split
 
 
@@ -97,6 +113,10 @@ def train_hgnn(args) -> None:
         None if getattr(args, "no_author_feat", False)
         else _author_feat_init(raw, split.train_pos)
     )
+
+    if getattr(args, "feat_fusion", False):
+        return _train_hgnn_fusion(args, cfg, raw, split, data, device,
+                                  author_feat_init, use_attention)
 
     model = HeteroRecommender(
         data.metadata(),
@@ -215,7 +235,12 @@ def train_hgnn(args) -> None:
     # restore best, re-evaluate, score test
     if best_state is not None:
         model.load_state_dict(best_state)
+    tag = getattr(args, "tag", None)
+    cache = f"hgnn_{tag}" if tag else "hgnn"
     torch.save(best_state, config.CKPT_DIR / "hgnn_best.pt")
+    # Per-tag checkpoint so individual variants can be re-scored later (the
+    # generic hgnn_best.pt is overwritten by every run).
+    torch.save(best_state, config.CKPT_DIR / f"{cache}_best.pt")
 
     model.eval()
     with torch.no_grad():
@@ -227,9 +252,25 @@ def train_hgnn(args) -> None:
           f"acc={metrics['accuracy']:.4f} auc={metrics['roc_auc']:.4f} "
           f"pr_auc={metrics['pr_auc']:.4f} thr={thr.threshold:.3f}")
 
-    tag = getattr(args, "tag", None)
-    cache = f"hgnn_{tag}" if tag else "hgnn"
     save_val(cache, val_scores, val_y)
+
+    # Cache final embeddings (per tag) so any pair set can be re-scored cheaply.
+    np.savez(
+        config.SCORE_DIR / f"{cache}_emb.npz",
+        author=z_cpu["author"].cpu().numpy().astype(np.float32),
+        paper=z_cpu["paper"].cpu().numpy().astype(np.float32),
+    )
+
+    # Score the test-matched val_random set (if it has been built) so this model
+    # joins the honest-measurement comparison without retraining.
+    if val_random_exists():
+        vr_pairs = load_val_random_pairs()
+        vr_scores = _score_test(model, z_cpu, vr_pairs, device, cfg.score_batch_size)
+        save_val_random(cache, vr_scores)
+        vr_y = load_val_random_labels()
+        vr_metrics, _ = evaluate(vr_y, vr_scores, tune_metric="macro_f1")
+        print(f"val_random: macro_f1={vr_metrics['macro_f1']:.4f} "
+              f"roc_auc={vr_metrics['roc_auc']:.4f}")
 
     print("scoring test pairs...")
     test_scores = _score_test(model, z_cpu, raw.test_refs, device, cfg.score_batch_size)
@@ -255,6 +296,191 @@ def train_hgnn(args) -> None:
         "frac_pred_pos": stats["frac_pred_pos"],
         "notes": f"best_epoch={best_epoch}",
     })
+
+
+def _train_hgnn_fusion(args, cfg, raw, split, data, device, author_feat_init, use_attention):
+    """SEAL-style fusion: structural/content heuristics fed into the decoder.
+
+    Differs from the plain path in three deliberate ways aimed at the val/test
+    mismatch that sank v4/v5:
+      * a FIXED training pair set (pos + sampled negs) with precomputed feature
+        rows, so heuristics need not be recomputed every epoch;
+      * a realistic (mostly-random) training negative mix matching the test;
+      * model selection on the test-matched ``val_random`` ROC-AUC, not hard-val.
+    """
+    from .splits import make_val_random
+
+    config.set_seed(cfg.seed)
+    names = FUSION_FEATURES
+    hard_frac = float(getattr(args, "hard_frac", 0.0) or 0.0)
+    neg_ratio = max(1, int(cfg.train_neg_ratio))
+
+    # ---- fixed training pairs (pos + sampled negs) ----
+    train_pos = split.train_pos
+    sampler = NegativeSampler(raw, raw.train_refs, seed=cfg.seed)
+    anchor = np.repeat(train_pos[:, 0], neg_ratio)
+    train_neg = _sample_train_negatives(anchor, sampler, hard_frac, cfg.seed)
+    train_pairs = np.concatenate([train_pos, train_neg], axis=0)
+    train_labels = np.concatenate(
+        [np.ones(len(train_pos)), np.zeros(len(train_neg))]
+    ).astype(np.float32)
+
+    # ---- val_random (test-matched) for honest selection ----
+    _, vr_pairs, vr_y = make_val_random(raw, cfg)
+
+    # ---- feature matrices (fit baselines on train_pos only -> no leakage) ----
+    print(f"fitting {len(names)} fusion baselines: {names}")
+    fitted = fit_baselines(raw, train_pos, names)
+    train_feat = feature_matrix(fitted, train_pairs, names)
+    mean, std = standardizer(train_feat)
+    train_feat = apply_standardizer(train_feat, mean, std)
+    vr_feat = apply_standardizer(feature_matrix(fitted, vr_pairs, names), mean, std)
+    print(f"train_pairs={len(train_pairs)} val_random={len(vr_pairs)} feat_dim={len(names)}")
+
+    # ---- model ----
+    model = HeteroRecommender(
+        data.metadata(),
+        num_authors=raw.num_authors,
+        num_papers=raw.num_papers,
+        paper_in_dim=raw.feat_dim,
+        hidden_dim=cfg.hidden_dim,
+        out_dim=cfg.out_dim,
+        author_in_dim=cfg.author_in_dim,
+        num_layers=cfg.num_layers,
+        dropout=cfg.dropout,
+        use_attention=use_attention,
+        author_feat_init=author_feat_init,
+        jk=getattr(args, "jk", False),
+        extra_feat_dim=len(names),
+    ).to(device)
+    print(f"FUSION model: relation_attention={use_attention} jk={getattr(args, 'jk', False)} "
+          f"extra_feat_dim={len(names)}")
+
+    optimizer = torch.optim.Adam(model.parameters(), lr=cfg.lr, weight_decay=cfg.weight_decay)
+    lr_schedule = getattr(args, "lr_schedule", "cosine") or "cosine"
+    scheduler = (
+        torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=max(cfg.num_epochs, 1))
+        if lr_schedule == "cosine" else None
+    )
+    grad_clip = float(getattr(args, "grad_clip", 1.0) or 0.0)
+
+    tr_edge = _to_edge_index(train_pairs, device)
+    tr_feat_t = torch.as_tensor(train_feat, dtype=torch.float, device=device)
+    tr_y_t = torch.as_tensor(train_labels, dtype=torch.float, device=device)
+    vr_edge = _to_edge_index(vr_pairs, device)
+    vr_feat_t = torch.as_tensor(vr_feat, dtype=torch.float, device=device)
+
+    sel_metric = "roc_auc"
+    best_val, best_state, best_thr, best_epoch = -1.0, None, 0.5, -1
+    patience = cfg.patience
+
+    for epoch in range(cfg.num_epochs):
+        model.train()
+        optimizer.zero_grad()
+        z_dict = model.encode(data)
+        logits = model.score(z_dict, tr_edge, extra_feat=tr_feat_t)
+        loss = F.binary_cross_entropy_with_logits(logits, tr_y_t)
+        loss.backward()
+        if grad_clip > 0:
+            torch.nn.utils.clip_grad_norm_(model.parameters(), grad_clip)
+        optimizer.step()
+        if scheduler is not None:
+            scheduler.step()
+
+        model.eval()
+        with torch.no_grad():
+            z_eval = model.encode(data)
+            vr_scores = torch.sigmoid(
+                model.score(z_eval, vr_edge, extra_feat=vr_feat_t)
+            ).detach().cpu().numpy()
+        metrics, thr = evaluate(vr_y, vr_scores, tune_metric=cfg.tune_metric)
+
+        improved = metrics[sel_metric] > best_val
+        if improved:
+            best_val = metrics[sel_metric]
+            best_thr = thr.threshold
+            best_epoch = epoch
+            best_state = copy.deepcopy(model.state_dict())
+        if epoch % 5 == 0 or improved:
+            lr_now = optimizer.param_groups[0]["lr"]
+            print(f"epoch {epoch:03d} loss={loss.item():.4f} lr={lr_now:.2e} "
+                  f"vr_{sel_metric}={metrics[sel_metric]:.4f} vr_macroF1={metrics['macro_f1']:.4f} "
+                  f"vr_f1={metrics['f1']:.4f} thr={thr.threshold:.3f}{'  *' if improved else ''}")
+        if epoch - best_epoch >= patience:
+            print(f"early stopping at epoch {epoch} (best {best_epoch}, {sel_metric}={best_val:.4f})")
+            break
+
+    if best_state is not None:
+        model.load_state_dict(best_state)
+    tag = getattr(args, "tag", None)
+    cache = f"hgnn_{tag}" if tag else "hgnn_fusion"
+    torch.save(best_state, config.CKPT_DIR / f"{cache}_best.pt")
+    np.savez(config.SCORE_DIR / f"{cache}_featnorm.npz",
+             mean=mean.astype(np.float64), std=std.astype(np.float64),
+             names=np.array(names))
+
+    model.eval()
+    with torch.no_grad():
+        z_eval = model.encode(data)
+        z_cpu = {k: v.detach() for k, v in z_eval.items()}
+        vr_scores = torch.sigmoid(
+            model.score(z_eval, vr_edge, extra_feat=vr_feat_t)
+        ).detach().cpu().numpy()
+    vr_metrics, vr_thr = evaluate(vr_y, vr_scores, tune_metric="macro_f1")
+    print(f"\nbest fusion val_random: roc_auc={vr_metrics['roc_auc']:.4f} "
+          f"macro_f1={vr_metrics['macro_f1']:.4f} f1={vr_metrics['f1']:.4f} "
+          f"thr={vr_thr.threshold:.3f}")
+
+    save_val_random(cache, vr_scores)
+    np.savez(config.SCORE_DIR / f"{cache}_emb.npz",
+             author=z_cpu["author"].cpu().numpy().astype(np.float32),
+             paper=z_cpu["paper"].cpu().numpy().astype(np.float32))
+
+    # ---- score test pairs with cached baseline features ----
+    print("building test feature matrix from cached baseline scores...")
+    test_feat = apply_standardizer(test_feature_matrix(names), mean, std)
+    test_feat_t = torch.as_tensor(test_feat, dtype=torch.float)
+    test_scores = _score_test_fusion(
+        model, z_cpu, raw.test_refs, test_feat_t, device, cfg.score_batch_size
+    )
+    save_scores(cache, test_scores)
+
+    cfg_str = (f"fusion_L{cfg.num_layers}_h{cfg.hidden_dim}_o{cfg.out_dim}_"
+               f"hard{hard_frac}_e{best_epoch}")
+    path, stats = make_submission_calibrated(
+        test_scores, vr_thr.threshold, name=f"{cache}_{cfg_str}",
+        target_pos_rate=cfg.target_pos_rate,
+    )
+    print(f"submission -> {path}  (frac_pos={stats['frac_pred_pos']:.4f})")
+
+    log_experiment({
+        "model": cache,
+        "config": cfg_str + "_sel=vr_roc_auc"
+                  + (f"_pr{cfg.target_pos_rate}" if cfg.target_pos_rate else ""),
+        "val_f1": vr_metrics["f1"],
+        "val_roc_auc": vr_metrics["roc_auc"],
+        "val_pr_auc": vr_metrics["pr_auc"],
+        "threshold": vr_thr.threshold,
+        "frac_pred_pos": stats["frac_pred_pos"],
+        "notes": f"SEAL-fusion on val_random; macro_f1={vr_metrics['macro_f1']:.4f} "
+                 f"best_epoch={best_epoch}",
+    })
+
+
+def _score_test_fusion(model, z_dict, test_pairs, test_feat_t, device, batch_size):
+    n = len(test_pairs)
+    out = np.empty(n, dtype=np.float64)
+    with torch.no_grad():
+        for start in range(0, n, batch_size):
+            end = min(start + batch_size, n)
+            pe = torch.as_tensor(test_pairs[start:end].T, dtype=torch.long, device=device)
+            ef = test_feat_t[start:end].to(device)
+            out[start:end] = torch.sigmoid(
+                model.score(z_dict, pe, extra_feat=ef)
+            ).detach().cpu().numpy()
+            print(f"  scored {end}/{n}", end="\r")
+    print()
+    return out
 
 
 def _sample_train_negatives(anchor_authors, sampler: NegativeSampler, hard_frac, seed):

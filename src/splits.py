@@ -192,6 +192,34 @@ def build_val_negatives(
     return np.concatenate(parts, axis=0) if parts else np.zeros((0, 2), dtype=np.int64)
 
 
+def make_val_random(raw: RawData, cfg) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Test-matched validation: held-out positives + 100% RANDOM negatives.
+
+    Uses the *same* per-author held-out positives as ``make_split`` (deterministic
+    from ``cfg.seed``), but draws every validation negative uniformly at random
+    instead of from hard neighbourhoods. The hypothesis (supported by public
+    0.896 >> hard-val 0.80 and hard-neg features helping val but hurting public)
+    is that the Kaggle test set uses random negatives, so this split's macro-F1
+    should track the leaderboard far better than the hard-negative val.
+
+    Returns ``(train_pos, pairs, labels)`` where ``train_pos`` is the message-
+    passing / fitting set (val positives excluded -> no leakage).
+    """
+    train_pos, val_pos = make_author_split(raw, cfg.val_frac, cfg.seed)
+    sampler = NegativeSampler(raw, raw.train_refs, seed=cfg.seed)
+    val_neg = build_val_negatives(
+        raw, val_pos, sampler,
+        neg_ratio=cfg.val_neg_ratio,
+        hard_frac=0.0,
+        seed=cfg.seed,
+    )
+    pairs = np.concatenate([val_pos, val_neg], axis=0)
+    labels = np.concatenate(
+        [np.ones(len(val_pos)), np.zeros(len(val_neg))]
+    ).astype(np.int64)
+    return train_pos, pairs, labels
+
+
 def make_split(raw: RawData, cfg) -> Split:
     """Full split: per-author train/val positives + mixed validation negatives."""
     train_pos, val_pos = make_author_split(raw, cfg.val_frac, cfg.seed)

@@ -110,11 +110,13 @@ class HeteroRecommender(nn.Module):
         use_attention: bool = True,
         author_feat_init: torch.Tensor | None = None,
         jk: bool = False,
+        extra_feat_dim: int = 0,
     ):
         super().__init__()
         self.num_nodes_dict = {"author": num_authors, "paper": num_papers}
         self.dropout = dropout
         self.jk = jk
+        self.extra_feat_dim = int(extra_feat_dim)
 
         self.author_emb = nn.Embedding(num_authors, author_in_dim)
         self.paper_lin = nn.Linear(paper_in_dim, author_in_dim)
@@ -150,9 +152,18 @@ class HeteroRecommender(nn.Module):
         else:
             self.jk_lins = None
 
-        # Unified decoder: [h_a, h_p, h_a*h_p, |h_a-h_p|] -> scalar logit.
+        # SEAL-style feature fusion: pairwise structural/content heuristics that
+        # the message-passing encoder provably cannot represent are fed straight
+        # into the decoder. A BatchNorm stabilizes their wildly different scales.
+        if self.extra_feat_dim > 0:
+            self.feat_bn = nn.BatchNorm1d(self.extra_feat_dim)
+        else:
+            self.feat_bn = None
+
+        # Unified decoder: [h_a, h_p, h_a*h_p, |h_a-h_p|, (structural feats)] -> logit.
+        dec_in = 4 * out_dim + self.extra_feat_dim
         self.decoder = nn.Sequential(
-            nn.Linear(4 * out_dim, out_dim),
+            nn.Linear(dec_in, out_dim),
             nn.ReLU(),
             nn.Dropout(dropout),
             nn.Linear(out_dim, 1),
@@ -192,12 +203,18 @@ class HeteroRecommender(nn.Module):
             }
         return x_dict
 
-    def score(self, z_dict, pairs) -> torch.Tensor:
+    def score(self, z_dict, pairs, extra_feat: torch.Tensor | None = None) -> torch.Tensor:
         """Shared scoring used for train/eval/predict. ``pairs``: (2, E) author,paper.
 
+        ``extra_feat`` (E, extra_feat_dim) supplies per-pair structural/content
+        heuristics for the fusion decoder; required iff ``extra_feat_dim > 0``.
         Returns raw logits (apply sigmoid for probabilities).
         """
         a = z_dict["author"][pairs[0]]
         p = z_dict["paper"][pairs[1]]
-        feats = torch.cat([a, p, a * p, (a - p).abs()], dim=-1)
-        return self.decoder(feats).squeeze(-1)
+        parts = [a, p, a * p, (a - p).abs()]
+        if self.extra_feat_dim > 0:
+            if extra_feat is None:
+                raise ValueError("extra_feat required when extra_feat_dim > 0")
+            parts.append(self.feat_bn(extra_feat))
+        return self.decoder(torch.cat(parts, dim=-1)).squeeze(-1)
