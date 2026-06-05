@@ -29,11 +29,30 @@ final Kaggle evaluation. The proposal is already done in `proposal/`.
 
 ---
 
-## 2. Current status (as of first submission)
+## 2. Current status
 
 ✅ Full modular pipeline built and runs end-to-end.
-✅ **First Kaggle submission succeeded: public score = 0.89619** (the 5-model
-ensemble). Team name on Kaggle: `01_ChenNuoYan_ChenShiJie`.
+✅ **BEST public score = 0.95277 (v8), crosses the 0.95 target.** Team name on
+Kaggle: `01_ChenNuoYan_ChenShiJie`.
+
+**Current winning recipe (v8) — pure structural, no GPU, no feature.pkl, no model:**
+```bash
+python tools/build_pa_submission.py --norm global \
+  --weights metapath_aa:0.5 jaccard:0.5 --frac 0.48 --name v8_global_metaaa_jac
+python tools/kaggle_submit.py -c cs-3319-02-project-2-recommendation-systems-2026-spring \
+  -f outputs/submissions/v8_global_metaaa_jac.csv -m "v8"
+```
+`metapath_aa` = A-P-P-P 2-hop citation metapath with intermediate papers
+down-weighted by `1/log(cite-degree)` (a `StructuralBaseline` variant in
+`src/baselines.py`). It is the strongest single feature on the test-matched
+`val_random` (auc 0.9565). Blended 50/50 with `jaccard` under global min-max,
+calibrated to 48% positive. Fully reproducible from `data/` alone (~20s, CPU).
+
+Score progression: v1 0.896 → v3 0.92731 → v6 0.94998 → **v8 0.95277**.
+See `experiments.md` for the full log incl. negative results (HGNN/JK/SEAL-fusion/
+stacking all underperform the structural blend; v7 per-author-norm = 0.94849 < v6
+because `val_random` is per-author-balanced while the real test is only globally
+balanced).
 
 ### Validation results (per-author val split, 50% hard negatives)
 
@@ -64,7 +83,10 @@ src/
   data.py              # load_raw() + build_hetero_data(); node/edge counts validated
   splits.py            # per-author train/val split + vectorized random/hard negative sampling
   metrics.py           # F1/acc/ROC-AUC/PR-AUC + vectorized exact F1-threshold search
-  baselines.py         # PopularityBaseline / FeatureSimilarityBaseline / GraphHeuristicBaseline
+  baselines.py         # structural heuristics: adamic_adar, resource_allocation, jaccard,
+                       #   common_neighbors, metapath_cite2, metapath_aa (BEST), coauthor_cite,
+                       #   pref_attach, feat_sim_max, popularity, feature_sim
+  features.py          # baseline->matrix + standardizer (SEAL-fusion plumbing)
   predict.py           # batched scoring, score caching (outputs/scores/*.npy), submission writer
   logging_utils.py     # appends rows to experiments.md
   train.py             # HGNN training loop (early stopping on val F1) + dispatch to lightgcn
@@ -72,8 +94,11 @@ src/
     hgnn.py            # HeteroMeanConv + HeteroRecommender (unified MLP decoder)
     lightgcn.py        # LightGCN on author-paper bipartite graph (BPR)
   ensemble.py          # min-max normalize + convex-weight grid search fusion
+tools/                 # build_pa_submission (CURRENT BEST v8) + kaggle_submit;
+                       #   build_val_random / eval_direction / finalize_blend (val_random eval);
+                       #   build_val_dense / explore_norm (per-author-norm study, Dir-A)
 outputs/               # GITIGNORED. submissions/, scores/, checkpoints/, *.log
-data/                  # raw dataset (tracked in git; feature.pkl is 163MB)
+data/                  # raw dataset (feature.pkl 163MB via Git LFS -> git lfs pull)
 proposal/              # LaTeX proposal (already submitted)
 project-example-2026-pygver.ipynb  # original starter notebook (reference only)
 ```
@@ -170,27 +195,27 @@ On a machine with normal internet the official CLI works directly. Token lives a
 `~/.kaggle/access_token` (KGAT...). Daily limit: 5. Format is `Index,Predicted`,
 2,047,262 rows in `bipartite_test_ann.txt` order (the writer handles this).
 
-Best public so far: **0.92731** (v3 ensemble: 5 HGNN variants with the rewritten
-full-batch+cosine+gradclip+hardneg training, AUC 0.90-0.91, + vectorized
-Adamic-Adar/RA/Jaccard structural features, fused by greedy macro-F1 selection and
-calibrated to frac 0.47). Up from v2 0.91924 and v1 0.896. Daily limit (5) reached
-for 2026-06-04. See `experiments.md` "Leaderboard campaign v3" for the full recipe.
-Reproduce: train `hgnn --full-batch --grad-clip 1.0 --hard-frac {0.2..0.5} --tag sN`
-for 5 seeds-of-config, run the 3 structural baselines, then
-`ensemble --models hgnn_s1..s5 adamic_adar resource_allocation jaccard popularity
-feature_sim --tune-metric macro_f1 --method greedy --target-pos-rate 0.47`.
+**Best public = 0.95277 (v8)** — see Section 2 for the one-command recipe. The
+whole leaderboard campaign converged on **pure structural link-prediction
+heuristics**; every learned model (HGNN, JK, LightGCN, SEAL-fusion, GBDT stacking)
+was tried and *underperformed* the structural blend on the balanced/random-negative
+test (full negative-result log in `experiments.md`).
 
-**Day 2 (honest measurement, not yet submitted).** Key insight: the test set
-uses RANDOM negatives, so the old 50%-hard-negative val stopped predicting public.
-Built `val_random` (held-out positives + random negatives) via
-`python tools/build_val_random.py`; evaluate any cached model on it with
-`python tools/eval_val_random.py` (includes an honest 50/50 held-out split).
-On val_random the leaderboard-tracking best is a clean **jaccard+metapath_cite2
-(0.5/0.5)** blend, honest macro-F1 **0.9358** (frac ~0.49) -- candidate
-`outputs/submissions/v6_jaccard_metapath_valrand.csv`, built with
-`python tools/make_blend_submission.py --models jaccard metapath_cite2 --weights
-0.5 0.5 --frac 0.48`. A SEAL-style feature-fusion HGNN (`--feat-fusion`) has the
-best ranking (roc_auc 0.9554) but overfits and does NOT beat the blend on macro-F1.
+**Methodology that worked — the test-matched `val_random`.** The real test uses
+RANDOM negatives, so the original 50%-hard-negative val stopped predicting public.
+Build the random-negative val and re-score the structural features on it:
+```bash
+python tools/build_val_random.py      # writes outputs/scores/*_valrand.npy + pairs/labels
+python tools/eval_direction.py        # honest 50/50 held-out greedy over the feature bank
+python tools/finalize_blend.py        # fixed-weight candidate blends + frac calibration
+```
+On `val_random` (honest held-out, low variance), `jaccard+metapath_aa` (global
+min-max) = 0.9396 vs the old v6 `jaccard+metapath_cite2` = 0.9357. That +0.0039
+offline edge transferred to +0.0028 on the leaderboard (v6 0.94998 → v8 0.95277).
+**Caveat learned the hard way:** do NOT tune *per-author* transforms on
+`val_random` — it is balanced within each author by construction, so per-author
+normalization looks great offline but mis-calibrates the globally-balanced test
+(v7 = 0.94849 < v6). Stick to global transforms + single-feature isolation tests.
 
 ---
 
@@ -249,13 +274,55 @@ best ranking (roc_auc 0.9554) but overfits and does NOT beat the blend on macro-
   (2.51). On the GPU machine this likely won't matter — just use the system git.
 - **`outputs/` is gitignored** (submissions, score caches, checkpoints, logs are
   not committed). `experiments.md` IS committed.
-- **`data/` is committed in git** including the 163MB `feature.pkl` — cloning is
-  heavy but the data travels with the repo.
+- **`data/` travels with the repo, but `feature.pkl` (163MB) is via Git LFS**
+  (`.gitattributes` → `filter=lfs`). A plain `git clone` only fetches a 134-byte
+  pointer; you MUST `git lfs install && git lfs pull` to get the real file. (The
+  current best v8 does NOT use `feature.pkl`, so the structural pipeline still
+  works without LFS — but the HGNN / feature_sim baselines need it.)
 - Test scoring of 2M pairs is batched (`Config.score_batch_size = 200_000`);
   raise it on GPU for speed.
 - Reproducibility: everything seeds off `Config.seed` (default 0); the val split
   is therefore identical across runs, which is what makes the cached val scores
   comparable for ensembling.
+
+---
+
+## 8b. Migrating to another machine — transfer checklist
+
+Pulling the GitHub repo is NOT enough on its own. On the new machine:
+
+1. **Clone + pull LFS** (the repo is on GitHub: `git@github.com:cny123222/
+   Academic-GNN-Recommender.git`):
+   ```bash
+   git clone git@github.com:cny123222/Academic-GNN-Recommender.git
+   cd Academic-GNN-Recommender
+   git lfs install && git lfs pull        # REQUIRED: pulls the real data/feature.pkl
+   ```
+   Verify: `ls -la data/feature.pkl` should be ~163MB (not 134 bytes). The other
+   data files (txt) and all code/docs come with the normal clone.
+
+2. **Kaggle credentials — NOT in the repo, must be re-created** (do not commit
+   secrets). The token does not transfer; generate a fresh one at kaggle.com →
+   Settings → API → Generate New Token, then:
+   ```bash
+   mkdir -p ~/.kaggle
+   echo "KGAT_xxxxxxxx" > ~/.kaggle/access_token && chmod 600 ~/.kaggle/access_token
+   # (legacy kaggle.json with username+key also works with the old CLI)
+   ```
+
+3. **Python env** (see Section 4). For the *current best (v8) the structural
+   pipeline is CPU-only* and needs just `numpy scipy pandas scikit-learn` (+ the
+   `kaggle` CLI for submitting). Torch/PyG/CUDA are only needed to re-run the
+   (negative-result) HGNN/LightGCN experiments.
+
+4. **`outputs/` does NOT need transferring** — it is gitignored (1.1GB of caches,
+   submissions, checkpoints) and is fully regenerable. Rebuild what you need:
+   - best submission: the one command in Section 2 (~20s);
+   - `val_random` caches: `python tools/build_val_random.py` (deterministic from
+     `Config.seed`).
+
+That's it: **repo + `git lfs pull` + Kaggle token + a small Python env.** Nothing
+else (no model checkpoints, no cached scores) is required to reproduce v8.
 
 ---
 
