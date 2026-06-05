@@ -191,8 +191,11 @@ saturated sigmoid scores threshold poorly: macro-F1 only **0.9049**, and the
 greedy ensemble refuses to include it (adding it drops the blend to 0.9098).
 NEGATIVE result: fusion does not beat the simple re-tuned structural blend.
 
-**Track C - candidate (NOT submitted, awaiting review):**
+**Track C - v6 SUBMITTED -> public 0.94998 (NEW BEST, +0.0227 over v3).**
 `v6_jaccard_metapath_valrand.csv` = jaccard+metapath_cite2 (0.5/0.5), frac 0.48
-(frac_pred_pos 0.4925). Honest val_random macro-F1 0.9358. This is our best
-estimate to beat v3 (public 0.92731) IF val_random tracks public as the evidence
-suggests. Submissions used today: 2/5 (v4, v5); decision held for user review.
+(frac_pred_pos 0.4925). Honest val_random macro-F1 0.9358 -> **public 0.94998**
+(up from v3 0.92731). The val_random hypothesis is fully validated: tuning on a
+random-negative val transfers directly to the leaderboard, and the simple
+structural blend the hard-val campaign under-weighted is in fact the winner.
+Public even exceeds val_random, i.e. the real test negatives are at least as
+"easy"/random as ours. Submissions used today: 3/5 (v4, v5, v6).
