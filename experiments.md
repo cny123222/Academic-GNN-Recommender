@@ -199,3 +199,35 @@ random-negative val transfers directly to the leaderboard, and the simple
 structural blend the hard-val campaign under-weighted is in fact the winner.
 Public even exceeds val_random, i.e. the real test negatives are at least as
 "easy"/random as ours. Submissions used today: 3/5 (v4, v5, v6).
+
+## Day 3 2026-06-05: per-author norm + metapath_aa (mixed)
+
+Three offline directions, all measured by honest 50/50 held-out on val_random
+(`tools/eval_direction.py`, `tools/finalize_blend.py`, `tools/build_val_dense.py`):
+
+- **B (new feature, WIN offline+TBD):** `metapath_aa` = A-P-P-P 2-hop citation but
+  intermediate papers down-weighted by 1/log(cite-deg). Best SINGLE feature:
+  val_random mF1 0.9210 / auc 0.9565, beating metapath_cite2 (0.9152) and jaccard
+  (0.9120). Greedy swaps to jaccard+metapath_aa (global mm) = 0.9396 (+0.0039).
+- **A (per-author min-max, OFFLINE WIN / TEST LOSS):** normalize each feature to
+  [0,1] within each author before blending. Honest gain +0.0027 @ density 15,
+  growing to +0.0059 @ density 76 (`build_val_dense.py`). zscore/rank hurt.
+- **C (calibration):** frac_pos sweep peaks at 0.49.
+
+Combined A+B+C best fixed blend (`finalize_blend.py`): metapath_aa 0.5 + jaccard
+0.25 + RA 0.25, per-author min-max, honest val_random **0.9413** (+0.0056 over v6).
+
+**v7 SUBMITTED -> public 0.94849 (NEGATIVE, -0.0015 vs v6 0.94998).** Despite the
++0.0056 honest val gain, public dropped. Diagnosis: **per-author min-max is
+contaminated by a val_random construction artifact** -- val_random is balanced
+*per author* (held-out pos + equal random negs => ~50% pos within EVERY author),
+so per-author normalization + global threshold is ~optimal there. But the real
+test is balanced *globally*, not per author (125-8714 pairs/author, varying true
+pos-rate), so forcing uniform per-author scaling mis-calibrates the threshold and
+hurts. Lesson: any per-author transform must NOT be tuned on the per-author-
+balanced val_random. metapath_aa (Direction B) does not have this dependency.
+
+**v8 prepared (NOT yet submitted):** jaccard+metapath_aa (0.5/0.5), GLOBAL min-max,
+frac 0.48 -- identical to v6 except metapath_cite2 -> metapath_aa, to isolate
+Direction B on the leaderboard cleanly (98.3% agreement with v6). v6 (0.94998)
+remains best so far. Submissions used today: 1/5 (v7).

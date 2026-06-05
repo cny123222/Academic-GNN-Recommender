@@ -192,6 +192,10 @@ class StructuralBaseline(Baseline):
         self.n_coauthors = np.asarray(C.sum(axis=1)).ravel()      # (A,)
         self.n_referencers = np.asarray(R.sum(axis=0)).ravel()    # (P,)
 
+        # inverse-log citation degree, used to down-weight hub papers on
+        # multi-hop citation paths (metapath_aa)
+        self.w_citedeg = 1.0 / np.log(np.clip(self.paper_citedeg, np.e, None))
+
         if self.variant in ("adamic_adar", "resource_allocation"):
             if self.variant == "adamic_adar":
                 wc = 1.0 / np.log(np.clip(self.author_refdeg, np.e, None))
@@ -219,6 +223,23 @@ class StructuralBaseline(Baseline):
             # A-P-P-P: author's referenced papers -> 2-hop citation neighbourhood.
             r1 = self.R[a] @ self.Cite              # 1 x P sparse (1-hop)
             ci_vec = np.asarray((r1 @ self.Cite).todense()).ravel()  # 2-hop
+            return np.zeros(self.num_papers, dtype=np.float64), ci_vec
+        if self.variant == "metapath_aa":
+            # A-P-P-P like metapath_cite2 but each intermediate (1-hop) paper is
+            # down-weighted by 1/log(citation degree), so traversal through hub
+            # papers (cited by everything) contributes less -- an Adamic-Adar
+            # style refinement of the 2-hop citation metapath.
+            r1 = self.R[a] @ self.Cite              # 1 x P sparse (1-hop)
+            r1w = r1.multiply(self.w_citedeg)       # hub-penalized
+            ci_vec = np.asarray((r1w @ self.Cite).todense()).ravel()
+            return np.zeros(self.num_papers, dtype=np.float64), ci_vec
+        if self.variant == "coauthor_cite":
+            # A-A-P-P: papers referenced by the author's coauthors, expanded one
+            # citation hop. Reaches papers near the collaboration neighbourhood's
+            # reading list -- a collaboration x citation hybrid that the pure
+            # coauthor (jaccard co-channel) and pure citation (metapath) paths miss.
+            co_refs = self.C[a] @ self.R            # 1 x P (coauthors' references)
+            ci_vec = np.asarray((co_refs @ self.Cite).todense()).ravel()
             return np.zeros(self.num_papers, dtype=np.float64), ci_vec
         # jaccard: counts then size-normalized
         cn_co = np.asarray((self.C[a] @ self.R).todense()).ravel()       # over papers
@@ -269,6 +290,16 @@ class CommonNeighborsBaseline(StructuralBaseline):
 class MetapathCite2Baseline(StructuralBaseline):
     name = "metapath_cite2"
     variant = "metapath_cite2"
+
+
+class MetapathAABaseline(StructuralBaseline):
+    name = "metapath_aa"
+    variant = "metapath_aa"
+
+
+class CoauthorCiteBaseline(StructuralBaseline):
+    name = "coauthor_cite"
+    variant = "coauthor_cite"
 
 
 class PreferentialAttachmentBaseline(Baseline):
@@ -343,6 +374,8 @@ BASELINES: dict[str, type[Baseline]] = {
     JaccardBaseline.name: JaccardBaseline,
     CommonNeighborsBaseline.name: CommonNeighborsBaseline,
     MetapathCite2Baseline.name: MetapathCite2Baseline,
+    MetapathAABaseline.name: MetapathAABaseline,
+    CoauthorCiteBaseline.name: CoauthorCiteBaseline,
     PreferentialAttachmentBaseline.name: PreferentialAttachmentBaseline,
     FeatureSimMaxBaseline.name: FeatureSimMaxBaseline,
 }
