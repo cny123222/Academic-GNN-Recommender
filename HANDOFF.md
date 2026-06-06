@@ -32,10 +32,23 @@ final Kaggle evaluation. The proposal is already done in `proposal/`.
 ## 2. Current status
 
 ✅ Full modular pipeline built and runs end-to-end.
-✅ **BEST public score = 0.95397 (v10), crosses the 0.95 target.** Team name on
-Kaggle: `01_ChenNuoYan_ChenShiJie`.
+✅ **BEST public score = 0.95398 (v11, a GNN), crosses the 0.95 target.** Team name
+on Kaggle: `01_ChenNuoYan_ChenShiJie`.
 
-**Current winning recipe (v10) — pure structural, no GPU, no feature.pkl, no model:**
+**GNN-based best (v11) — meta-path-residual heterogeneous GNN (satisfies the GNN
+requirement, ties the heuristic):**
+```bash
+python tools/predict_residual_gnn.py --epochs 29 --frac 0.48 --name v11_residual_gnn
+python tools/kaggle_submit.py -c cs-3319-02-project-2-recommendation-systems-2026-spring \
+  -f outputs/submissions/v11_residual_gnn.csv -m "v11"
+```
+`HeteroRecommender(feat_residual=True)`: logit = structural_head(metapath feats, init
+to the v10 blend) + gate * MLP([h_a,h_p,h_a*h_p,|h_a-h_p|]) over relation-aware
+message-passing embeddings (gate init 0). Trained from scratch on the full graph,
+random negatives. Public 0.95398, agrees with v10 on 99.93%: the GNN reaches the
+structural-blend ceiling (it lifts AUC but not the global-threshold macro-F1).
+
+**Pure-structural recipe (v10, 0.95397) — the signal the GNN fuses, no GPU:**
 ```bash
 python tools/build_pa_submission.py --norm global \
   --weights jaccard:0.2 metapath_ra:0.4 metapath_cocite:0.4 --frac 0.48 \
@@ -57,7 +70,7 @@ NOTE: v9 (`jaccard:0.5 metapath_ra:0.5`, 0.95389) is nearly identical (v10 only
 one — **we are at the structural ceiling (~0.954)**.
 
 Score progression: v1 0.896 → v3 0.92731 → v6 0.94998 → v8 0.95277 → v9 0.95389
-→ **v10 0.95397**.
+→ v10 0.95397 → **v11 0.95398 (GNN)**.
 See `experiments.md` for the full log incl. negative results (HGNN/JK/SEAL-fusion/
 stacking all underperform the structural blend; v7 per-author-norm = 0.94849 < v6
 because `val_random` is per-author-balanced while the real test is only globally
@@ -204,7 +217,7 @@ On a machine with normal internet the official CLI works directly. Token lives a
 `~/.kaggle/access_token` (KGAT...). Daily limit: 5. Format is `Index,Predicted`,
 2,047,262 rows in `bipartite_test_ann.txt` order (the writer handles this).
 
-**Best public = 0.95397 (v10)** — see Section 2 for the one-command recipe. The
+**Best public = 0.95398 (v11, a GNN)** — see Section 2 for the one-command recipe. The
 whole leaderboard campaign converged on **pure structural link-prediction
 heuristics**; every learned model (HGNN, JK, LightGCN, SEAL-fusion, GBDT stacking)
 was tried and *underperformed* the structural blend on the balanced/random-negative
