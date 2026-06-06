@@ -32,24 +32,32 @@ final Kaggle evaluation. The proposal is already done in `proposal/`.
 ## 2. Current status
 
 ✅ Full modular pipeline built and runs end-to-end.
-✅ **BEST public score = 0.95389 (v9), crosses the 0.95 target.** Team name on
+✅ **BEST public score = 0.95397 (v10), crosses the 0.95 target.** Team name on
 Kaggle: `01_ChenNuoYan_ChenShiJie`.
 
-**Current winning recipe (v9) — pure structural, no GPU, no feature.pkl, no model:**
+**Current winning recipe (v10) — pure structural, no GPU, no feature.pkl, no model:**
 ```bash
 python tools/build_pa_submission.py --norm global \
-  --weights jaccard:0.5 metapath_ra:0.5 --frac 0.48 --name v9_j_metaRA_global
+  --weights jaccard:0.2 metapath_ra:0.4 metapath_cocite:0.4 --frac 0.48 \
+  --name v10_jac_ra_cocite
 python tools/kaggle_submit.py -c cs-3319-02-project-2-recommendation-systems-2026-spring \
-  -f outputs/submissions/v9_j_metaRA_global.csv -m "v9"
+  -f outputs/submissions/v10_jac_ra_cocite.csv -m "v10"
 ```
-`metapath_ra` = A-P-P-P 2-hop citation metapath with intermediate papers
-down-weighted by `1/cite-degree` (Resource-Allocation hub penalty; a
-`StructuralBaseline` variant in `src/baselines.py`). It is the strongest single
-feature on the test-matched `val_random` (mF1 0.9227 / auc 0.9586), edging out
-`metapath_aa`'s softer `1/log` penalty. Blended 50/50 with `jaccard` under global
-min-max, calibrated to 48% positive. Fully reproducible from `data/` alone (~20s, CPU).
+Three structural features (all `StructuralBaseline` variants in `src/baselines.py`),
+global min-max, calibrated to 48% positive, reproducible from `data/` alone (~30s, CPU):
+- `metapath_ra` — 2-hop forward-citation metapath, intermediate paper down-weighted
+  by `1/cite-degree` (Resource-Allocation hub penalty). Strongest single feature
+  (val_random mF1 0.9227).
+- `metapath_cocite` — directed **co-citation** (papers cited alongside the author's
+  references), complementary to `metapath_ra`.
+- `jaccard` — co-author/citation overlap.
 
-Score progression: v1 0.896 → v3 0.92731 → v6 0.94998 → v8 0.95277 → **v9 0.95389**.
+NOTE: v9 (`jaccard:0.5 metapath_ra:0.5`, 0.95389) is nearly identical (v10 only
++0.00008); co-citation gave a real offline gain (0.9412→0.9427) but a marginal public
+one — **we are at the structural ceiling (~0.954)**.
+
+Score progression: v1 0.896 → v3 0.92731 → v6 0.94998 → v8 0.95277 → v9 0.95389
+→ **v10 0.95397**.
 See `experiments.md` for the full log incl. negative results (HGNN/JK/SEAL-fusion/
 stacking all underperform the structural blend; v7 per-author-norm = 0.94849 < v6
 because `val_random` is per-author-balanced while the real test is only globally
@@ -196,7 +204,7 @@ On a machine with normal internet the official CLI works directly. Token lives a
 `~/.kaggle/access_token` (KGAT...). Daily limit: 5. Format is `Index,Predicted`,
 2,047,262 rows in `bipartite_test_ann.txt` order (the writer handles this).
 
-**Best public = 0.95389 (v9)** — see Section 2 for the one-command recipe. The
+**Best public = 0.95397 (v10)** — see Section 2 for the one-command recipe. The
 whole leaderboard campaign converged on **pure structural link-prediction
 heuristics**; every learned model (HGNN, JK, LightGCN, SEAL-fusion, GBDT stacking)
 was tried and *underperformed* the structural blend on the balanced/random-negative

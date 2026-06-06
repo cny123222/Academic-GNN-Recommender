@@ -306,8 +306,11 @@ forward-citation metapath_ra. Best 3-way (wide robust plateau ~0.9426): jaccard 
 + metapath_ra 0.4 + metapath_cocite 0.4 = **0.9427** vs v9 0.9412 (+0.0015 offline).
 frac 0.48/0.49 tied offline. Directed-citation hypothesis CONFIRMED for co-citation.
 
-**v10 candidate (NOT yet submitted):** jaccard:0.2 + metapath_ra:0.4 +
-metapath_cocite:0.4, GLOBAL min-max, frac 0.48. Offline 0.9427; 99.39% agreement
-with v9 (12490 balanced flips). Repro: `python tools/build_pa_submission.py --norm
-global --weights jaccard:0.2 metapath_ra:0.4 metapath_cocite:0.4 --frac 0.48
---name v10_jac_ra_cocite`.
+**v10 SUBMITTED -> public 0.95397 (new best, but only +0.00008 over v9).**
+jaccard:0.2 + metapath_ra:0.4 + metapath_cocite:0.4, GLOBAL min-max, frac 0.48.
+Offline 0.9427 vs v9 0.9412 (+0.0015) but public essentially FLAT -- the
+offline:public transfer ratio collapsed vs earlier steps (~2:1 -> ~20:1). Co-citation
+adds real but tiny public value; **we are approaching the structural ceiling (~0.954).**
+99.39% agreement with v9. Repro: `python tools/build_pa_submission.py --norm global
+--weights jaccard:0.2 metapath_ra:0.4 metapath_cocite:0.4 --frac 0.48 --name
+v10_jac_ra_cocite`. Submissions today (UTC 06-06): 2/5 used (v9, v10).
