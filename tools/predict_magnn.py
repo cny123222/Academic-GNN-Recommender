@@ -119,7 +119,7 @@ def main():
     tr_yt = torch.as_tensor(train_y, dtype=torch.float, device=device)
 
     print(f"training {args.epochs} epochs on FULL graph (train_pairs={len(train_pairs)}, "
-          f"coauthor={args.coauthor}, residual={args.residual})")
+          f"coauthor={args.coauthor}, fusion={args.fusion})")
     for ep in range(args.epochs):
         model.train(); opt.zero_grad()
         z = model.encode(data)
