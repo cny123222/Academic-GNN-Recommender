@@ -216,11 +216,24 @@ class MetapathGNN(nn.Module):
             self.coauthor_conv = None
             self.author_semantic = None
 
-        # ---- optional structural residual head (Phase 3 fusion; off by default) ----
+        # ---- heuristic-into-GNN fusion (Phase 3) ----
+        # Two ways to feed the explicit structural metapath scores into the GNN:
+        #  * residual: logit = struct_head(feats, init to v10 blend) + gate*MLP(emb),
+        #    gate init 0 -> STARTS at the heuristic, GNN learns an additive correction.
+        #  * concat: decoder MLP sees [emb parts, BN(feats)] jointly and can combine
+        #    them NON-linearly (use the heuristic's sharp boundary where it helps and
+        #    the GNN's superior ranking elsewhere) -- a convex blend cannot do this.
+        # Either way the whole model is one GNN whose output drives the score.
+        self.feat_bn = None
         if self.feat_residual and self.extra_feat_dim > 0:
             self.feat_head = nn.Linear(self.extra_feat_dim, 1, bias=True)
             self.gnn_gate = nn.Parameter(torch.zeros(()))
             dec_in = 4 * out_dim
+        elif self.extra_feat_dim > 0:
+            self.feat_head = None
+            self.gnn_gate = None
+            self.feat_bn = nn.BatchNorm1d(self.extra_feat_dim)
+            dec_in = 4 * out_dim + self.extra_feat_dim
         else:
             self.feat_head = None
             self.gnn_gate = None
@@ -318,10 +331,14 @@ class MetapathGNN(nn.Module):
         a = z_dict["author"][pairs[0]]
         p = z_dict["paper"][pairs[1]]
         parts = [a, p, a * p, (a - p).abs()]
-        gnn = self.decoder(torch.cat(parts, dim=-1)).squeeze(-1)
         if self.feat_residual and self.feat_head is not None:
             if extra_feat is None:
                 raise ValueError("extra_feat required when feat_residual is set")
+            gnn = self.decoder(torch.cat(parts, dim=-1)).squeeze(-1)
             struct = self.feat_head(extra_feat).squeeze(-1)
             return struct + self.gnn_gate * gnn
-        return gnn
+        if self.feat_bn is not None:
+            if extra_feat is None:
+                raise ValueError("extra_feat required when extra_feat_dim > 0")
+            parts.append(self.feat_bn(extra_feat))
+        return self.decoder(torch.cat(parts, dim=-1)).squeeze(-1)
