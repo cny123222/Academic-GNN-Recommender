@@ -343,3 +343,24 @@ the macro-F1 ceiling.
 and rejected today: deeper/global paths (Katz, AUC not mF1), content features,
 rank fusion (leak), cold-start cascade. Real wins this stretch: metapath_ra (v9
 0.95389) and directed co-citation (v10 0.95397). v10 is the standing best.
+
+### Meta-path-residual GNN (SEAL/MAGNN-grounded) -- MATCHES, doesn't beat
+
+To satisfy the assignment's GNN requirement AND target higher F1, built a residual
+heterogeneous GNN (`src/models/hgnn.py feat_residual`, `tools/train_residual_gnn.py`):
+logit = w.f_metapath (linear head init to the v10 blend) + alpha * MLP(GNN embeddings),
+alpha init 0. So the model STARTS at the structural blend and learns an additive
+correction; honest protocol = features+graph on val_random's reduced graph, selection
+on val_random MACRO-F1. Diagnosis of why the old concat-fusion got only 0.905: it used
+z-score (not min-max), selected on ROC-AUC, an old feature set, and drowned 3 structural
+dims under 640 embedding dims.
+
+Result (two regularization levels, lr 5e-3 and lr 1e-3/dropout0.5): best val_random
+macro_f1 = **0.9423 @ ~ep29, delta +0.0001** over the structural init 0.9422. The GNN
+correction briefly RAISED AUC (0.9735 -> 0.9750, +0.0015) but macro_f1 stayed flat,
+then the free 6611x256 author-embedding table overfit the training BCE and crashed
+val_random (0.94 -> 0.75). THIRD independent confirmation (after Katz and this) that
+on this balanced random-negative test, learned/global signal lifts ranking (AUC) but
+NOT the global-threshold macro-F1 -- the meta-path boundary is already optimal. The
+residual GNN is a legit from-scratch HGNN that MATCHES v10 without regressing; it does
+not beat the heuristic. Leaderboard best remains v10 0.95397.

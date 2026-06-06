@@ -111,12 +111,15 @@ class HeteroRecommender(nn.Module):
         author_feat_init: torch.Tensor | None = None,
         jk: bool = False,
         extra_feat_dim: int = 0,
+        feat_residual: bool = False,
+        feat_init_weights: list[float] | None = None,
     ):
         super().__init__()
         self.num_nodes_dict = {"author": num_authors, "paper": num_papers}
         self.dropout = dropout
         self.jk = jk
         self.extra_feat_dim = int(extra_feat_dim)
+        self.feat_residual = bool(feat_residual)
 
         self.author_emb = nn.Embedding(num_authors, author_in_dim)
         self.paper_lin = nn.Linear(paper_in_dim, author_in_dim)
@@ -154,14 +157,29 @@ class HeteroRecommender(nn.Module):
 
         # SEAL-style feature fusion: pairwise structural/content heuristics that
         # the message-passing encoder provably cannot represent are fed straight
-        # into the decoder. A BatchNorm stabilizes their wildly different scales.
-        if self.extra_feat_dim > 0:
+        # into the decoder.
+        #
+        # Two fusion modes:
+        #  * concat (default): [h_a,h_p,h_a*h_p,|h_a-h_p|, BN(feats)] -> MLP -> logit.
+        #  * residual: logit = w.feats (linear head init to the known-good blend)
+        #    + alpha * MLP(embeddings), with alpha init 0. The model then STARTS at
+        #    the structural blend and learns an additive GNN correction, so honest
+        #    val_random selection can only improve on (never regress below) the
+        #    heuristic -- the path that the plain concat fusion failed to find.
+        if self.extra_feat_dim > 0 and not self.feat_residual:
             self.feat_bn = nn.BatchNorm1d(self.extra_feat_dim)
         else:
             self.feat_bn = None
 
-        # Unified decoder: [h_a, h_p, h_a*h_p, |h_a-h_p|, (structural feats)] -> logit.
-        dec_in = 4 * out_dim + self.extra_feat_dim
+        if self.feat_residual and self.extra_feat_dim > 0:
+            self.feat_head = nn.Linear(self.extra_feat_dim, 1, bias=True)
+            self.gnn_gate = nn.Parameter(torch.zeros(()))
+            dec_in = 4 * out_dim
+        else:
+            self.feat_head = None
+            self.gnn_gate = None
+            dec_in = 4 * out_dim + self.extra_feat_dim
+
         self.decoder = nn.Sequential(
             nn.Linear(dec_in, out_dim),
             nn.ReLU(),
@@ -169,6 +187,15 @@ class HeteroRecommender(nn.Module):
             nn.Linear(out_dim, 1),
         )
         self.reset_parameters()
+        # Initialize the structural head to the supplied blend weights (e.g. the
+        # v10 blend) and scale up so the logit has a usable BCE range; the GNN
+        # gate starts at 0 so the initial score equals the structural blend.
+        if self.feat_head is not None:
+            with torch.no_grad():
+                if feat_init_weights is not None:
+                    w = torch.tensor(feat_init_weights, dtype=torch.float)
+                    self.feat_head.weight.copy_(8.0 * w.view(1, -1))
+                self.feat_head.bias.zero_()
 
     def reset_parameters(self) -> None:
         nn.init.xavier_uniform_(self.author_emb.weight)
@@ -213,6 +240,12 @@ class HeteroRecommender(nn.Module):
         a = z_dict["author"][pairs[0]]
         p = z_dict["paper"][pairs[1]]
         parts = [a, p, a * p, (a - p).abs()]
+        if self.feat_residual and self.extra_feat_dim > 0:
+            if extra_feat is None:
+                raise ValueError("extra_feat required when extra_feat_dim > 0")
+            struct = self.feat_head(extra_feat).squeeze(-1)
+            gnn = self.decoder(torch.cat(parts, dim=-1)).squeeze(-1)
+            return struct + self.gnn_gate * gnn
         if self.extra_feat_dim > 0:
             if extra_feat is None:
                 raise ValueError("extra_feat required when extra_feat_dim > 0")
