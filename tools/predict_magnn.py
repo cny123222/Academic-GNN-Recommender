@@ -61,8 +61,10 @@ def main():
     ap.add_argument("--wd", type=float, default=1e-4)
     ap.add_argument("--neg-ratio", type=int, default=2)
     ap.add_argument("--coauthor", action="store_true")
-    ap.add_argument("--residual", action="store_true",
-                    help="Phase-3: fuse the v10 structural blend via a residual head")
+    ap.add_argument("--l2norm", action="store_true")
+    ap.add_argument("--fusion", choices=["none", "concat", "residual"], default="none",
+                    help="heuristic-into-GNN fusion: concat (decoder sees struct feats) "
+                         "beats the heuristic offline; residual = v11-style additive head")
     ap.add_argument("--frac", type=float, default=0.48)
     ap.add_argument("--name", type=str, default="magnn_gnn")
     ap.add_argument("--seed", type=int, default=0)
@@ -83,10 +85,11 @@ def main():
     train_pairs = np.concatenate([train_pos, train_neg], axis=0)
     train_y = np.concatenate([np.ones(len(train_pos)), np.zeros(len(train_neg))]).astype(np.float32)
 
-    # optional structural features for the residual fusion head
+    # optional structural features for fusion (concat or residual)
     tr_ft = te_ft = None
     extra_dim = 0
-    if args.residual:
+    residual = args.fusion == "residual"
+    if args.fusion != "none":
         fitted = {n: BASELINES[n]().fit(raw, train_pos) for n in FEATS}
 
         def fmat(pairs):
@@ -105,9 +108,9 @@ def main():
         paper_in_dim=raw.feat_dim, hidden=args.hidden, out_dim=args.hidden,
         author_in_dim=256, cite_hops=args.cite_hops, heads=args.heads,
         dropout=args.dropout, use_degree=True, use_coauthor=args.coauthor,
-        author_feat_init=_author_feat_init(raw, train_pos),
-        extra_feat_dim=extra_dim, feat_residual=args.residual,
-        feat_init_weights=INIT_W if args.residual else None,
+        l2_normalize=args.l2norm, author_feat_init=_author_feat_init(raw, train_pos),
+        extra_feat_dim=extra_dim, feat_residual=residual,
+        feat_init_weights=INIT_W if residual else None,
     ).to(device)
 
     opt = torch.optim.Adam(model.parameters(), lr=args.lr, weight_decay=args.wd)

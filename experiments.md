@@ -430,6 +430,35 @@ GNN whose learned embeddings drive the score (`tools/predict_magnn.py`).
 independent learned/global-signal experiments. Submissions today (UTC 06-06):
 3/5 used (v9, v10, v11); 2 remaining, intentionally unused (nothing beats v11).
 
+### Embedding L2-norm + heuristic-into-GNN CONCAT fusion -- BEATS the heuristic offline
+
+Two GNN-centred upgrades finally cross the structural ceiling on honest val_random:
+
+1. **Embedding L2-normalization** (`MetapathGNN(l2_normalize=True)`): unit-sphere
+   author/paper embeddings before the decoder sharpen the boundary. Pure-GNN
+   coauthor MAGNN 0.9211 -> **0.9277** (AUC 0.971 -> 0.978). dropout 0.2 > 0.5.
+2. **Heuristic-into-GNN concat fusion** (`tools/train_magnn_fusion.py --mode concat`):
+   the decoder MLP sees `[GNN emb, BN(structural metapath scores)]` JOINTLY, so it
+   combines the heuristic's sharp boundary with the GNN's superior ranking NON-
+   linearly (a convex blend cannot -- that is why external blending failed). The
+   model is one GNN whose decoder drives the score.
+
+Honest val_random (selection on full val_random macro-F1, same protocol as v11),
+concat fusion, coauthor + l2norm + dropout0.2, 4 seeds:
+
+| seed | structural init | concat-fusion MAGNN | delta | AUC |
+|---|---|---|---|---|
+| 0 | 0.9422 | **0.9467** | +0.0046 | 0.9876 |
+| 1 | 0.9433 | 0.9466 | +0.0033 | ~0.987 |
+| 2 | 0.9419 | 0.9461 | +0.0043 | ~0.987 |
+| 3 | 0.9437 | 0.9459 | +0.0022 | ~0.987 |
+
+Mean ~0.9463, every seed positive (+0.0036 avg). The **residual** mode (struct head
++ gate*MLP, v11-style) by contrast stays at 0.9422 (gate -> negative, then overfits)
+-- heuristic-dominant, no gain. So CONCAT is the right fusion: a genuinely GNN-driven
+model (AUC 0.988 >> heuristic 0.974) that for the FIRST time beats the structural
+macro-F1 ceiling offline. Candidate for a leaderboard submission vs v11 (0.95398).
+
 ### MAGNN hard negatives + BPR loss -- REJECTED (test uses random negatives)
 
 Added `--hard-frac` (mix structurally-close hard negatives, LightGCN/SGL/Paths2Pair
