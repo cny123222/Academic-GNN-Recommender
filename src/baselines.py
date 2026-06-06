@@ -304,6 +304,17 @@ class StructuralBaseline(Baseline):
             co_refs = self.C[a] @ self.R            # 1 x P (coauthors' references)
             ci_vec = np.asarray((co_refs @ self.Cite).todense()).ravel()
             return np.zeros(self.num_papers, dtype=np.float64), ci_vec
+        if self.variant == "metapath_coauthor":
+            # A-coauthor-A-cite-P: fraction of the author's coauthors who directly
+            # reference paper p. This is the ONLY signal that lights up on
+            # citation-"invisible" pairs (no 2-hop citation path / no common paper
+            # neighbour): if your collaborators cite p, you very likely would too.
+            # diag_rescue_features.py: on the invisible subset its top picks are
+            # ~90-100% precise (vs the GNN's ~42% and content's ~22%), so it can
+            # rescue invisible-positives without a net macro-F1 loss.
+            cn_co = np.asarray((self.C[a] @ self.R).todense()).ravel()  # coauthors citing each paper
+            denom = max(float(self.n_coauthors[a]), 1.0)
+            return cn_co / denom, np.zeros(self.num_papers, dtype=np.float64)
         # jaccard: counts then size-normalized
         cn_co = np.asarray((self.C[a] @ self.R).todense()).ravel()       # over papers
         cn_ci = np.asarray((self.R[a] @ self.Cite).todense()).ravel()
@@ -385,6 +396,11 @@ class CoauthorCiteBaseline(StructuralBaseline):
     variant = "coauthor_cite"
 
 
+class MetapathCoauthorBaseline(StructuralBaseline):
+    name = "metapath_coauthor"
+    variant = "metapath_coauthor"
+
+
 class PreferentialAttachmentBaseline(Baseline):
     """Score = log-degree(author) * log-degree(paper).
 
@@ -463,6 +479,7 @@ BASELINES: dict[str, type[Baseline]] = {
     MetapathBibcoupBaseline.name: MetapathBibcoupBaseline,
     MetapathKatzBaseline.name: MetapathKatzBaseline,
     CoauthorCiteBaseline.name: CoauthorCiteBaseline,
+    MetapathCoauthorBaseline.name: MetapathCoauthorBaseline,
     PreferentialAttachmentBaseline.name: PreferentialAttachmentBaseline,
     FeatureSimMaxBaseline.name: FeatureSimMaxBaseline,
 }

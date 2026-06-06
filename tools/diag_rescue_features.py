@@ -30,7 +30,11 @@ from tools.eval_fusion_holdout import three_way_split, FEATS, INIT_W  # noqa: E4
 
 
 def topk_precision(y, score, fracs=(0.02, 0.05, 0.1, 0.2)):
-    order = np.argsort(-score)
+    # RANDOM tie-breaking: ranking by argsort alone leaks when many scores tie
+    # (e.g. all-zero) because positives are concatenated first -> argsort returns
+    # them first and fakes high precision (same leak class as the RRF tie-break).
+    rng = np.random.default_rng(0)
+    order = np.lexsort((rng.random(len(score)), -score))
     out = {}
     for f in fracs:
         k = max(1, int(len(order) * f))
@@ -73,13 +77,14 @@ def main():
     pn = pf / (np.linalg.norm(pf, axis=1, keepdims=True) + 1e-9)
     content = (cn[inv_pairs[:, 0]] * pn[inv_pairs[:, 1]]).sum(1)
 
-    # coauthor signal: fraction of a's coauthors who cite p (from train refs)
+    # coauthor signal: fraction of a's coauthors who cite p (from train refs).
+    # NOTE: raw exposes `coauthor` (not `coauthor_edges`); using the wrong name
+    # silently leaves this all-zero and the old argsort then leaked positives.
     from collections import defaultdict
     coauth = defaultdict(set)
-    if hasattr(raw, "coauthor_edges") and raw.coauthor_edges is not None:
-        ce = np.asarray(raw.coauthor_edges)
-        for u, v in ce:
-            coauth[int(u)].add(int(v)); coauth[int(v)].add(int(u))
+    ce = np.asarray(raw.coauthor)
+    for u, v in ce:
+        coauth[int(u)].add(int(v)); coauth[int(v)].add(int(u))
     cites = defaultdict(set)
     for a, p in train_pos:
         cites[int(a)].add(int(p))

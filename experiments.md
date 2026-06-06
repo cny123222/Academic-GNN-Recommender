@@ -535,6 +535,26 @@ Decisive diagnostic on the honest held-out TEST split (h256/hd8 concat fusion, 4
   Conclusion: v11 stays LB champion; the fusion-GNN ensemble is the strong held-out
   deliverable; further LB gains would require better STRUCTURAL features, not capacity.
 
+### Coauthor "rescue" of invisible positives -- FALSE ALARM (tie-break artifact)
+Hypothesis: the metapath A-coauthor-A-cite-P (fraction of an author's coauthors who
+cite p) might recover invisible-positives at high precision. `diag_rescue_features.py`
+*appeared* to confirm it (coauthor top-2% precision 1.00, top-5% 0.89). **It was a
+measurement artifact, twice over:**
+1. `raw` exposes `.coauthor`, not `.coauthor_edges`; the diagnostic read the wrong
+   attribute, so the coauthor score was ALL ZEROS. `np.argsort(-zeros)` breaks ties by
+   index, and since the eval stacks `[positives; negatives]` the "top" picks were just
+   the leading positive block -- the SAME tie-break leak we caught with RRF. Fixed with
+   random tie-breaking (`np.lexsort`) + the correct attribute.
+2. Fundamentally, the coauthor channel is ALREADY in the blend: `jaccard` mixes a
+   coauthor common-neighbour channel, so any pair whose coauthors cite p is already
+   "visible". By construction truly-invisible pairs have coauthor score EXACTLY 0
+   (`diag` confirms: invisible-with-coauthor>0 = 0 of 62,831).
+Honest `tools/eval_coauthor_rescue.py` (added `metapath_coauthor` baseline; thr+cutoff
+chosen on `select`, reported on `test`, 3 seeds) correctly finds: gated rescue flips 0
+pairs and global add picks weight ~0 -> **+0.0000** on every seed. => Coauthor is not a
+lever; truly-invisible pairs carry NO recoverable structural signal of any kind. The
+0.954 ceiling stands and is now very thoroughly established.
+
 ### MAGNN hard negatives + BPR loss -- REJECTED (test uses random negatives)
 
 Added `--hard-frac` (mix structurally-close hard negatives, LightGCN/SGL/Paths2Pair
