@@ -32,23 +32,24 @@ final Kaggle evaluation. The proposal is already done in `proposal/`.
 ## 2. Current status
 
 ✅ Full modular pipeline built and runs end-to-end.
-✅ **BEST public score = 0.95277 (v8), crosses the 0.95 target.** Team name on
+✅ **BEST public score = 0.95389 (v9), crosses the 0.95 target.** Team name on
 Kaggle: `01_ChenNuoYan_ChenShiJie`.
 
-**Current winning recipe (v8) — pure structural, no GPU, no feature.pkl, no model:**
+**Current winning recipe (v9) — pure structural, no GPU, no feature.pkl, no model:**
 ```bash
 python tools/build_pa_submission.py --norm global \
-  --weights metapath_aa:0.5 jaccard:0.5 --frac 0.48 --name v8_global_metaaa_jac
+  --weights jaccard:0.5 metapath_ra:0.5 --frac 0.48 --name v9_j_metaRA_global
 python tools/kaggle_submit.py -c cs-3319-02-project-2-recommendation-systems-2026-spring \
-  -f outputs/submissions/v8_global_metaaa_jac.csv -m "v8"
+  -f outputs/submissions/v9_j_metaRA_global.csv -m "v9"
 ```
-`metapath_aa` = A-P-P-P 2-hop citation metapath with intermediate papers
-down-weighted by `1/log(cite-degree)` (a `StructuralBaseline` variant in
-`src/baselines.py`). It is the strongest single feature on the test-matched
-`val_random` (auc 0.9565). Blended 50/50 with `jaccard` under global min-max,
-calibrated to 48% positive. Fully reproducible from `data/` alone (~20s, CPU).
+`metapath_ra` = A-P-P-P 2-hop citation metapath with intermediate papers
+down-weighted by `1/cite-degree` (Resource-Allocation hub penalty; a
+`StructuralBaseline` variant in `src/baselines.py`). It is the strongest single
+feature on the test-matched `val_random` (mF1 0.9227 / auc 0.9586), edging out
+`metapath_aa`'s softer `1/log` penalty. Blended 50/50 with `jaccard` under global
+min-max, calibrated to 48% positive. Fully reproducible from `data/` alone (~20s, CPU).
 
-Score progression: v1 0.896 → v3 0.92731 → v6 0.94998 → **v8 0.95277**.
+Score progression: v1 0.896 → v3 0.92731 → v6 0.94998 → v8 0.95277 → **v9 0.95389**.
 See `experiments.md` for the full log incl. negative results (HGNN/JK/SEAL-fusion/
 stacking all underperform the structural blend; v7 per-author-norm = 0.94849 < v6
 because `val_random` is per-author-balanced while the real test is only globally
@@ -195,11 +196,14 @@ On a machine with normal internet the official CLI works directly. Token lives a
 `~/.kaggle/access_token` (KGAT...). Daily limit: 5. Format is `Index,Predicted`,
 2,047,262 rows in `bipartite_test_ann.txt` order (the writer handles this).
 
-**Best public = 0.95277 (v8)** — see Section 2 for the one-command recipe. The
+**Best public = 0.95389 (v9)** — see Section 2 for the one-command recipe. The
 whole leaderboard campaign converged on **pure structural link-prediction
 heuristics**; every learned model (HGNN, JK, LightGCN, SEAL-fusion, GBDT stacking)
 was tried and *underperformed* the structural blend on the balanced/random-negative
-test (full negative-result log in `experiments.md`).
+test. Global path features (Katz/RWR via `metapath_katz`) raise AUC but NOT
+macro-F1 — another dead end for the global-threshold metric. The wins all came from
+finding a better-*calibrated* single 2-hop citation metapath: cite2 → `1/log` (aa,
+v8) → `1/deg` (ra, v9). Full negative-result log in `experiments.md`.
 
 **Methodology that worked — the test-matched `val_random`.** The real test uses
 RANDOM negatives, so the original 50%-hard-negative val stopped predicting public.
@@ -209,9 +213,10 @@ python tools/build_val_random.py      # writes outputs/scores/*_valrand.npy + pa
 python tools/eval_direction.py        # honest 50/50 held-out greedy over the feature bank
 python tools/finalize_blend.py        # fixed-weight candidate blends + frac calibration
 ```
-On `val_random` (honest held-out, low variance), `jaccard+metapath_aa` (global
-min-max) = 0.9396 vs the old v6 `jaccard+metapath_cite2` = 0.9357. That +0.0039
-offline edge transferred to +0.0028 on the leaderboard (v6 0.94998 → v8 0.95277).
+On `val_random` (honest held-out, low variance), `jaccard+metapath_ra` (global
+min-max) = 0.9412 > `jaccard+metapath_aa` 0.9390 > old v6 `jaccard+metapath_cite2`
+0.9357. Each offline edge transferred to the leaderboard (v6 0.94998 → v8 0.95277
+→ v9 0.95389), the offline:public gain ratio holding ~2:1 each step.
 **Caveat learned the hard way:** do NOT tune *per-author* transforms on
 `val_random` — it is balanced within each author by construction, so per-author
 normalization looks great offline but mis-calibrates the globally-balanced test

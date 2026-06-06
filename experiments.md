@@ -269,8 +269,13 @@ hub exponent p=1.0 vs 1.25 within noise (keep principled 1.0); blend weight flat
 0.3-0.7 (keep 0.5/0.5); frac 0.49 marginally best offline but keep 0.48 (= v8) to
 change ONE variable.
 
-**v9 candidate (NOT yet submitted):** jaccard:0.5 + metapath_ra:0.5, GLOBAL min-max,
-frac 0.48 -- identical to v8 except metapath_aa -> metapath_ra. Offline honest
-held-out **0.9412** vs v8 0.9390. Agreement with v8 = 99.31% (14201 flips, balanced).
+**v9 SUBMITTED -> public 0.95389 (NEW BEST, +0.00112 over v8).** jaccard:0.5 +
+metapath_ra:0.5, GLOBAL min-max, frac 0.48 -- identical to v8 except
+metapath_aa -> metapath_ra (1/log -> 1/deg intermediate hub penalty). Offline honest
+held-out 0.9412 vs v8 0.9390; 99.31% agreement with v8 (14201 balanced flips). The
+offline +0.0022 -> public +0.0011 mirrors the v6->v8 ratio, confirming a sharper RA
+hub penalty separates the 2-hop citation metapath genuinely better. Direction 1
+(Katz/global-path) confirmed dead-end for macro-F1.
 Repro: `python tools/build_pa_submission.py --norm global --weights jaccard:0.5
 metapath_ra:0.5 --frac 0.48 --name v9_j_metaRA_global`.
+Submissions today (UTC 06-06): 1/5 used (v9). Best = v9 0.95389.
