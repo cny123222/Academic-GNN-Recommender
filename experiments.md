@@ -429,3 +429,16 @@ GNN whose learned embeddings drive the score (`tools/predict_magnn.py`).
 **Final stance:** structural macro-F1 ceiling ~0.954 public confirmed by 4
 independent learned/global-signal experiments. Submissions today (UTC 06-06):
 3/5 used (v9, v10, v11); 2 remaining, intentionally unused (nothing beats v11).
+
+### Content / coauthor blend + warm-gated tie-break -- REJECTED (5th confirmation)
+
+`tools/tune_content_blend.py`: adding each of feat_sim_max (auc 0.906),
+feature_sim, coauthor_cite (0.850), pref_attach, popularity to the v10 blend, weight
+searched on honest 50/50 held-out val_random -> **best weight = 0.0 for every one**;
+any positive share lowers macro-F1 (they lift the cold disconnected pairs off 0 and
+blur the boundary). `tools/check_warm_gated.py`: gating the content signal to reorder
+ONLY warm (blend>0) pairs while keeping cold pairs at exactly 0 -- the only config
+that doesn't degrade -- gives feat_sim_max +0.0005 at w=0.001 (0.9427->0.9432), but
+it's within 1 std (+/-0.0008) and collapses by w=0.005. Same magnitude as the v9->v10
+offline gain that yielded +0.00008 public, i.e. noise that won't transfer. Not worth
+a submission. v11 (0.95398) stays the standing best.
