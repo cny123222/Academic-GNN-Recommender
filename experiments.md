@@ -475,6 +475,37 @@ optimal and any high-capacity learned deviation generalizes worse. v11 stays bes
 For a GNN that generalizes we must reduce capacity/variance (fewer epochs, stronger
 reg, ensembling) and validate on INDEPENDENT splits, not chase val_random macro-F1.
 
+### Honest 3-way (train/select/test) generalization eval -- `tools/eval_fusion_holdout.py`
+Per-author disjoint split: train 80% / select 10% / test 10%, all excluded from the
+message-passing graph except train. Epoch + macro-F1 threshold are chosen ONLY on
+`select`; the reported number is on `test` (never seen by selection). This is the
+trustworthy generalization signal (the missing piece behind the v12 surprise).
+
+| model                              | select-mF1 | TEST-mF1 | TEST-AUC |
+|------------------------------------|-----------:|---------:|---------:|
+| structural blend (v10/v11, untrained) | 0.9389  | 0.9392   | 0.9707   |
+| concat-fusion MAGNN h128 hd4       | 0.9420     | 0.9420   | 0.9870   |
+| concat-fusion MAGNN h256 hd8 (best)| 0.9431     | 0.9427   | 0.9870   |
+| **5-seed ENSEMBLE (h256 hd8)**     | --         | **0.9443** | **0.9874** |
+
+Findings:
+- **Overfit gap ~0** (select 0.9420 -> test 0.9420): the fusion GNN does NOT overfit
+  our internal data. On a fair untouched test it GENUINELY beats the structural
+  heuristics by +0.003 (single) / +0.005 (5-seed ensemble), with AUC 0.987 vs 0.971.
+- Arch sweep (single seed TEST-mF1): h128/hd4=0.9420, h192/hd8=0.9420,
+  **h256/hd8=0.9427** (best), cite_hops3=0.9424. Bigger width+heads helps slightly;
+  3 cite hops doesn't. Ensembling 5 seeds adds +0.0018 (variance reduction).
+- **The public board ORDERING is the OPPOSITE of this honest eval.** Internal:
+  blend 0.939 < fusion 0.942. Public: blend 0.954 > fusion 0.944. No internal
+  validation we can construct predicts the public ordering for high-capacity models
+  -- the public test's specific distribution gives the low-capacity structural blend
+  a ~+0.012 transfer bonus the GNN doesn't share. => There are effectively TWO
+  scoreboards that disagree: (a) leaderboard, where v11 structural blend is near-
+  optimal; (b) fair held-out / coursework, where the GNN ensemble is the strongest
+  model. We keep v11 as the leaderboard champion and present the fusion-GNN ensemble
+  as the strong, honestly-validated deliverable. There is NO offline evidence that
+  would justify burning a submission on a high-capacity GNN to beat v11.
+
 ### MAGNN hard negatives + BPR loss -- REJECTED (test uses random negatives)
 
 Added `--hard-frac` (mix structurally-close hard negatives, LightGCN/SGL/Paths2Pair

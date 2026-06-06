@@ -81,6 +81,7 @@ def main():
     ap.add_argument("--hidden", type=int, default=128)
     ap.add_argument("--dropout", type=float, default=0.2)
     ap.add_argument("--heads", type=int, default=4)
+    ap.add_argument("--cite-hops", type=int, default=2)
     ap.add_argument("--neg-ratio", type=int, default=2)
     ap.add_argument("--ens-seeds", type=int, nargs="+", default=[0, 1, 2])
     ap.add_argument("--split-seed", type=int, default=0)
@@ -129,7 +130,7 @@ def main():
         config.set_seed(sd)
         model = MetapathGNN(
             num_authors=raw.num_authors, num_papers=raw.num_papers, paper_in_dim=raw.feat_dim,
-            hidden=args.hidden, out_dim=args.hidden, author_in_dim=256, cite_hops=2,
+            hidden=args.hidden, out_dim=args.hidden, author_in_dim=256, cite_hops=args.cite_hops,
             heads=args.heads, dropout=args.dropout, use_degree=True, use_coauthor=True,
             l2_normalize=True, author_feat_init=_author_feat_init(raw, train_pos),
             extra_feat_dim=len(FEATS), feat_residual=False,

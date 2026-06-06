@@ -48,23 +48,43 @@ message-passing embeddings (gate init 0). Trained from scratch on the full graph
 random negatives. Public 0.95398, agrees with v10 on 99.93%: the GNN reaches the
 structural-blend ceiling (it lifts AUC but not the global-threshold macro-F1).
 
-**GNN-dominant report centerpiece (v12) — MAGNN-style metapath GNN (the GNN drives
-the score, NOT submitted because it scores below v11):**
+**GNN-dominant report centerpiece — concat-fusion MAGNN ensemble (the GNN DRIVES the
+score and, on a FAIR held-out test, BEATS the structural heuristics):**
 ```bash
-python tools/predict_magnn.py --epochs 700 --coauthor --frac 0.48 --name magnn_gnn
-# honest val_random selection / ablations:
-python tools/train_magnn.py --epochs 750 --coauthor --patience 120 --seeds 0 --verbose
-python tools/eval_magnn_fusion.py --epochs 450 --coauthor   # Phase-3 fusion check
+# Honest 3-way (train/select/test) generalization eval -- the trustworthy number:
+python tools/eval_fusion_holdout.py --ens-seeds 0 1 2 3 4 --hidden 256 --heads 8
+# Single submission build (concat fusion, scored 0.944 public -> below v11, see below):
+python tools/predict_magnn.py --fusion concat --coauthor --l2norm --hidden 256 \
+  --heads 8 --dropout 0.2 --epochs 420 --frac 0.48 --name magnn_concat
 ```
 `MetapathGNN` (`src/models/magnn.py`): a from-scratch metapath-aggregated heterogeneous
 GNN. Intra-metapath **attention with a learnable hub-degree term** (the model learns the
 RA `1/deg` penalty); paper encoder over `P-cite-P`, author encoder over `A-ref-P-cite-P`,
-optional `A-coauthor-A` + HAN-style inter-metapath semantic attention; pure-GNN decoder.
-Honest val_random macro-F1 = **0.9211 / AUC 0.9743** (750 ep, coauthor) — decisively beats
-the old HGNN (~0.905), and its AUC EXCEEDS the structural blend (0.9735). But macro-F1
-stays below the heuristic's 0.942 (smooth scores blur the disconnected-pair boundary), and
-fusion `eval_magnn_fusion.py` shows best blend weight = 0.0 (any MAGNN share lowers
-macro-F1). So this is the legit GNN-dominant model for the report; v11 stays the LB best.
+optional `A-coauthor-A` + HAN-style inter-metapath semantic attention. **Concat fusion**:
+the decoder MLP sees `[L2-normalized GNN embeddings ; BN(structural feats)]` jointly, so
+the GNN is the driver and the heuristics are auxiliary inputs.
+
+**Honest 3-way held-out result (epoch+threshold chosen on `select`, reported on a SECOND
+untouched `test` split — see `experiments.md`):**
+
+| model                               | TEST macro-F1 | TEST AUC |
+|-------------------------------------|--------------:|---------:|
+| structural blend (v10/v11)          | 0.9392        | 0.9707   |
+| concat-fusion MAGNN (h256/hd8, 1 seed) | 0.9427     | 0.9870   |
+| **5-seed fusion ENSEMBLE (h256/hd8)**  | **0.9443** | **0.9874** |
+
+Overfit gap is ~0 (select≈test), so this margin is real: the GNN genuinely beats the
+heuristics by +0.005 macro-F1 / +0.017 AUC on fair held-out data. **This is the strong,
+honestly-validated GNN deliverable for the report.**
+
+**Why it is NOT the leaderboard champion (two scoreboards that disagree):** the public
+test's distribution gives the low-capacity structural blend a ~+0.012 val->public transfer
+bonus the GNN does not share, so the public ORDERING flips: internally blend 0.939 <
+fusion 0.942, but publicly blend **0.954** > fusion **0.944** (v12 submission). No internal
+validation predicts the public ordering for high-capacity models. => **v11 (structural-
+residual GNN) stays the leaderboard best (0.95398); the fusion-GNN ensemble is the strong
+held-out deliverable.** There is no offline evidence that would justify spending a Kaggle
+submission on a high-capacity GNN to try to beat v11.
 
 **Pure-structural recipe (v10, 0.95397) — the signal the GNN fuses, no GPU:**
 ```bash
