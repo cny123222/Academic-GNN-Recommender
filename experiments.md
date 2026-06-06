@@ -314,3 +314,32 @@ adds real but tiny public value; **we are approaching the structural ceiling (~0
 99.39% agreement with v9. Repro: `python tools/build_pa_submission.py --norm global
 --weights jaccard:0.2 metapath_ra:0.4 metapath_cocite:0.4 --frac 0.48 --name
 v10_jac_ra_cocite`. Submissions today (UTC 06-06): 2/5 used (v9, v10).
+
+### Score fusion (RRF) -- REJECTED (tie-break leak)
+
+Tried rank-based fusion instead of min-max (Cormack 2009 RRF), orthogonal to
+adding features (`tools/eval_transform.py`, `validate_rrf.py`, `rrf_tiebreak_check.py`).
+RRF looked spectacular: val_random 0.9622 vs min-max 0.9427, k-insensitive, and
+the gain GREW with density (+0.0405 @ density 76) -- a textbook "too good" signal.
+Diagnosis: ~50% of pairs score exactly 0 (disconnected) on every feature; argsort
+breaks those ties by ORIGINAL INDEX, and val pairs are built [positives; negatives],
+so positives win every tie. That LEAKS the label. With label-free tie-breaking
+(random jitter / shuffled order) RRF = 0.9356 < min-max 0.9427 -- actually WORSE.
+The leak vanishes on test (pairs not label-ordered), so RRF would have HURT.
+min-max stays. (Our submitted pipeline is value-based, no such leak.)
+
+### Cascade / cold-start fallback -- REJECTED (math doesn't favor)
+
+`tools/eval_cascade.py`: the blend==0 "cold" subset is 62209 pairs but only 4.0%
+positive; the warm (blend>0) subset is 88.5% positive and holds ~96% of all
+positives. Content (feat_sim_max) does order cold pairs (auc 0.733), but at
+frac~0.48 the threshold sits INSIDE the warm region, so every cold pair is
+predicted negative regardless of content order -> cascade gain = +0.0000. The
+~3.6% of positives that are structurally invisible are unrecoverable without
+pushing the threshold into a 96%-negative region (precision collapse). This is
+the macro-F1 ceiling.
+
+**Conclusion (Day "4"+): the structural approach is exhausted at ~0.954.** Tried
+and rejected today: deeper/global paths (Katz, AUC not mF1), content features,
+rank fusion (leak), cold-start cascade. Real wins this stretch: metapath_ra (v9
+0.95389) and directed co-citation (v10 0.95397). v10 is the standing best.
