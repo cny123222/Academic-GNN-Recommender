@@ -156,6 +156,10 @@ class StructuralBaseline(Baseline):
     """
 
     variant = "adamic_adar"
+    # metapath_katz hyperparameters (truncated path length + decay); overridable
+    # per-instance for tuning on val_random.
+    katz_L = 3
+    katz_beta = 0.3
 
     def fit(self, raw: RawData, train_pos: np.ndarray) -> "StructuralBaseline":
         A, P = raw.num_authors, raw.num_papers
@@ -195,6 +199,9 @@ class StructuralBaseline(Baseline):
         # inverse-log citation degree, used to down-weight hub papers on
         # multi-hop citation paths (metapath_aa)
         self.w_citedeg = 1.0 / np.log(np.clip(self.paper_citedeg, np.e, None))
+        # sharper resource-allocation hub penalty (1/deg) -- separates the 2-hop
+        # citation metapath better under macro-F1 than the 1/log (AA) penalty.
+        self.w_citedeg_ra = 1.0 / np.clip(self.paper_citedeg, 1.0, None)
 
         if self.variant in ("adamic_adar", "resource_allocation"):
             if self.variant == "adamic_adar":
@@ -233,6 +240,29 @@ class StructuralBaseline(Baseline):
             r1w = r1.multiply(self.w_citedeg)       # hub-penalized
             ci_vec = np.asarray((r1w @ self.Cite).todense()).ravel()
             return np.zeros(self.num_papers, dtype=np.float64), ci_vec
+        if self.variant == "metapath_ra":
+            # A-P-P-P 2-hop citation metapath with a resource-allocation hub
+            # penalty (1/deg) on the intermediate paper -- a sharper hub
+            # down-weighting than metapath_aa (1/log) that separates better
+            # under macro-F1.
+            r1 = self.R[a] @ self.Cite              # 1 x P sparse (1-hop)
+            r1w = r1.multiply(self.w_citedeg_ra)    # RA hub-penalized
+            ci_vec = np.asarray((r1w @ self.Cite).todense()).ravel()
+            return np.zeros(self.num_papers, dtype=np.float64), ci_vec
+        if self.variant == "metapath_katz":
+            # Truncated, hub-weighted Katz over the citation graph, seeded by the
+            # author's referenced papers: sum over path lengths l=2..L of beta^l
+            # times the (hub-down-weighted) count of length-l citation paths from
+            # R[a] to p. The l=2 term is proportional to metapath_aa; deeper terms
+            # add the global path evidence by which Katz / RWR methods beat
+            # distance-2 methods on citation link prediction (Kucuktunc et al.).
+            cur = self.R[a] @ self.Cite             # l=1 citation reach (1 x P)
+            acc = np.zeros(self.num_papers, dtype=np.float64)
+            for l in range(2, self.katz_L + 1):
+                cur = cur.multiply(self.w_citedeg)  # down-weight hub papers
+                cur = cur @ self.Cite               # one more citation hop
+                acc += (self.katz_beta ** l) * np.asarray(cur.todense()).ravel()
+            return np.zeros(self.num_papers, dtype=np.float64), acc
         if self.variant == "coauthor_cite":
             # A-A-P-P: papers referenced by the author's coauthors, expanded one
             # citation hop. Reaches papers near the collaboration neighbourhood's
@@ -295,6 +325,16 @@ class MetapathCite2Baseline(StructuralBaseline):
 class MetapathAABaseline(StructuralBaseline):
     name = "metapath_aa"
     variant = "metapath_aa"
+
+
+class MetapathRABaseline(StructuralBaseline):
+    name = "metapath_ra"
+    variant = "metapath_ra"
+
+
+class MetapathKatzBaseline(StructuralBaseline):
+    name = "metapath_katz"
+    variant = "metapath_katz"
 
 
 class CoauthorCiteBaseline(StructuralBaseline):
@@ -375,6 +415,8 @@ BASELINES: dict[str, type[Baseline]] = {
     CommonNeighborsBaseline.name: CommonNeighborsBaseline,
     MetapathCite2Baseline.name: MetapathCite2Baseline,
     MetapathAABaseline.name: MetapathAABaseline,
+    MetapathRABaseline.name: MetapathRABaseline,
+    MetapathKatzBaseline.name: MetapathKatzBaseline,
     CoauthorCiteBaseline.name: CoauthorCiteBaseline,
     PreferentialAttachmentBaseline.name: PreferentialAttachmentBaseline,
     FeatureSimMaxBaseline.name: FeatureSimMaxBaseline,

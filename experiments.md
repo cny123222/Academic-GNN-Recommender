@@ -238,3 +238,39 @@ Submissions used today (UTC): 5/5 -- v4, v5, v6, v7, v8. Best = v8 0.95277.
 Repro: `python tools/build_pa_submission.py --norm global --weights metapath_aa:0.5
 jaccard:0.5 --frac 0.48 --name v8_global_metaaa_jac` (metapath_aa = StructuralBaseline
 variant in src/baselines.py, fit on full train_refs).
+
+## Day 4 (cont.) 2026-06-06: metapath_katz (negative) + metapath_ra (WIN offline)
+
+Direction 1 -- global path features (Katz/RWR), motivated by lit review (Katz/PPR
+beat distance-2 LP on citation graphs). `metapath_katz` = truncated hub-weighted
+Katz over citation seeded by author refs (`tools/tune_katz.py`, `check_katz_blend.py`):
+- L=2 (any beta) == metapath_aa exactly (sanity check passes).
+- L=3, beta=0.1 raises **AUC 0.9565 -> 0.9679** but single mF1 0.9202 (<= aa 0.9209)
+  and j+katz blend tops at 0.9396 == v8 offline. Adding katz as a 3rd feature to the
+  v8 blend never beats j.5+aa.5 (0.9390). **NEGATIVE for macro-F1** -- better ranking
+  does not move a global-threshold metric (same lesson as SEAL fusion). PPR skipped.
+
+Direction (better-calibrated single 2-hop feature -- the lever that won v6->v8).
+Searched intermediate hub-penalty schemes on the 2-hop citation metapath
+(`tools/tune_metapath_weight.py`, honest 50/50 held-out on val_random):
+
+| intermediate weight | single mF1 | auc | j+X blend |
+|---|---|---|---|
+| none (=cite2)       | 0.9149 | 0.9534 | 0.9357 |
+| 1/log (=metapath_aa, v8) | 0.9206 | 0.9565 | 0.9390 |
+| **1/deg (RA, =metapath_ra)** | **0.9227** | **0.9586** | **0.9412** |
+| 1/sqrt(deg)         | 0.9218 | 0.9572 | 0.9397 |
+| 1/log^2             | 0.9223 | 0.9581 | 0.9405 |
+
+Endpoint (target-paper) down-weighting hurt all rows. **`metapath_ra` (sharper RA
+hub penalty 1/deg) beats metapath_aa on single mF1, AUC AND blend** -- +0.0022
+offline over v8, same mechanism as the cite2->aa win. Tuning (`tune_ra_candidate.py`):
+hub exponent p=1.0 vs 1.25 within noise (keep principled 1.0); blend weight flat
+0.3-0.7 (keep 0.5/0.5); frac 0.49 marginally best offline but keep 0.48 (= v8) to
+change ONE variable.
+
+**v9 candidate (NOT yet submitted):** jaccard:0.5 + metapath_ra:0.5, GLOBAL min-max,
+frac 0.48 -- identical to v8 except metapath_aa -> metapath_ra. Offline honest
+held-out **0.9412** vs v8 0.9390. Agreement with v8 = 99.31% (14201 flips, balanced).
+Repro: `python tools/build_pa_submission.py --norm global --weights jaccard:0.5
+metapath_ra:0.5 --frac 0.48 --name v9_j_metaRA_global`.
