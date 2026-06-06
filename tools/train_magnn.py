@@ -55,7 +55,22 @@ def run_seed(args, seed):
 
     sampler = NegativeSampler(raw, train_pos, seed=cfg.seed)
     anchor = np.repeat(train_pos[:, 0], args.neg_ratio)
-    train_neg = sampler.sample_random(anchor)
+    # mix hard (structurally-close) negatives so the GNN learns to separate
+    # warm false-positives from warm true-positives -- the region where the
+    # macro-F1 threshold sits (LightGCN/SGL/Paths2Pair-style hard negatives).
+    n_hard = int(round(len(anchor) * args.hard_frac))
+    parts = []
+    if n_hard > 0:
+        parts.append(sampler.sample_hard(anchor[:n_hard]))
+    if n_hard < len(anchor):
+        parts.append(sampler.sample_random(anchor[n_hard:]))
+    train_neg = np.concatenate(parts, axis=0)
+
+    if args.loss == "bpr":
+        # pairwise: align one negative per positive (anchor order == positives)
+        pos_rep = np.repeat(train_pos, args.neg_ratio, axis=0)
+        bpr_pos = torch.as_tensor(pos_rep.T, dtype=torch.long, device=device)
+        bpr_neg = torch.as_tensor(train_neg.T, dtype=torch.long, device=device)
     train_pairs = np.concatenate([train_pos, train_neg], axis=0)
     train_y = np.concatenate(
         [np.ones(len(train_pos)), np.zeros(len(train_neg))]
@@ -81,7 +96,11 @@ def run_seed(args, seed):
     for ep in range(args.epochs):
         model.train(); opt.zero_grad()
         z = model.encode(data)
-        loss = F.binary_cross_entropy_with_logits(model.score(z, tr_edge), tr_yt)
+        if args.loss == "bpr":
+            diff = model.score(z, bpr_pos) - model.score(z, bpr_neg)
+            loss = -F.logsigmoid(diff).mean()
+        else:
+            loss = F.binary_cross_entropy_with_logits(model.score(z, tr_edge), tr_yt)
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         opt.step(); sched.step()
@@ -115,6 +134,9 @@ def main():
     ap.add_argument("--heads", type=int, default=4)
     ap.add_argument("--dropout", type=float, default=0.3)
     ap.add_argument("--neg-ratio", type=int, default=2)
+    ap.add_argument("--hard-frac", type=float, default=0.0,
+                    help="fraction of training negatives drawn as hard (neighbourhood) negatives")
+    ap.add_argument("--loss", choices=["bce", "bpr"], default="bce")
     ap.add_argument("--patience", type=int, default=30)
     ap.add_argument("--no-degree", action="store_true",
                     help="disable the learnable hub-degree attention term")
@@ -126,7 +148,8 @@ def main():
 
     print(f"MAGNN cite_hops={args.cite_hops} heads={args.heads} hidden={args.hidden} "
           f"dropout={args.dropout} wd={args.wd} degree={not args.no_degree} "
-          f"coauthor={args.coauthor} neg_ratio={args.neg_ratio}")
+          f"coauthor={args.coauthor} neg_ratio={args.neg_ratio} "
+          f"hard_frac={args.hard_frac} loss={args.loss}")
     results = []
     for seed in args.seeds:
         mf1, ep, auc = run_seed(args, seed)
