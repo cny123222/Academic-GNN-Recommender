@@ -372,3 +372,60 @@ meta-path-residual heterogeneous GNN on the FULL train graph for 29 epochs
 point: **a from-scratch GNN (relation-aware message passing + MAGNN/SEAL-style
 meta-path fusion) now achieves the top leaderboard score**, so the submitted best is
 GNN-based, satisfying the assignment. Submissions today (UTC 06-06): 3/5 (v9,v10,v11).
+
+## GNN-dominant transition: MAGNN-style metapath GNN 2026-06-06
+
+To make the GNN genuinely *drive* the prediction (not a near-zero residual gate),
+built a from-scratch metapath-aggregated heterogeneous GNN
+(`src/models/magnn.py`, `tools/train_magnn.py`), grounded in MAGNN (WWW'20):
+- type-specific projection (paper content; author embedding + content init),
+- **intra-metapath attention with a learnable hub-degree term** in the attention
+  logit (`gamma * standardized_logdeg(src)`), so the model *learns* the RA-style
+  `1/deg` hub down-weighting instead of having it hard-coded,
+- paper encoder = multi-hop attention over the `cite` graph (`P-cite-P`),
+- author encoder = attention over referenced papers' citation-aware embeddings
+  (`A-ref-P-cite-P`, == metapath_ra in spirit),
+- Phase 2: `A-coauthor-A` metapath + HAN-style inter-metapath semantic attention,
+- pure-GNN MLP decoder over `[zA, zP, zA*zP, |zA-zP|]`.
+
+Honest val_random macro-F1 (selection metric), single seed, full-batch BCE:
+
+| variant | epochs | val_random macro-F1 | val_random AUC |
+|---|---|---|---|
+| old concat-fusion HGNN (ref) | -- | ~0.905 | -- |
+| MAGNN cite_hops=2 | 150 | 0.8792 | 0.9443 |
+| MAGNN cite_hops=2 | 450 | 0.9141 | 0.9697 |
+| MAGNN cite_hops=3 | 450 | 0.9089 | 0.9669 (over-smooths) |
+| MAGNN +coauthor (Phase 2) | 450 | 0.9148 | 0.9704 |
+| **MAGNN +coauthor (Phase 2)** | **750** | **0.9211** | **0.9743** |
+
+The pure GNN keeps climbing with training (0.879->0.914->0.921) and reaches an
+**AUC (0.974) ABOVE the structural blend's 0.9735** -- the GNN's *ranking* is now
+better than the heuristic. But its macro-F1 (0.921) stays below the heuristic's
+0.942: the GNN's scores are smooth, whereas the heuristic's huge mass of
+disconnected pairs scoring exactly 0 gives a razor-sharp class boundary that
+macro-F1 rewards. This is the same boundary-bound effect seen with Katz and the
+residual GNN -- now confirmed a FOURTH time, with a genuinely GNN-dominant model.
+
+### Phase-3 fusion (MAGNN + structural blend) -- REJECTED (negative result)
+
+`tools/eval_magnn_fusion.py`, honest val_random, convex blend
+`(1-w)*blend_norm + w*magnn_norm`, weight searched on val_random:
+
+| w | fused macro-F1 |
+|---|---|
+| 0.00 (blend only) | 0.9422 |
+| 0.10 | 0.9238 |
+| 0.20 | 0.9195 |
+| 0.50 | 0.9162 |
+
+**Best weight = 0.0** -- ANY MAGNN contribution lowers macro-F1, because mixing the
+GNN's smooth scores onto the disconnected pairs blurs the sharp boundary. So the
+MAGNN cannot beat OR help v11. v11 (0.95398) retained as leaderboard best; no
+MAGNN submission (would score lower). The MAGNN is the report centerpiece: a
+legitimate, fully-reproducible, from-scratch metapath-aggregated heterogeneous
+GNN whose learned embeddings drive the score (`tools/predict_magnn.py`).
+
+**Final stance:** structural macro-F1 ceiling ~0.954 public confirmed by 4
+independent learned/global-signal experiments. Submissions today (UTC 06-06):
+3/5 used (v9, v10, v11); 2 remaining, intentionally unused (nothing beats v11).

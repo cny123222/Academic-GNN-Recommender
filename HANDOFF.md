@@ -48,6 +48,24 @@ message-passing embeddings (gate init 0). Trained from scratch on the full graph
 random negatives. Public 0.95398, agrees with v10 on 99.93%: the GNN reaches the
 structural-blend ceiling (it lifts AUC but not the global-threshold macro-F1).
 
+**GNN-dominant report centerpiece (v12) — MAGNN-style metapath GNN (the GNN drives
+the score, NOT submitted because it scores below v11):**
+```bash
+python tools/predict_magnn.py --epochs 700 --coauthor --frac 0.48 --name magnn_gnn
+# honest val_random selection / ablations:
+python tools/train_magnn.py --epochs 750 --coauthor --patience 120 --seeds 0 --verbose
+python tools/eval_magnn_fusion.py --epochs 450 --coauthor   # Phase-3 fusion check
+```
+`MetapathGNN` (`src/models/magnn.py`): a from-scratch metapath-aggregated heterogeneous
+GNN. Intra-metapath **attention with a learnable hub-degree term** (the model learns the
+RA `1/deg` penalty); paper encoder over `P-cite-P`, author encoder over `A-ref-P-cite-P`,
+optional `A-coauthor-A` + HAN-style inter-metapath semantic attention; pure-GNN decoder.
+Honest val_random macro-F1 = **0.9211 / AUC 0.9743** (750 ep, coauthor) — decisively beats
+the old HGNN (~0.905), and its AUC EXCEEDS the structural blend (0.9735). But macro-F1
+stays below the heuristic's 0.942 (smooth scores blur the disconnected-pair boundary), and
+fusion `eval_magnn_fusion.py` shows best blend weight = 0.0 (any MAGNN share lowers
+macro-F1). So this is the legit GNN-dominant model for the report; v11 stays the LB best.
+
 **Pure-structural recipe (v10, 0.95397) — the signal the GNN fuses, no GPU:**
 ```bash
 python tools/build_pa_submission.py --norm global \
