@@ -160,6 +160,7 @@ class MetapathGNN(nn.Module):
         dropout: float = 0.3,
         use_degree: bool = True,
         use_coauthor: bool = False,
+        l2_normalize: bool = False,
         author_feat_init: torch.Tensor | None = None,
         extra_feat_dim: int = 0,
         feat_residual: bool = False,
@@ -173,6 +174,7 @@ class MetapathGNN(nn.Module):
         self.dropout = dropout
         self.use_degree = use_degree
         self.use_coauthor = use_coauthor
+        self.l2_normalize = bool(l2_normalize)
         self.extra_feat_dim = int(extra_feat_dim)
         self.feat_residual = bool(feat_residual)
 
@@ -303,6 +305,12 @@ class MetapathGNN(nn.Module):
             zA = self.author_semantic(author_metapaths)
         else:
             zA = author_metapaths[0]
+
+        if self.l2_normalize:
+            # project onto the unit sphere -- standard in recsys; sharpens the
+            # score distribution near the decision boundary (better calibration).
+            zA = F.normalize(zA, dim=-1)
+            zP = F.normalize(zP, dim=-1)
 
         return {"author": zA, "paper": zP}
 

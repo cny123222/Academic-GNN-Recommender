@@ -81,7 +81,7 @@ def run_seed(args, seed):
         paper_in_dim=raw.feat_dim, hidden=args.hidden, out_dim=args.out_dim,
         author_in_dim=256, cite_hops=args.cite_hops, heads=args.heads,
         dropout=args.dropout, use_degree=not args.no_degree,
-        use_coauthor=args.coauthor,
+        use_coauthor=args.coauthor, l2_normalize=args.l2norm,
         author_feat_init=_author_feat_init(raw, train_pos),
     ).to(device)
 
@@ -142,6 +142,8 @@ def main():
                     help="disable the learnable hub-degree attention term")
     ap.add_argument("--coauthor", action="store_true",
                     help="Phase 2: add A-coauthor-A metapath + semantic attention")
+    ap.add_argument("--l2norm", action="store_true",
+                    help="L2-normalize author/paper embeddings before the decoder")
     ap.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2])
     ap.add_argument("--verbose", action="store_true")
     args = ap.parse_args()

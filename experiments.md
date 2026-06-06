@@ -430,6 +430,24 @@ GNN whose learned embeddings drive the score (`tools/predict_magnn.py`).
 independent learned/global-signal experiments. Submissions today (UTC 06-06):
 3/5 used (v9, v10, v11); 2 remaining, intentionally unused (nothing beats v11).
 
+### MAGNN hard negatives + BPR loss -- REJECTED (test uses random negatives)
+
+Added `--hard-frac` (mix structurally-close hard negatives, LightGCN/SGL/Paths2Pair
+style) and `--loss bpr` to `tools/train_magnn.py`, on the best coauthor arch, 700 ep:
+
+| training negatives / loss | val_random macro-F1 |
+|---|---|
+| random, BCE (baseline) | 0.9211 |
+| 30% hard, BCE | 0.9070 |
+| 50% hard, BCE | 0.8915 |
+| random, BPR | 0.9152 |
+
+Hard negatives HURT monotonically and BPR ~= BCE. The Kaggle test uses RANDOM
+negatives, so random-negative BCE matches the eval distribution best; training on
+hard negatives mis-calibrates the score distribution for the random-negative
+macro-F1 threshold (same reason hard-neg *features* helped hard-val but hurt public
+back in the v5/v6 era). Pure-GNN ceiling stays ~0.921 macro-F1 / 0.974 AUC.
+
 ### Content / coauthor blend + warm-gated tie-break -- REJECTED (5th confirmation)
 
 `tools/tune_content_blend.py`: adding each of feat_sim_max (auc 0.906),
