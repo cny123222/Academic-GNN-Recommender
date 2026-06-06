@@ -203,6 +203,22 @@ class StructuralBaseline(Baseline):
         # citation metapath better under macro-F1 than the 1/log (AA) penalty.
         self.w_citedeg_ra = 1.0 / np.clip(self.paper_citedeg, 1.0, None)
 
+        # directed citation graph (paper -> paper) for co-citation /
+        # bibliographic-coupling metapaths -- the symmetric Cite above destroys
+        # the citation direction that these bibliometric measures rely on.
+        if self.variant in ("metapath_cocite", "metapath_bibcoup"):
+            cit = raw.citation
+            Din = sp.csr_matrix(
+                (np.ones(len(cit)), (cit[:, 0], cit[:, 1])), shape=(P, P)
+            )
+            Din.sum_duplicates(); Din.data[:] = 1.0
+            self.Din = Din.tocsr()            # Din[x, q] = x cites q
+            self.DinT = Din.T.tocsr()
+            outdeg = np.asarray(Din.sum(axis=1)).ravel()   # papers x cites
+            indeg = np.asarray(Din.sum(axis=0)).ravel()    # papers citing z
+            self.w_out = 1.0 / np.clip(outdeg, 1.0, None)  # tame prolific citers
+            self.w_in = 1.0 / np.clip(indeg, 1.0, None)    # tame hub references
+
         if self.variant in ("adamic_adar", "resource_allocation"):
             if self.variant == "adamic_adar":
                 wc = 1.0 / np.log(np.clip(self.author_refdeg, np.e, None))
@@ -248,6 +264,23 @@ class StructuralBaseline(Baseline):
             r1 = self.R[a] @ self.Cite              # 1 x P sparse (1-hop)
             r1w = r1.multiply(self.w_citedeg_ra)    # RA hub-penalized
             ci_vec = np.asarray((r1w @ self.Cite).todense()).ravel()
+            return np.zeros(self.num_papers, dtype=np.float64), ci_vec
+        if self.variant == "metapath_cocite":
+            # Co-citation (Small 1973): papers m cited together with the author's
+            # references q (path q <- x -> m), each shared citer x down-weighted
+            # by 1/out-degree (a paper citing everything is weak evidence).
+            v = self.R[a] @ self.DinT               # 1 x P over citing papers x
+            vw = v.multiply(self.w_out)
+            ci_vec = np.asarray((vw @ self.Din).todense()).ravel()
+            return np.zeros(self.num_papers, dtype=np.float64), ci_vec
+        if self.variant == "metapath_bibcoup":
+            # Bibliographic coupling (Kessler 1963): papers m citing the same
+            # references z as the author's references q (path q -> z <- m), each
+            # shared reference z down-weighted by 1/in-degree (a hub reference
+            # cited by everyone is weak evidence).
+            u = self.R[a] @ self.Din                # 1 x P over cited papers z
+            uw = u.multiply(self.w_in)
+            ci_vec = np.asarray((uw @ self.DinT).todense()).ravel()
             return np.zeros(self.num_papers, dtype=np.float64), ci_vec
         if self.variant == "metapath_katz":
             # Truncated, hub-weighted Katz over the citation graph, seeded by the
@@ -330,6 +363,16 @@ class MetapathAABaseline(StructuralBaseline):
 class MetapathRABaseline(StructuralBaseline):
     name = "metapath_ra"
     variant = "metapath_ra"
+
+
+class MetapathCociteBaseline(StructuralBaseline):
+    name = "metapath_cocite"
+    variant = "metapath_cocite"
+
+
+class MetapathBibcoupBaseline(StructuralBaseline):
+    name = "metapath_bibcoup"
+    variant = "metapath_bibcoup"
 
 
 class MetapathKatzBaseline(StructuralBaseline):
@@ -416,6 +459,8 @@ BASELINES: dict[str, type[Baseline]] = {
     MetapathCite2Baseline.name: MetapathCite2Baseline,
     MetapathAABaseline.name: MetapathAABaseline,
     MetapathRABaseline.name: MetapathRABaseline,
+    MetapathCociteBaseline.name: MetapathCociteBaseline,
+    MetapathBibcoupBaseline.name: MetapathBibcoupBaseline,
     MetapathKatzBaseline.name: MetapathKatzBaseline,
     CoauthorCiteBaseline.name: CoauthorCiteBaseline,
     PreferentialAttachmentBaseline.name: PreferentialAttachmentBaseline,

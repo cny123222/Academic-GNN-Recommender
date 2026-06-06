@@ -279,3 +279,35 @@ hub penalty separates the 2-hop citation metapath genuinely better. Direction 1
 Repro: `python tools/build_pa_submission.py --norm global --weights jaccard:0.5
 metapath_ra:0.5 --frac 0.48 --name v9_j_metaRA_global`.
 Submissions today (UTC 06-06): 1/5 used (v9). Best = v9 0.95389.
+
+### Partner-feature search + directed metapaths
+
+Anchored the honest held-out search on metapath_ra (`tools/partner_search.py`):
+- **Content features REJECTED:** feat_sim_max single 0.8417, feature_sim 0.7766;
+  blending either with metapath_ra HURTS (ra+feat_sim_max 0.855). For this
+  global-threshold metric, topology dominates and embedding cosine is noise.
+- No bank feature beats jaccard as metapath_ra's partner; v9 (ra+jaccard) 0.9412
+  is the bank ceiling. So the bank+blend approach is saturated.
+
+New feature class -- **directed** citation metapaths (citation is paper->paper
+directed but every baseline symmetrized it). Added `metapath_cocite` (co-citation,
+Small 1973: q<-x->m, citers x down-weighted 1/out-deg) and `metapath_bibcoup`
+(bibliographic coupling, Kessler 1963: q->z<-m, shared refs z down-weighted
+1/in-deg). Honest held-out (`tools/eval_directed.py`, `tune_cocite_blend.py`):
+
+| feature | single mF1 | auc |
+|---|---|---|
+| metapath_ra | 0.9227 | 0.9586 |
+| metapath_cocite | 0.9019 | 0.9239 |
+| metapath_bibcoup | 0.8251 | 0.8433 |
+
+bibcoup weak/discarded. **cocite is weaker alone but COMPLEMENTARY** to the
+forward-citation metapath_ra. Best 3-way (wide robust plateau ~0.9426): jaccard 0.2
++ metapath_ra 0.4 + metapath_cocite 0.4 = **0.9427** vs v9 0.9412 (+0.0015 offline).
+frac 0.48/0.49 tied offline. Directed-citation hypothesis CONFIRMED for co-citation.
+
+**v10 candidate (NOT yet submitted):** jaccard:0.2 + metapath_ra:0.4 +
+metapath_cocite:0.4, GLOBAL min-max, frac 0.48. Offline 0.9427; 99.39% agreement
+with v9 (12490 balanced flips). Repro: `python tools/build_pa_submission.py --norm
+global --weights jaccard:0.2 metapath_ra:0.4 metapath_cocite:0.4 --frac 0.48
+--name v10_jac_ra_cocite`.
