@@ -506,6 +506,35 @@ Findings:
   as the strong, honestly-validated deliverable. There is NO offline evidence that
   would justify burning a submission on a high-capacity GNN to beat v11.
 
+### WHY the structural ceiling exists -- invisible-positive base rate (`tools/diag_invisible.py`)
+Decisive diagnostic on the honest held-out TEST split (h256/hd8 concat fusion, 450 ep):
+- **46.0%** of test pairs are *structurally invisible* (jaccard, metapath_ra,
+  metapath_cocite all <= 1e-6 -> no 2-hop citation path, no common neighbour).
+- Of those invisible pairs only **4.5%** are positive; invisible-positives are
+  **4.1% of ALL positives** -> the blend's "invisible -> negative" rule is correct
+  95.5% of the time, and it MUST miss ~4% of positives.
+- The GNN *does* carry rescue signal: **AUC 0.9153 on the invisible subset** (it ranks
+  invisible-positives above invisible-negatives). BUT the 4.5% base rate caps precision:
+  even the GNN's top-5% invisible picks are only **42% precise**.
+- Surgical rescue (keep blend decision on visible pairs; flip top-k invisible pairs to
+  POS by GNN score) only HURTS macro-F1:
+  | flip frac of invisible | k | macro-F1 | flip-precision |
+  |---:|---:|---:|---:|
+  | 0%  | 0     | 0.9394 | -- |
+  | 5%  | 3140  | 0.9358 | 0.423 |
+  | 10% | 6280  | 0.9206 | 0.297 |
+  | 20% | 12560 | 0.8812 | 0.188 |
+  | 50% | 31400 | 0.7365 | 0.087 |
+  Every rescued true positive drags in ~1.4+ false positives, so any flip lowers
+  macro-F1. **=> The structural blend is at a HARD mathematical ceiling for this metric
+  + distribution: invisible-positives cannot be recovered without a net macro-F1 loss,
+  and softening the invisible->negative boundary (concat fusion v12) is exactly what
+  costs public score.** Beating v11 on the public board via a GNN is not achievable by
+  rescuing invisible pairs; the only remaining headroom is re-ranking VISIBLE pairs,
+  whose held-out gain (concat fusion +0.003) does NOT transfer to public (v12 -0.010).
+  Conclusion: v11 stays LB champion; the fusion-GNN ensemble is the strong held-out
+  deliverable; further LB gains would require better STRUCTURAL features, not capacity.
+
 ### MAGNN hard negatives + BPR loss -- REJECTED (test uses random negatives)
 
 Added `--hard-frac` (mix structurally-close hard negatives, LightGCN/SGL/Paths2Pair
