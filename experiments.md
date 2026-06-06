@@ -459,6 +459,22 @@ Mean ~0.9463, every seed positive (+0.0036 avg). The **residual** mode (struct h
 model (AUC 0.988 >> heuristic 0.974) that for the FIRST time beats the structural
 macro-F1 ceiling offline. Candidate for a leaderboard submission vs v11 (0.95398).
 
+**v12 SUBMITTED -> public 0.94394 (WORSE than v11 0.95398; val_random did NOT transfer).**
+Built `tools/predict_magnn.py --fusion concat --coauthor --l2norm --dropout 0.2
+--epochs 420 --frac 0.48`. Agrees with v11 on only 95.23% (97,576 flips -- a big,
+genuinely-different model). Critical lesson on the val->public gap:
+- structural blend (v9/v10/v11): val_random ~0.942 -> public ~0.954, i.e. public is
+  ~+0.012 HIGHER than val (public random negatives are easier than val_random's
+  per-author-anchored ones; the low-capacity blend exploits this cleanly).
+- concat fusion v12: val_random ~0.946 -> public 0.944, i.e. public is LOWER than val.
+  Relative to the blend's +0.012 transfer, the fusion loses ~0.014 in val->public:
+  the high-capacity GNN component OVERFITS the val_random distribution and does NOT
+  generalize to the public test the way the structural blend does.
+=> 6th confirmation that on THIS test the low-capacity structural blend is near-
+optimal and any high-capacity learned deviation generalizes worse. v11 stays best.
+For a GNN that generalizes we must reduce capacity/variance (fewer epochs, stronger
+reg, ensembling) and validate on INDEPENDENT splits, not chase val_random macro-F1.
+
 ### MAGNN hard negatives + BPR loss -- REJECTED (test uses random negatives)
 
 Added `--hard-frac` (mix structurally-close hard negatives, LightGCN/SGL/Paths2Pair
