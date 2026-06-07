@@ -90,22 +90,46 @@ def build_coauthor(pairs, coauth, a2p, author_refdeg):
     return ids, cnt
 
 
+def build_cocite(pairs, a2p, citers, out_nbr, outdeg):
+    """For each (a,p) return padded ids of co-citing papers x: x cites p AND x cites some ref
+    of a (the co-citation connectors), kept by SMALLEST out-degree (1/outdeg cocite weight)."""
+    ids = np.full((len(pairs), KC), -1, dtype=np.int64)
+    cnt = np.zeros(len(pairs), dtype=np.float32)
+    for i, (a, p) in enumerate(pairs):
+        a = int(a); p = int(p)
+        Ra = a2p.get(a)
+        cit = citers.get(p)
+        if Ra is None or cit is None:
+            continue
+        hit = [x for x in cit if (out_nbr.get(x) is not None and not Ra.isdisjoint(out_nbr[x]))]
+        cnt[i] = len(hit)
+        if hit:
+            hit.sort(key=lambda x: outdeg[x])
+            hit = hit[:KC]
+            ids[i, :len(hit)] = hit
+    return ids, cnt
+
+
 class CNSGNN(nn.Module):
-    def __init__(self, feat_dim, hidden, dropout, n_struct=0, use_coauthor=False):
+    """Multi-metapath-INSTANCE link predictor. The citation channel is always on; any number
+    of extra instance channels (coauthor, cocite, ...) can be added via ``n_extra`` -- each
+    attends over its connector set's content and contributes a pooled repr + [frac, has]
+    scalars. ``use_coauthor`` is kept for back-compat (== n_extra>=1)."""
+
+    def __init__(self, feat_dim, hidden, dropout, n_struct=0, use_coauthor=False, n_extra=None):
         super().__init__()
+        if n_extra is None:
+            n_extra = 1 if use_coauthor else 0
+        self.n_extra = n_extra
         self.proj = nn.Linear(feat_dim, hidden)        # shared paper/author-profile content proj
-        self.deg_embed = nn.Linear(2, hidden)          # connector degree features -> value bias
+        self.deg_embed = nn.Linear(2, hidden)          # citation connector degree -> value bias
+        self.extra_deg_embed = nn.ModuleList([nn.Linear(2, hidden) for _ in range(n_extra)])
         self.q_lin = nn.Linear(2 * hidden, hidden)     # attention query from (paper, author)
         self.drop = nn.Dropout(dropout)
         self.n_struct = n_struct
-        self.use_coauthor = use_coauthor
-        # citation channel scalars: [log1p(count), ra_sum, has_overlap]
-        n_scal = 3 + n_struct
-        if use_coauthor:
-            self.co_deg_embed = nn.Linear(2, hidden)   # coauthor connector activity features
-            n_scal += 2                                # [coauthor_frac, has_coauthor]
+        n_scal = 3 + n_struct + 2 * n_extra            # citation[3] + struct + 2 per extra channel
         self.scalar_bn = nn.BatchNorm1d(n_scal)
-        n_repr = 6 if use_coauthor else 5              # +1 hidden block for coauthor pooled repr
+        n_repr = 5 + n_extra                           # zp,za,zp*za,|zp-za|,cite_repr + extra reprs
         self.decoder = nn.Sequential(
             nn.Linear(n_repr * hidden + n_scal, hidden), nn.ReLU(), nn.Dropout(dropout),
             nn.Linear(hidden, 1))
@@ -119,7 +143,12 @@ class CNSGNN(nn.Module):
         return self.drop((w.unsqueeze(-1) * val).sum(1)), has
 
     def forward(self, p_feat, a_prof, ov_feat, ov_deg, ov_mask, count, ra_sum, struct=None,
-                co_feat=None, co_deg=None, co_mask=None, co_frac=None):
+                co_feat=None, co_deg=None, co_mask=None, co_frac=None, extra=None):
+        # back-compat: a single (co_*) channel maps to one extra channel
+        if extra is None:
+            extra = []
+            if co_feat is not None:
+                extra = [(co_feat, co_deg, co_mask, co_frac)]
         zp = F.normalize(self.proj(p_feat), dim=-1)
         za = F.normalize(self.proj(a_prof), dim=-1)
         q = self.q_lin(torch.cat([zp, za], dim=-1))              # (B,h)
@@ -127,11 +156,11 @@ class CNSGNN(nn.Module):
         o_repr, has = self._attend(val, q, ov_mask)
         scal_parts = [torch.log1p(count), ra_sum, has.squeeze(-1).float()]
         reprs = [zp, za, zp * za, (zp - za).abs(), o_repr]
-        if self.use_coauthor:
-            co_val = self.proj(co_feat) + self.co_deg_embed(co_deg)  # coauthor connectors (B,Kc,h)
-            co_repr, has_co = self._attend(co_val, q, co_mask)
-            reprs.append(co_repr)
-            scal_parts += [co_frac, has_co.squeeze(-1).float()]
+        for i, (ef, ed, em, efrac) in enumerate(extra):
+            e_val = self.proj(ef) + self.extra_deg_embed[i](ed)
+            e_repr, has_e = self._attend(e_val, q, em)
+            reprs.append(e_repr)
+            scal_parts += [efrac, has_e.squeeze(-1).float()]
         scal = torch.stack(scal_parts, dim=-1)
         if self.n_struct > 0:
             scal = torch.cat([scal, struct], dim=-1)
@@ -155,6 +184,8 @@ def main():
                          "so blend-coverage is matched; instance-attention is the value-add on top")
     ap.add_argument("--coauthor", action="store_true",
                     help="add the A-coauthor-A-cite-P instance channel (rescues invisible positives)")
+    ap.add_argument("--cocite", action="store_true",
+                    help="add the co-citation instance channel (papers citing both p and a's refs)")
     args = ap.parse_args()
 
     cfg = config.Config(seed=0); config.set_seed(0)
@@ -198,6 +229,17 @@ def main():
         n_coauthors[a] = len(cs)
     refdeg_dev = torch.tensor(author_refdeg, dtype=torch.float, device=device)
 
+    # directed citation (for the co-citation channel): out_nbr[x]={q: x cites q}, citers[p]={x: x cites p}
+    out_nbr = defaultdict(set); citers = defaultdict(list)
+    for u, v in raw.citation:
+        out_nbr[int(u)].add(int(v)); citers[int(v)].append(int(u))
+    out_nbr = {k: v for k, v in out_nbr.items()}
+    citers = {k: v for k, v in citers.items()}
+    outdeg = np.ones(raw.num_papers, dtype=np.float64)
+    for k, v in out_nbr.items():
+        outdeg[k] = len(v)
+    outdeg_dev = torch.tensor(outdeg, dtype=torch.float, device=device)
+
     sampler = NegativeSampler(raw, raw.train_refs, seed=cfg.seed)
     sel_neg = sampler.sample_random(sel_pos[:, 0]); tst_neg = sampler.sample_random(tst_pos[:, 0])
     anchor = np.repeat(train_pos[:, 0], args.neg_ratio); tr_neg = sampler.sample_random(anchor)
@@ -211,13 +253,25 @@ def main():
     tst_ids, tst_cnt = build_overlap(tst_pairs, a2p, p2p, cite_deg)
     print(f"overlap precompute {time.time()-t0:.1f}s  tr_nonempty={np.mean(tr_cnt>0):.3f}", flush=True)
 
-    co_data = {}
+    splits = {"tr": tr_pairs, "sel": sel_pairs, "tst": tst_pairs}
+    # extra instance channels: each = {ids:{split}, scal:{split}, feat_table, deg_table}
+    channels = []
     if args.coauthor:
-        t0 = time.time()
-        for nm, pr in [("tr", tr_pairs), ("sel", sel_pairs), ("tst", tst_pairs)]:
+        t0 = time.time(); ch = {"ids": {}, "scal": {}, "feat_table": a_prof_all, "deg_table": refdeg_dev}
+        for nm, pr in splits.items():
             cid, ccnt = build_coauthor(pr, coauth, a2p, author_refdeg)
-            co_data[nm] = (cid, ccnt)
-        print(f"coauthor precompute {time.time()-t0:.1f}s  tr_nonempty={np.mean(co_data['tr'][1]>0):.3f}", flush=True)
+            ch["ids"][nm] = cid
+            ch["scal"][nm] = ccnt / np.clip(n_coauthors[pr[:, 0]], 1.0, None)  # coauthor fraction
+        channels.append(ch)
+        print(f"coauthor precompute {time.time()-t0:.1f}s tr_nonempty={np.mean(channels[-1]['ids']['tr'][:,0]>=0):.3f}", flush=True)
+    if args.cocite:
+        t0 = time.time(); ch = {"ids": {}, "scal": {}, "feat_table": pf_dev, "deg_table": outdeg_dev}
+        for nm, pr in splits.items():
+            cid, ccnt = build_cocite(pr, a2p, citers, out_nbr, outdeg)
+            ch["ids"][nm] = cid
+            ch["scal"][nm] = np.log1p(ccnt)                                    # cocite strength
+        channels.append(ch)
+        print(f"cocite precompute {time.time()-t0:.1f}s tr_nonempty={np.mean(channels[-1]['ids']['tr'][:,0]>=0):.3f}", flush=True)
 
     # structural blend reference (same FEATS/INIT_W) on this split
     fitted = {n: BASELINES[n]().fit(raw, train_pos) for n in FEATS}
@@ -245,15 +299,13 @@ def main():
         deg_g = cite_deg_dev[idt_safe]
         rw = 1.0 / torch.log1p(deg_g.clamp(min=1.0) + 1.0)
         ra = (rw * mask).sum(1)
-        co = None
-        if args.coauthor:
-            cid, ccnt = co_data[nm]
-            cidt = torch.as_tensor(cid, dtype=torch.long, device=device)
-            cmask = cidt >= 0; cidt_safe = cidt.clamp(min=0)
-            cfrac = torch.as_tensor(ccnt, dtype=torch.float, device=device) / refdeg_dev.new_tensor(
-                n_coauthors)[a].clamp(min=1.0)
-            co = (cidt_safe, cmask, cfrac)
-        return a, p, idt_safe, mask, cntt, ra, sf, co
+        ex = []  # per-extra-channel (ids_safe, mask, scal, feat_table, deg_table)
+        for ch in channels:
+            cidt = torch.as_tensor(ch["ids"][nm], dtype=torch.long, device=device)
+            cmask = cidt >= 0
+            scal = torch.as_tensor(ch["scal"][nm], dtype=torch.float, device=device)
+            ex.append((cidt.clamp(min=0), cmask, scal, ch["feat_table"], ch["deg_table"]))
+        return a, p, idt_safe, mask, cntt, ra, sf, ex
 
     tr = to_dev(tr_pairs, tr_ids, tr_cnt, sf_dev["tr"], "tr")
     sel = to_dev(sel_pairs, sel_ids, sel_cnt, sf_dev["sel"], "sel")
@@ -261,7 +313,7 @@ def main():
     tr_yt = torch.tensor(tr_y, device=device)
 
     def gather(batchslice, src):
-        a, p, idt, mask, cnt, ra, sf, co = src
+        a, p, idt, mask, cnt, ra, sf, ex = src
         sl = batchslice
         p_feat = pf_dev[p[sl]]
         a_feat = a_prof_all[a[sl]]
@@ -270,15 +322,13 @@ def main():
         ov_deg = torch.stack([1.0 / torch.log1p(deg_g.clamp(min=1.0) + 1.0),
                               torch.log1p(deg_g)], dim=-1)      # (b,K,2)
         struct = sf[sl] if n_struct > 0 else None
-        kw = {}
-        if args.coauthor:
-            cidt, cmask, cfrac = co
-            co_feat = a_prof_all[cidt[sl]]                     # coauthor profiles (b,Kc,512)
-            crd = refdeg_dev[cidt[sl]]
-            co_deg = torch.stack([1.0 / torch.log1p(crd.clamp(min=1.0) + 1.0),
-                                  torch.log1p(crd)], dim=-1)
-            kw = dict(co_feat=co_feat, co_deg=co_deg, co_mask=cmask[sl], co_frac=cfrac[sl])
-        return (p_feat, a_feat, ov_feat, ov_deg, mask[sl], cnt[sl], ra[sl], struct), kw
+        extra = []
+        for cidt, cmask, scal, feat_table, deg_table in ex:
+            ef = feat_table[cidt[sl]]
+            crd = deg_table[cidt[sl]]
+            ed = torch.stack([1.0 / torch.log1p(crd.clamp(min=1.0) + 1.0), torch.log1p(crd)], dim=-1)
+            extra.append((ef, ed, cmask[sl], scal[sl]))
+        return (p_feat, a_feat, ov_feat, ov_deg, mask[sl], cnt[sl], ra[sl], struct), dict(extra=extra)
 
     @torch.no_grad()
     def predict(model, src, n):
@@ -294,7 +344,7 @@ def main():
     for sd in args.ens_seeds:
         config.set_seed(sd)
         model = CNSGNN(raw.feat_dim, args.hidden, args.dropout, n_struct=n_struct,
-                       use_coauthor=args.coauthor).to(device)
+                       n_extra=len(channels)).to(device)
         opt = torch.optim.Adam(model.parameters(), lr=args.lr, weight_decay=args.wd)
         sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=args.epochs)
         best = (-1.0, None)

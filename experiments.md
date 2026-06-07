@@ -733,3 +733,14 @@ the citation-invisible subset). Honest held-out: single 0.9465 / 3-seed ens 0.94
 v13's 0.95472. Confirms the multi-metapath-INSTANCE thesis: each sharp channel (empty->low)
 transfers and stacks. Recipe: `python tools/predict_cnsgnn.py --coauthor --ens-seeds 0 1 2 --name v14_cnsgnn_coauthor`.
 LB progression (all GNN-dominant CNS-GNN): v13 0.95472 -> v14 0.95595; board top = 0.95831 (gap 0.0024).
+
+### Co-citation instance channel -- does NOT help (orthogonality matters)
+Generalized CNS-GNN to N instance channels and added a co-citation channel (papers x citing
+BOTH p and a ref of a; 1/outdeg-weighted). Honest held-out (citation+coauthor+cocite, 3 seeds):
+ens **0.9462** vs v14's 0.9472 (citation+coauthor) -- a small REGRESSION despite high coverage
+(cocite connectors non-empty for 35.8% of pairs). Co-citation is citation-derived, so it is
+largely redundant with the citation channel (and already captured by the metapath_cocite scalar);
+the extra noisy channel slightly blurs the boundary. The coauthor channel helped because it is
+ORTHOGONAL (collaboration, not citation). Lesson: stack channels only when they add an
+independent signal. v14 (citation + coauthor) remains the GNN-dominant champion (LB 0.95595).
+Code keeps `--cocite` available (gated off) as a documented negative.
