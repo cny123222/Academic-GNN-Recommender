@@ -648,3 +648,33 @@ the structural 3-feature blend (v11, 0.95398) remains the practical ceiling and 
 champion; the h256/hd8 concat-fusion 5-seed ensemble (held-out 0.9443) is the strong
 GNN deliverable. Remaining untested LB idea with a transfer rationale: submit the GNN
 *ensemble* (vs the single-model v12=0.944) -- variance reduction may transfer slightly.
+
+### SeHGNN-style SIMPLE GNN (2207.02547) -- does NOT help (`tools/eval_sehgnn.py`)
+Hypothesis: the high-capacity attention MAGNN overfits the held-out and gives +0 LB
+transfer; SeHGNN's PRE-COMPUTED mean aggregation (no per-epoch graph attention, ~1/3 the
+params) is lower-variance and might transfer closer to the blend. Built a fully-precomputed
+hetero model: paper = symmetric-norm citation smoothing `(D^-1/2(A+I)D^-1/2)^k X`, k=0..2;
+author = rownorm(refs)@P_k + collaborator mean; learned = project+L2-norm + concat-fusion
+MLP decoder over `[zA,zP,zA*zP,|zA-zP|,BN(struct)]`. Honest 3-way held-out (3 seeds):
+| model | seed0 | seed1 | seed2 | ensemble | test_auc |
+|-------|------:|------:|------:|---------:|---------:|
+| structural blend | -- | -- | -- | 0.9392 | 0.9707 |
+| concat MAGNN (attn) | 0.9425 | 0.9426 | 0.9433 | 0.9443 | ~0.987 |
+| SeHGNN (precomputed) | 0.9335 | 0.9341 | 0.9336 | **0.9353** | **0.9839** |
+| blend(struct, SeHGNN) select-tuned | -- | -- | -- | 0.9391 (w_gnn=0.05) | -- |
+Simplifying HURTS macro-F1 (0.9353 << 0.9443 attn, < 0.9392 blend) even though it posts
+the **highest AUC of any model (0.9839)**. This is the boundary-blur pattern in its purest
+form: precomputed smoothing ranks superbly but produces an over-smooth score field, so the
+single macro-F1 threshold can't separate it sharply. Blending the sharp structural boundary
+with this better-ranked signal select-tunes to w_gnn=0.05 -> 0.9391 (= blend, no lift),
+re-confirming that GNN ranking quality does not convert into macro-F1 on the balanced test.
+
+### FINAL Day-3 verdict (architectural levers exhausted)
+Every GNN architecture tried -- residual (v11), concat-fusion attention MAGNN (v12),
+SGL, NodeDup, and now SeHGNN simplification -- either ties or trails the structural blend
+on the LB. The blend's hard "structurally-invisible -> 0" rule is exactly what the balanced
+macro-F1 test rewards; any GNN that adds capacity raises AUC but softens that boundary and
+does not transfer. **v11 (meta-path-residual GNN, 0.95398) is both the LB champion AND a
+GNN**, so the leaderboard is already topped by a GNN. The h256/hd8 concat-fusion MAGNN is
+the cleanest GNN-dominant deliverable for the report (held-out 0.9443, LB 0.944). No new
+GNN candidate beats 0.954 on the public board; no further submission is justified.
