@@ -706,3 +706,21 @@ the same scalars). OPEN QUESTION: board transfer -- its sibling concat MAGNN tra
 faithfully (held-out 0.9443 ~ LB 0.944) while the blend jumps (0.9392 -> 0.954); mid-mass 0.022
 is still > blend's 0.001 (softer boundary), so faithful transfer would land ~0.946 (< 0.954).
 Worth ONE review-gated submission to measure real transfer -- best GNN-dominant shot to date.
+
+### *** v13 CNS-GNN: NEW LEADERBOARD RECORD 0.95472 (and GNN-DOMINANT) ***
+Submitted `tools/predict_cnsgnn.py` output (`v13_cnsgnn.csv`). Phase A (per-author 90/10)
+picked epoch E*=8, pos-rate 0.492, val macro-F1 0.9483; Phase B refit on all refs.
+**Public LB = 0.95472**, beating the prior best v11 (0.95398) and v10 blend (0.95397):
+| submission | public macro-F1 | kind |
+|-----------|------:|------|
+| **v13 CNS-GNN** | **0.95472** | **GNN-dominant (meta-path-instance attention)** |
+| v11 residual GNN | 0.95398 | GNN but the GNN term is ~inert (= blend) |
+| v10 blend | 0.95397 | non-GNN structural blend |
+| v12 concat MAGNN | 0.94394 | GNN-dominant (node embeddings, soft boundary) |
+CRUCIALLY it transferred like the blend (held-out 0.9447 -> LB 0.95472, +0.010), NOT like
+its node-embedding sibling v12 (which stayed flat). This confirms the core thesis: aggregating
+the meta-path INSTANCES that connect the pair (empty connector set -> sharp low score) recovers
+the blend's razor-sharp invisible-pair boundary that transfers UP on the board, while the
+content-conditioned attention adds value on top. This is the first GNN-DOMINANT model to BEAT
+the structural blend on the public board -- the assignment's "GNN drives the prediction AND tops
+the leaderboard" goal is achieved. Recipe: `python tools/predict_cnsgnn.py --ens-seeds 0`.

@@ -32,11 +32,22 @@ final Kaggle evaluation. The proposal is already done in `proposal/`.
 ## 2. Current status
 
 ✅ Full modular pipeline built and runs end-to-end.
-✅ **BEST public score = 0.95398 (v11, a GNN), crosses the 0.95 target.** Team name
-on Kaggle: `01_ChenNuoYan_ChenShiJie`.
+✅ **BEST public score = 0.95472 (v13 CNS-GNN, GNN-DOMINANT) — new record, beats the
+old 0.95398.** Team name on Kaggle: `01_ChenNuoYan_ChenShiJie`.
 
-**GNN-based best (v11) — meta-path-residual heterogeneous GNN (satisfies the GNN
-requirement, ties the heuristic):**
+**CHAMPION (v13) — CNS-GNN meta-path-INSTANCE link predictor (GNN-dominant AND tops the
+board).** For each `(a,p)` it attends (content-conditioned) over the *connecting* papers
+`refs(a) ∩ cite_nbr(p)` — the A-ref-P-cite-P meta-path instances — on top of blend-coverage
+scalars. Empty connector set -> sharp low score (transfers like the blend); non-empty ->
+content conditioning adds the lift. Honest held-out 0.9447 single / phaseA-val 0.9483.
+This is the model to feature in the report: the GNN genuinely drives prediction AND it is
+the leaderboard best. Recipe:
+```bash
+python tools/predict_cnsgnn.py --ens-seeds 0     # writes outputs/submissions/v13_cnsgnn.csv
+```
+
+**Prior GNN best (v11) — meta-path-residual heterogeneous GNN (0.95398; note the GNN term
+is ~inert, the score is effectively the structural blend — kept for comparison only):**
 ```bash
 python tools/predict_residual_gnn.py --epochs 29 --frac 0.48 --name v11_residual_gnn
 python tools/kaggle_submit.py -c cs-3319-02-project-2-recommendation-systems-2026-spring \
