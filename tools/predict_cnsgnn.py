@@ -28,7 +28,7 @@ from src.data import load_raw  # noqa: E402
 from src.metrics import _best_macro_f1_threshold, thresholded_metrics, threshold_for_pos_rate  # noqa: E402
 from src.predict import write_submission, save_scores  # noqa: E402
 from src.splits import NegativeSampler  # noqa: E402
-from tools.eval_cnsgnn import CNSGNN, build_overlap, K  # noqa: E402
+from tools.eval_cnsgnn import CNSGNN, build_overlap, build_coauthor, K, KC  # noqa: E402
 from tools.eval_fusion_holdout import FEATS, INIT_W  # noqa: E402
 
 
@@ -52,8 +52,9 @@ def per_author_split(refs, frac_val, seed):
 class Harness:
     """Holds the precomputed graph + feature pipeline for one set of support refs."""
 
-    def __init__(self, raw, sup_refs, device, neg_ratio, seed):
+    def __init__(self, raw, sup_refs, device, neg_ratio, seed, use_coauthor=False):
         self.raw = raw; self.device = device; self.neg_ratio = neg_ratio
+        self.use_coauthor = use_coauthor
         self.sampler = NegativeSampler(raw, raw.train_refs, seed=seed)
         a2p = defaultdict(set)
         for a, p in sup_refs:
@@ -75,6 +76,18 @@ class Harness:
         self.pf_dev = pf.to(device)
         self.fitted = {n: BASELINES[n]().fit(raw, sup_refs) for n in FEATS}
         self.lo = self.hi = self.rng = None
+        # coauthor channel
+        coauth = defaultdict(set)
+        for u, v in raw.coauthor:
+            coauth[int(u)].add(int(v)); coauth[int(v)].add(int(u))
+        self.coauth = {k: np.array(sorted(v)) for k, v in coauth.items()}
+        self.author_refdeg = np.ones(raw.num_authors, dtype=np.float64)
+        for a, ps in self.a2p.items():
+            self.author_refdeg[a] = len(ps)
+        self.n_coauthors = np.ones(raw.num_authors, dtype=np.float64)
+        for a, cs in self.coauth.items():
+            self.n_coauthors[a] = len(cs)
+        self.refdeg_dev = torch.tensor(self.author_refdeg, dtype=torch.float, device=device)
 
     def fmat(self, pairs):
         return np.stack([np.asarray(self.fitted[n].score(pairs), dtype=np.float64) for n in FEATS], axis=1)
@@ -96,14 +109,27 @@ class Harness:
         deg = self.cite_deg_dev[idt]
         ra = ((1.0 / torch.log1p(deg.clamp(min=1.0) + 1.0)) * mask).sum(1)
         sf = torch.tensor(self.nrm(pairs), dtype=torch.float, device=self.device)
-        return dict(a=a, p=p, idt=idt, mask=mask, cnt=cntt, ra=ra, sf=sf, n=len(pairs))
+        d = dict(a=a, p=p, idt=idt, mask=mask, cnt=cntt, ra=ra, sf=sf, n=len(pairs))
+        if self.use_coauthor:
+            cid, ccnt = build_coauthor(pairs, self.coauth, self.a2p, self.author_refdeg)
+            cidt = torch.as_tensor(cid, dtype=torch.long, device=self.device)
+            d["cmask"] = cidt >= 0; d["cid"] = cidt.clamp(min=0)
+            d["cfrac"] = (torch.as_tensor(ccnt, dtype=torch.float, device=self.device)
+                          / self.refdeg_dev.new_tensor(self.n_coauthors)[a].clamp(min=1.0))
+        return d
 
     def gather(self, src, sl):
         ovf = self.pf_dev[src["idt"][sl]]
         deg = self.cite_deg_dev[src["idt"][sl]]
         ovd = torch.stack([1.0 / torch.log1p(deg.clamp(min=1.0) + 1.0), torch.log1p(deg)], dim=-1)
-        return (self.pf_dev[src["p"][sl]], self.a_prof[src["a"][sl]], ovf, ovd,
-                src["mask"][sl], src["cnt"][sl], src["ra"][sl], src["sf"][sl])
+        args = [self.pf_dev[src["p"][sl]], self.a_prof[src["a"][sl]], ovf, ovd,
+                src["mask"][sl], src["cnt"][sl], src["ra"][sl], src["sf"][sl]]
+        if self.use_coauthor:
+            cid = src["cid"][sl]
+            crd = self.refdeg_dev[cid]
+            co_deg = torch.stack([1.0 / torch.log1p(crd.clamp(min=1.0) + 1.0), torch.log1p(crd)], dim=-1)
+            args += [self.a_prof[cid], co_deg, src["cmask"][sl], src["cfrac"][sl]]
+        return tuple(args)
 
     def make_train(self, sup_refs):
         anchor = np.repeat(sup_refs[:, 0], self.neg_ratio)
@@ -153,6 +179,8 @@ def main():
     ap.add_argument("--neg-ratio", type=int, default=2)
     ap.add_argument("--max-epochs", type=int, default=40)
     ap.add_argument("--ens-seeds", type=int, nargs="+", default=[0])
+    ap.add_argument("--coauthor", action="store_true",
+                    help="add the A-coauthor-A-cite-P instance channel (v14)")
     ap.add_argument("--name", type=str, default="v13_cnsgnn")
     args = ap.parse_args()
 
@@ -164,28 +192,30 @@ def main():
     # ---- Phase A: select epoch + positive-rate on a per-author 90/10 holdout ----
     sup, val = per_author_split(raw.train_refs, frac_val=0.1, seed=0)
     print(f"Phase A: sup={len(sup)} val={len(val)}", flush=True)
-    hA = Harness(raw, sup, device, args.neg_ratio, cfg.seed)
+    hA = Harness(raw, sup, device, args.neg_ratio, cfg.seed, use_coauthor=args.coauthor)
     tr_pairs, tr_y = hA.make_train(sup); hA.fit_norm(tr_pairs)
     val_neg = hA.sampler.sample_random(val[:, 0])
     val_pairs = np.concatenate([val, val_neg]); val_y = np.r_[np.ones(len(val)), np.zeros(len(val_neg))]
     srcA, yA = hA.pack(tr_pairs), tr_y
     srcV = hA.pack(val_pairs)
     config.set_seed(0)
-    modelA = CNSGNN(raw.feat_dim, args.hidden, args.dropout, n_struct=len(FEATS)).to(device)
+    modelA = CNSGNN(raw.feat_dim, args.hidden, args.dropout, n_struct=len(FEATS),
+                    use_coauthor=args.coauthor).to(device)
     (bm, be, bfrac), _ = train_loop(hA, modelA, srcA, yA, args.max_epochs, args.lr, args.wd,
                                     args.batch, device, srcV, val_y)
     Estar = be + 1
     print(f"Phase A best: val_mF1={bm:.4f} @ epoch={be} (train {Estar}) pos_rate={bfrac:.4f}", flush=True)
 
     # ---- Phase B: refit on ALL refs for Estar epochs, predict test, threshold to bfrac ----
-    hB = Harness(raw, raw.train_refs, device, args.neg_ratio, cfg.seed)
+    hB = Harness(raw, raw.train_refs, device, args.neg_ratio, cfg.seed, use_coauthor=args.coauthor)
     tr_pairs_b, tr_y_b = hB.make_train(raw.train_refs); hB.fit_norm(tr_pairs_b)
     srcB, yB = hB.pack(tr_pairs_b), tr_y_b
     srcT = hB.pack(test_pairs)
     ens = np.zeros(len(test_pairs))
     for sd in args.ens_seeds:
         config.set_seed(sd)
-        model = CNSGNN(raw.feat_dim, args.hidden, args.dropout, n_struct=len(FEATS)).to(device)
+        model = CNSGNN(raw.feat_dim, args.hidden, args.dropout, n_struct=len(FEATS),
+                       use_coauthor=args.coauthor).to(device)
         _, pred = train_loop(hB, model, srcB, yB, Estar, args.lr, args.wd, args.batch, device)
         ens += pred(srcT)
         print(f"  seed {sd} done", flush=True)
