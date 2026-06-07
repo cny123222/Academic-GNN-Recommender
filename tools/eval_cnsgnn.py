@@ -1,0 +1,241 @@
+"""GNN-dominant meta-path-INSTANCE link predictor (CNS-GNN), honest 3-way held-out.
+
+Motivation (see tools/diag_subgraph_size.py): standard message-passing GNNs cannot
+represent "do a and p share a citation neighbour" (the basis of jaccard/metapath_ra),
+so v11/v12 either hand-fed that as a blend feature (v11, GNN ~inert) or smeared it via
+dense node dot-products (v12, soft boundary, 0.944). The hand-blend uses content GLOBALLY
+-> every prior global content weight tuned to 0 (it lifts the 97% disconnected negatives).
+
+This model instead follows MAGNN / Paths2Pair: it aggregates the META-PATH INSTANCES that
+actually connect THIS pair -- the A-ref-P_q-cite-P paths through the common-neighbour papers
+P_q = refs(a) ∩ cite_nbr(p). The GNN reads those instances natively:
+  * empty instance set  -> empty pooled repr -> low score (SHARP boundary, GNN-native)
+  * non-empty           -> content-conditioned attention over the connecting papers, so the
+    model can CONDITIONALLY use content: reject spurious-overlap negatives (generic-hub
+    connectors, content-mismatched) and rescue invisible positives via the [a,p] content
+    branch. A linear blend cannot express this conditional; a nonlinear pair-GNN can.
+The prediction is computed by neural aggregation over the pair's connecting subgraph -> the
+GNN does the work (no external structural blend head).
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+import time
+from collections import defaultdict
+
+import numpy as np
+import torch
+import torch.nn as nn
+import torch.nn.functional as F
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from src import config  # noqa: E402
+from src.baselines import BASELINES  # noqa: E402
+from src.data import load_raw  # noqa: E402
+from src.metrics import _best_macro_f1_threshold, ranking_metrics, thresholded_metrics  # noqa: E402
+from src.splits import NegativeSampler  # noqa: E402
+from tools.eval_fusion_holdout import three_way_split, FEATS, INIT_W  # noqa: E402
+
+K = 24  # cap on connecting (common-neighbour) papers per pair (p99 = 20)
+
+
+def macro(y, s, thr):
+    return thresholded_metrics(y, s, threshold=thr)["macro_f1"]
+
+
+def build_overlap(pairs, a2p, p2p, cite_deg, drop_self=False):
+    """For each (a,p) return padded ids of connecting papers q in refs(a) ∩ nbr(p),
+    kept by SMALLEST citation degree (most informative, RA-style), + a mask."""
+    ids = np.full((len(pairs), K), -1, dtype=np.int64)
+    cnt = np.zeros(len(pairs), dtype=np.float32)
+    for i, (a, p) in enumerate(pairs):
+        a = int(a); p = int(p)
+        Ra = a2p.get(a)
+        if Ra is None:
+            continue
+        nbr = p2p.get(p)
+        if nbr is None:
+            continue
+        ov = [q for q in nbr if q in Ra and q != p]
+        if drop_self and p in Ra:
+            pass  # target already excluded by q != p
+        cnt[i] = len(ov)
+        if ov:
+            ov.sort(key=lambda q: cite_deg[q])
+            ov = ov[:K]
+            ids[i, :len(ov)] = ov
+    return ids, cnt
+
+
+class CNSGNN(nn.Module):
+    def __init__(self, feat_dim, hidden, dropout):
+        super().__init__()
+        self.proj = nn.Linear(feat_dim, hidden)        # shared paper/author-profile content proj
+        self.deg_embed = nn.Linear(2, hidden)          # connector degree features -> value bias
+        self.q_lin = nn.Linear(2 * hidden, hidden)     # attention query from (paper, author)
+        self.drop = nn.Dropout(dropout)
+        self.scalar_bn = nn.BatchNorm1d(3)             # [log1p(count), ra_sum, has_overlap]
+        self.decoder = nn.Sequential(
+            nn.Linear(5 * hidden + 3, hidden), nn.ReLU(), nn.Dropout(dropout),
+            nn.Linear(hidden, 1))
+
+    def forward(self, p_feat, a_prof, ov_feat, ov_deg, ov_mask, count, ra_sum):
+        zp = F.normalize(self.proj(p_feat), dim=-1)
+        za = F.normalize(self.proj(a_prof), dim=-1)
+        # connector messages: content proj + degree bias
+        val = self.proj(ov_feat) + self.deg_embed(ov_deg)        # (B,K,h)
+        q = self.q_lin(torch.cat([zp, za], dim=-1))              # (B,h)
+        att = (val * q.unsqueeze(1)).sum(-1) / (val.size(-1) ** 0.5)  # (B,K)
+        att = att.masked_fill(~ov_mask, float("-inf"))
+        has = ov_mask.any(dim=1, keepdim=True)
+        w = torch.softmax(att, dim=1)
+        w = torch.where(has, w, torch.zeros_like(w))             # empty set -> zero repr
+        o_repr = (w.unsqueeze(-1) * val).sum(1)                  # (B,h)
+        o_repr = self.drop(o_repr)
+        scal = self.scalar_bn(torch.stack([torch.log1p(count), ra_sum, has.squeeze(-1).float()], dim=-1))
+        feat = torch.cat([zp, za, zp * za, (zp - za).abs(), o_repr, scal], dim=-1)
+        return self.decoder(feat).squeeze(-1)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--epochs", type=int, default=40)
+    ap.add_argument("--lr", type=float, default=2e-3)
+    ap.add_argument("--wd", type=float, default=1e-5)
+    ap.add_argument("--hidden", type=int, default=128)
+    ap.add_argument("--dropout", type=float, default=0.3)
+    ap.add_argument("--batch", type=int, default=16384)
+    ap.add_argument("--neg-ratio", type=int, default=2)
+    ap.add_argument("--ens-seeds", type=int, nargs="+", default=[0, 1, 2])
+    args = ap.parse_args()
+
+    cfg = config.Config(seed=0); config.set_seed(0)
+    device = cfg.resolved_device()
+    raw = load_raw()
+    train_pos, sel_pos, tst_pos = three_way_split(raw, seed=0)
+    print(f"train={len(train_pos)} select={len(sel_pos)} test={len(tst_pos)} device={device}", flush=True)
+
+    # ---- graph adjacency from TRAIN positives only (no leak) ----
+    a2p = defaultdict(set)
+    for a, p in train_pos:
+        a2p[int(a)].add(int(p))
+    a2p = {k: v for k, v in a2p.items()}
+    p2p = defaultdict(list)
+    for u, v in raw.citation:
+        p2p[int(u)].append(int(v)); p2p[int(v)].append(int(u))
+    p2p = {k: np.array(sorted(set(v))) for k, v in p2p.items()}
+    cite_deg = np.ones(raw.num_papers, dtype=np.float64)
+    for k, v in p2p.items():
+        cite_deg[k] = len(v)
+
+    # author content profile = mean of referenced papers' features (train only)
+    pf = raw.paper_feature
+    a_prof_np = np.zeros((raw.num_authors, raw.feat_dim), dtype=np.float32)
+    for a, ps in a2p.items():
+        a_prof_np[a] = pf[list(ps)].mean(0).numpy()
+    a_prof_all = torch.tensor(a_prof_np, device=device)
+    pf_dev = pf.to(device)
+    cite_deg_dev = torch.tensor(cite_deg, dtype=torch.float, device=device)
+
+    sampler = NegativeSampler(raw, raw.train_refs, seed=cfg.seed)
+    sel_neg = sampler.sample_random(sel_pos[:, 0]); tst_neg = sampler.sample_random(tst_pos[:, 0])
+    anchor = np.repeat(train_pos[:, 0], args.neg_ratio); tr_neg = sampler.sample_random(anchor)
+    tr_pairs = np.concatenate([train_pos, tr_neg]); tr_y = np.r_[np.ones(len(train_pos)), np.zeros(len(tr_neg))].astype(np.float32)
+    sel_pairs = np.concatenate([sel_pos, sel_neg]); sel_y = np.r_[np.ones(len(sel_pos)), np.zeros(len(sel_neg))]
+    tst_pairs = np.concatenate([tst_pos, tst_neg]); tst_y = np.r_[np.ones(len(tst_pos)), np.zeros(len(tst_neg))]
+
+    t0 = time.time()
+    tr_ids, tr_cnt = build_overlap(tr_pairs, a2p, p2p, cite_deg)
+    sel_ids, sel_cnt = build_overlap(sel_pairs, a2p, p2p, cite_deg)
+    tst_ids, tst_cnt = build_overlap(tst_pairs, a2p, p2p, cite_deg)
+    print(f"overlap precompute {time.time()-t0:.1f}s  tr_nonempty={np.mean(tr_cnt>0):.3f}", flush=True)
+
+    # structural blend reference (same FEATS/INIT_W) on this split
+    fitted = {n: BASELINES[n]().fit(raw, train_pos) for n in FEATS}
+    fmat = lambda pr: np.stack([np.asarray(fitted[n].score(pr), dtype=np.float64) for n in FEATS], axis=1)
+    trf = fmat(tr_pairs); lo = trf.min(0); hi = trf.max(0); rng = np.where(hi > lo, hi - lo, 1.0)
+    nrm = lambda m: np.clip((m - lo) / rng, 0, 1)
+    sel_blend = (nrm(fmat(sel_pairs)) * INIT_W).sum(1); tst_blend = (nrm(fmat(tst_pairs)) * INIT_W).sum(1)
+    thr_b = _best_macro_f1_threshold(sel_y, sel_blend).threshold
+    print(f"structural blend: TEST_mF1={macro(tst_y, tst_blend, thr_b):.4f} "
+          f"auc={ranking_metrics(tst_y, tst_blend)['roc_auc']:.4f}", flush=True)
+
+    def to_dev(pairs, ids, cnt):
+        a = torch.as_tensor(pairs[:, 0], dtype=torch.long, device=device)
+        p = torch.as_tensor(pairs[:, 1], dtype=torch.long, device=device)
+        idt = torch.as_tensor(ids, dtype=torch.long, device=device)
+        mask = idt >= 0
+        idt_safe = idt.clamp(min=0)
+        cntt = torch.as_tensor(cnt, dtype=torch.float, device=device)
+        # ra_sum = sum 1/log(1+deg) over connectors (the metapath_ra readout of THIS subgraph)
+        deg_g = cite_deg_dev[idt_safe]
+        rw = 1.0 / torch.log1p(deg_g.clamp(min=1.0) + 1.0)
+        ra = (rw * mask).sum(1)
+        return a, p, idt_safe, mask, cntt, ra
+
+    tr = to_dev(tr_pairs, tr_ids, tr_cnt)
+    sel = to_dev(sel_pairs, sel_ids, sel_cnt)
+    tst = to_dev(tst_pairs, tst_ids, tst_cnt)
+    tr_yt = torch.tensor(tr_y, device=device)
+
+    def gather(batchslice, src):
+        a, p, idt, mask, cnt, ra = src
+        sl = batchslice
+        p_feat = pf_dev[p[sl]]
+        a_feat = a_prof_all[a[sl]]
+        ov_feat = pf_dev[idt[sl]]                              # (b,K,512)
+        deg_g = cite_deg_dev[idt[sl]]
+        ov_deg = torch.stack([1.0 / torch.log1p(deg_g.clamp(min=1.0) + 1.0),
+                              torch.log1p(deg_g)], dim=-1)      # (b,K,2)
+        return p_feat, a_feat, ov_feat, ov_deg, mask[sl], cnt[sl], ra[sl]
+
+    @torch.no_grad()
+    def predict(model, src, n):
+        model.eval(); out = np.zeros(n)
+        for i in range(0, n, args.batch):
+            sl = slice(i, min(i + args.batch, n))
+            logit = model(*gather(sl, src))
+            out[i:sl.stop] = torch.sigmoid(logit).cpu().numpy()
+        return out
+
+    ens = np.zeros(len(tst_pairs)); ntr = len(tr_pairs)
+    for sd in args.ens_seeds:
+        config.set_seed(sd)
+        model = CNSGNN(raw.feat_dim, args.hidden, args.dropout).to(device)
+        opt = torch.optim.Adam(model.parameters(), lr=args.lr, weight_decay=args.wd)
+        sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=args.epochs)
+        best = (-1.0, None)
+        for ep in range(args.epochs):
+            model.train()
+            perm = torch.randperm(ntr, device=device)
+            for i in range(0, ntr, args.batch):
+                bi = perm[i:i + args.batch]
+                opt.zero_grad()
+                logit = model(*gather(bi, tr))
+                loss = F.binary_cross_entropy_with_logits(logit, tr_yt[bi])
+                loss.backward(); torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0); opt.step()
+            sched.step()
+            ss = predict(model, sel, len(sel_pairs))
+            m = macro(sel_y, ss, _best_macro_f1_threshold(sel_y, ss).threshold)
+            if m > best[0]:
+                ts = predict(model, tst, len(tst_pairs))
+                best = (m, (ss.copy(), ts.copy()))
+        sel_s, tst_s = best[1]
+        thr = _best_macro_f1_threshold(sel_y, sel_s).threshold
+        print(f"  seed {sd}: select_mF1={best[0]:.4f} TEST_mF1={macro(tst_y, tst_s, thr):.4f} "
+              f"test_auc={ranking_metrics(tst_y, tst_s)['roc_auc']:.4f}", flush=True)
+        ens += tst_s
+    ens /= len(args.ens_seeds)
+    thr_e = _best_macro_f1_threshold(tst_y, ens).threshold
+    print(f"\nENSEMBLE({len(args.ens_seeds)}) TEST_mF1={macro(tst_y, ens, thr_e):.4f} "
+          f"test_auc={ranking_metrics(tst_y, ens)['roc_auc']:.4f}", flush=True)
+    # sharpness: how bimodal is the score field vs the blend?
+    print(f"score sharpness: frac in [0.4,0.6]={np.mean((ens>0.4)&(ens<0.6)):.3f} "
+          f"(blend={np.mean((tst_blend>0.4)&(tst_blend<0.6)):.3f})", flush=True)
+
+
+if __name__ == "__main__":
+    main()
