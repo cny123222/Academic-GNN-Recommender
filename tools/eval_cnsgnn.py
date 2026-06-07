@@ -71,18 +71,20 @@ def build_overlap(pairs, a2p, p2p, cite_deg, drop_self=False):
 
 
 class CNSGNN(nn.Module):
-    def __init__(self, feat_dim, hidden, dropout):
+    def __init__(self, feat_dim, hidden, dropout, n_struct=0):
         super().__init__()
         self.proj = nn.Linear(feat_dim, hidden)        # shared paper/author-profile content proj
         self.deg_embed = nn.Linear(2, hidden)          # connector degree features -> value bias
         self.q_lin = nn.Linear(2 * hidden, hidden)     # attention query from (paper, author)
         self.drop = nn.Dropout(dropout)
-        self.scalar_bn = nn.BatchNorm1d(3)             # [log1p(count), ra_sum, has_overlap]
+        self.n_struct = n_struct
+        n_scal = 3 + n_struct                          # [log1p(count), ra_sum, has_overlap] (+ blend feats)
+        self.scalar_bn = nn.BatchNorm1d(n_scal)
         self.decoder = nn.Sequential(
-            nn.Linear(5 * hidden + 3, hidden), nn.ReLU(), nn.Dropout(dropout),
+            nn.Linear(5 * hidden + n_scal, hidden), nn.ReLU(), nn.Dropout(dropout),
             nn.Linear(hidden, 1))
 
-    def forward(self, p_feat, a_prof, ov_feat, ov_deg, ov_mask, count, ra_sum):
+    def forward(self, p_feat, a_prof, ov_feat, ov_deg, ov_mask, count, ra_sum, struct=None):
         zp = F.normalize(self.proj(p_feat), dim=-1)
         za = F.normalize(self.proj(a_prof), dim=-1)
         # connector messages: content proj + degree bias
@@ -95,7 +97,11 @@ class CNSGNN(nn.Module):
         w = torch.where(has, w, torch.zeros_like(w))             # empty set -> zero repr
         o_repr = (w.unsqueeze(-1) * val).sum(1)                  # (B,h)
         o_repr = self.drop(o_repr)
-        scal = self.scalar_bn(torch.stack([torch.log1p(count), ra_sum, has.squeeze(-1).float()], dim=-1))
+        scal_parts = [torch.log1p(count), ra_sum, has.squeeze(-1).float()]
+        scal = torch.stack(scal_parts, dim=-1)
+        if self.n_struct > 0:
+            scal = torch.cat([scal, struct], dim=-1)
+        scal = self.scalar_bn(scal)
         feat = torch.cat([zp, za, zp * za, (zp - za).abs(), o_repr, scal], dim=-1)
         return self.decoder(feat).squeeze(-1)
 
@@ -110,6 +116,9 @@ def main():
     ap.add_argument("--batch", type=int, default=16384)
     ap.add_argument("--neg-ratio", type=int, default=2)
     ap.add_argument("--ens-seeds", type=int, nargs="+", default=[0, 1, 2])
+    ap.add_argument("--struct-scalars", action="store_true",
+                    help="feed normalized [jaccard, metapath_ra, metapath_cocite] to the decoder "
+                         "so blend-coverage is matched; instance-attention is the value-add on top")
     args = ap.parse_args()
 
     cfg = config.Config(seed=0); config.set_seed(0)
@@ -158,12 +167,17 @@ def main():
     fmat = lambda pr: np.stack([np.asarray(fitted[n].score(pr), dtype=np.float64) for n in FEATS], axis=1)
     trf = fmat(tr_pairs); lo = trf.min(0); hi = trf.max(0); rng = np.where(hi > lo, hi - lo, 1.0)
     nrm = lambda m: np.clip((m - lo) / rng, 0, 1)
-    sel_blend = (nrm(fmat(sel_pairs)) * INIT_W).sum(1); tst_blend = (nrm(fmat(tst_pairs)) * INIT_W).sum(1)
+    tr_sf = nrm(trf); sel_sf = nrm(fmat(sel_pairs)); tst_sf = nrm(fmat(tst_pairs))
+    sel_blend = (sel_sf * INIT_W).sum(1); tst_blend = (tst_sf * INIT_W).sum(1)
+    n_struct = tr_sf.shape[1] if args.struct_scalars else 0
+    sf_dev = {"tr": torch.tensor(tr_sf, dtype=torch.float, device=device),
+              "sel": torch.tensor(sel_sf, dtype=torch.float, device=device),
+              "tst": torch.tensor(tst_sf, dtype=torch.float, device=device)}
     thr_b = _best_macro_f1_threshold(sel_y, sel_blend).threshold
     print(f"structural blend: TEST_mF1={macro(tst_y, tst_blend, thr_b):.4f} "
           f"auc={ranking_metrics(tst_y, tst_blend)['roc_auc']:.4f}", flush=True)
 
-    def to_dev(pairs, ids, cnt):
+    def to_dev(pairs, ids, cnt, sf):
         a = torch.as_tensor(pairs[:, 0], dtype=torch.long, device=device)
         p = torch.as_tensor(pairs[:, 1], dtype=torch.long, device=device)
         idt = torch.as_tensor(ids, dtype=torch.long, device=device)
@@ -174,15 +188,15 @@ def main():
         deg_g = cite_deg_dev[idt_safe]
         rw = 1.0 / torch.log1p(deg_g.clamp(min=1.0) + 1.0)
         ra = (rw * mask).sum(1)
-        return a, p, idt_safe, mask, cntt, ra
+        return a, p, idt_safe, mask, cntt, ra, sf
 
-    tr = to_dev(tr_pairs, tr_ids, tr_cnt)
-    sel = to_dev(sel_pairs, sel_ids, sel_cnt)
-    tst = to_dev(tst_pairs, tst_ids, tst_cnt)
+    tr = to_dev(tr_pairs, tr_ids, tr_cnt, sf_dev["tr"])
+    sel = to_dev(sel_pairs, sel_ids, sel_cnt, sf_dev["sel"])
+    tst = to_dev(tst_pairs, tst_ids, tst_cnt, sf_dev["tst"])
     tr_yt = torch.tensor(tr_y, device=device)
 
     def gather(batchslice, src):
-        a, p, idt, mask, cnt, ra = src
+        a, p, idt, mask, cnt, ra, sf = src
         sl = batchslice
         p_feat = pf_dev[p[sl]]
         a_feat = a_prof_all[a[sl]]
@@ -190,7 +204,8 @@ def main():
         deg_g = cite_deg_dev[idt[sl]]
         ov_deg = torch.stack([1.0 / torch.log1p(deg_g.clamp(min=1.0) + 1.0),
                               torch.log1p(deg_g)], dim=-1)      # (b,K,2)
-        return p_feat, a_feat, ov_feat, ov_deg, mask[sl], cnt[sl], ra[sl]
+        struct = sf[sl] if n_struct > 0 else None
+        return p_feat, a_feat, ov_feat, ov_deg, mask[sl], cnt[sl], ra[sl], struct
 
     @torch.no_grad()
     def predict(model, src, n):
@@ -204,7 +219,7 @@ def main():
     ens = np.zeros(len(tst_pairs)); ntr = len(tr_pairs)
     for sd in args.ens_seeds:
         config.set_seed(sd)
-        model = CNSGNN(raw.feat_dim, args.hidden, args.dropout).to(device)
+        model = CNSGNN(raw.feat_dim, args.hidden, args.dropout, n_struct=n_struct).to(device)
         opt = torch.optim.Adam(model.parameters(), lr=args.lr, weight_decay=args.wd)
         sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=args.epochs)
         best = (-1.0, None)

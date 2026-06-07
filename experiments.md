@@ -669,12 +669,40 @@ single macro-F1 threshold can't separate it sharply. Blending the sharp structur
 with this better-ranked signal select-tunes to w_gnn=0.05 -> 0.9391 (= blend, no lift),
 re-confirming that GNN ranking quality does not convert into macro-F1 on the balanced test.
 
-### FINAL Day-3 verdict (architectural levers exhausted)
-Every GNN architecture tried -- residual (v11), concat-fusion attention MAGNN (v12),
-SGL, NodeDup, and now SeHGNN simplification -- either ties or trails the structural blend
-on the LB. The blend's hard "structurally-invisible -> 0" rule is exactly what the balanced
-macro-F1 test rewards; any GNN that adds capacity raises AUC but softens that boundary and
-does not transfer. **v11 (meta-path-residual GNN, 0.95398) is both the LB champion AND a
-GNN**, so the leaderboard is already topped by a GNN. The h256/hd8 concat-fusion MAGNN is
-the cleanest GNN-dominant deliverable for the report (held-out 0.9443, LB 0.944). No new
-GNN candidate beats 0.954 on the public board; no further submission is justified.
+### Day-3 verdict before CNS-GNN (architectural node-embedding levers exhausted)
+Every NODE-EMBEDDING GNN tried -- residual (v11), concat-fusion attention MAGNN (v12),
+SGL, NodeDup, SeHGNN simplification -- either ties or trails the structural blend on the LB.
+The blend's hard "structurally-invisible -> 0" rule is exactly what the balanced macro-F1
+test rewards; node-embedding GNNs raise AUC but soften that boundary. v11 (meta-path-residual
+GNN, 0.95398) tops the LB but the GNN term is ~inert (= blend). The next idea changes the
+GNN *paradigm* from node embeddings to meta-path INSTANCES.
+
+## Day 4 -- meta-path-INSTANCE GNN (CNS-GNN), the GNN-dominant breakthrough on held-out
+
+### Diagnosis (`tools/diag_subgraph_size.py`): where a content-aware GNN can win
+Leak-free overlap = papers a cites that also neighbour p in the citation graph (the
+A-ref-P-cite-P connectors). Per-pair connector sets are SMALL (median 2, p99 20, max 106).
+Two error classes the blend cannot fix (it uses content GLOBALLY -> every prior global
+content weight tuned to 0): **25% of positives are "invisible"** (0 connectors -> floored)
+and **2.6% of negatives have spurious overlap** (lifted). Fixing these is worth ~+1% macro-F1.
+
+### CNS-GNN (`tools/eval_cnsgnn.py`): aggregate the connecting meta-path instances
+Instead of dot-producting dense node embeddings, the model attends over the CONNECTING
+papers' content (query = pair (paper, author-profile)), pools to a pair repr, and decodes
+`[zP, zA, zP*zA, |zP-zA|, o_repr, scalars]`. Empty connector set -> zero repr -> low score
+(GNN-native sharp boundary); non-empty -> CONDITIONAL content use (a nonlinear conditional a
+linear blend cannot express). Honest 3-way held-out (3 seeds, 40 ep):
+| model | seed0 | seed1 | seed2 | ensemble | test_auc | mid-mass[0.4,0.6] |
+|-------|------:|------:|------:|---------:|---------:|------:|
+| structural blend | -- | -- | -- | 0.9392 | 0.9707 | 0.001 |
+| concat MAGNN (v12) | 0.9425 | 0.9426 | 0.9433 | 0.9443 | ~0.987 | -- |
+| CNS-GNN (instances only) | 0.9247 | 0.9261 | 0.9254 | 0.9289 | 0.9793 | 0.031 |
+| **CNS-GNN + struct scalars** | 0.9447 | 0.9441 | 0.9449 | **0.9458** | 0.9858 | 0.022 |
+Instances-only under-covers (only 1-hop citation overlap, misses jaccard/cocite) -> 0.9289.
+Giving it the blend's coverage as subgraph scalars and letting the instance-content attention
+be the value-add -> **0.9458, the best held-out of ANY model** (+0.0015 over concat MAGNN,
++0.0066 over blend). This is genuinely GNN-dominant (the instance attention does the lift over
+the same scalars). OPEN QUESTION: board transfer -- its sibling concat MAGNN transferred
+faithfully (held-out 0.9443 ~ LB 0.944) while the blend jumps (0.9392 -> 0.954); mid-mass 0.022
+is still > blend's 0.001 (softer boundary), so faithful transfer would land ~0.946 (< 0.954).
+Worth ONE review-gated submission to measure real transfer -- best GNN-dominant shot to date.
