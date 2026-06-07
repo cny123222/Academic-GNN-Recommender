@@ -186,6 +186,8 @@ def main():
                     help="add the A-coauthor-A-cite-P instance channel (rescues invisible positives)")
     ap.add_argument("--cocite", action="store_true",
                     help="add the co-citation instance channel (papers citing both p and a's refs)")
+    ap.add_argument("--featsim", action="store_true",
+                    help="append feat_sim_max (max content sim to a's refs) to the struct scalars")
     args = ap.parse_args()
 
     cfg = config.Config(seed=0); config.set_seed(0)
@@ -273,13 +275,18 @@ def main():
         channels.append(ch)
         print(f"cocite precompute {time.time()-t0:.1f}s tr_nonempty={np.mean(channels[-1]['ids']['tr'][:,0]>=0):.3f}", flush=True)
 
-    # structural blend reference (same FEATS/INIT_W) on this split
-    fitted = {n: BASELINES[n]().fit(raw, train_pos) for n in FEATS}
-    fmat = lambda pr: np.stack([np.asarray(fitted[n].score(pr), dtype=np.float64) for n in FEATS], axis=1)
+    # structural scalars: blend FEATS (+ optional orthogonal feat_sim_max content signal)
+    scalar_feats = list(FEATS) + (["feat_sim_max"] if args.featsim else [])
+    fitted = {n: BASELINES[n]().fit(raw, train_pos) for n in scalar_feats}
+    fmat = lambda pr: np.stack([np.asarray(fitted[n].score(pr), dtype=np.float64) for n in scalar_feats], axis=1)
+    blendmat = lambda pr: np.stack([np.asarray(fitted[n].score(pr), dtype=np.float64) for n in FEATS], axis=1)
     trf = fmat(tr_pairs); lo = trf.min(0); hi = trf.max(0); rng = np.where(hi > lo, hi - lo, 1.0)
     nrm = lambda m: np.clip((m - lo) / rng, 0, 1)
     tr_sf = nrm(trf); sel_sf = nrm(fmat(sel_pairs)); tst_sf = nrm(fmat(tst_pairs))
-    sel_blend = (sel_sf * INIT_W).sum(1); tst_blend = (tst_sf * INIT_W).sum(1)
+    # reference blend uses ONLY the 3 FEATS with INIT_W (independent of scalar set)
+    bl = blendmat(tr_pairs); blo = bl.min(0); bhi = bl.max(0); brng = np.where(bhi > blo, bhi - blo, 1.0)
+    bnrm = lambda m: np.clip((blendmat(m) - blo) / brng, 0, 1)
+    sel_blend = (bnrm(sel_pairs) * INIT_W).sum(1); tst_blend = (bnrm(tst_pairs) * INIT_W).sum(1)
     n_struct = tr_sf.shape[1] if args.struct_scalars else 0
     sf_dev = {"tr": torch.tensor(tr_sf, dtype=torch.float, device=device),
               "sel": torch.tensor(sel_sf, dtype=torch.float, device=device),

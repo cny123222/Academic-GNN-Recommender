@@ -744,3 +744,13 @@ the extra noisy channel slightly blurs the boundary. The coauthor channel helped
 ORTHOGONAL (collaboration, not citation). Lesson: stack channels only when they add an
 independent signal. v14 (citation + coauthor) remains the GNN-dominant champion (LB 0.95595).
 Code keeps `--cocite` available (gated off) as a documented negative.
+
+### feat_sim_max scalar -- does NOT help (content hurts, again)
+Appended feat_sim_max (max cosine sim of p to a's refs) to the struct scalars (`--featsim`).
+Honest held-out (citation+coauthor+featsim, 3 seeds): ens **0.9299** vs v14 0.9472 -- a LARGE
+regression (-0.017), AUC also down (0.9787 vs 0.9859). Same lesson as the Day-2 content blends
+(every content weight tuned to 0): a content-similarity scalar lifts the ~disconnected
+negatives off the floor and blurs the macro-F1 boundary, even inside the GNN. Content is only
+safe as the per-node embedding similarity (zp/za) the model already uses, NOT as an added
+global scalar. `--featsim` kept gated off. Tuning levers exhausted; v14 (citation + coauthor,
+hidden 128, 3-seed ens) is the GNN-dominant champion at LB 0.95595.
