@@ -29,6 +29,7 @@ from src.data import build_hetero_data, load_raw  # noqa: E402
 from src.metrics import _best_macro_f1_threshold, ranking_metrics, thresholded_metrics  # noqa: E402
 from src.models.magnn import MetapathGNN  # noqa: E402
 from src.splits import NegativeSampler  # noqa: E402
+from src.ssl_aug import ssl_loss  # noqa: E402
 
 FEATS = ["jaccard", "metapath_ra", "metapath_cocite"]
 INIT_W = np.array([0.2, 0.4, 0.4])
@@ -85,6 +86,11 @@ def main():
     ap.add_argument("--neg-ratio", type=int, default=2)
     ap.add_argument("--ens-seeds", type=int, nargs="+", default=[0, 1, 2])
     ap.add_argument("--split-seed", type=int, default=0)
+    # SGL self-supervised contrastive (0 -> off, identical to before)
+    ap.add_argument("--ssl-weight", type=float, default=0.0)
+    ap.add_argument("--ssl-drop", type=float, default=0.15)
+    ap.add_argument("--ssl-batch", type=int, default=4096)
+    ap.add_argument("--ssl-tau", type=float, default=0.2)
     args = ap.parse_args()
 
     cfg = config.Config(seed=args.split_seed)
@@ -141,6 +147,8 @@ def main():
         for ep in range(args.epochs):
             model.train(); opt.zero_grad()
             loss = F.binary_cross_entropy_with_logits(model.score(model.encode(data), tr_edge, extra_feat=tr_ft), tr_yt)
+            if args.ssl_weight > 0.0:
+                loss = loss + args.ssl_weight * ssl_loss(model, data, args.ssl_drop, args.ssl_batch, args.ssl_tau)
             loss.backward(); torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0); opt.step(); sched.step()
             model.eval()
             with torch.no_grad():

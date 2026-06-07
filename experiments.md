@@ -610,3 +610,37 @@ that doesn't degrade -- gives feat_sim_max +0.0005 at w=0.001 (0.9427->0.9432), 
 it's within 1 std (+/-0.0008) and collapses by w=0.005. Same magnitude as the v9->v10
 offline gain that yielded +0.00008 public, i.e. noise that won't transfer. Not worth
 a submission. v11 (0.95398) stays the standing best.
+
+## Day 3 -- paper-inspired GNN strengthening (generalization-focused)
+
+### SGL self-supervised contrastive (2010.10783) -- does NOT help (`src/ssl_aug.py`)
+Added SGL edge-dropout views + symmetric NT-Xent auxiliary loss to the concat-fusion
+MAGNN (`tools/eval_fusion_holdout.py --ssl-weight`; weight 0 = unchanged). Honest 3-way
+held-out (h256/hd8), TEST macro-F1 vs the known baseline (seed0/1/2 = 0.9425/0.9426/0.9433):
+| ssl-weight | drop | seed0 | seed1 | seed2 | ensemble |
+|-----------:|-----:|------:|------:|------:|---------:|
+| 0 (baseline) | -- | 0.9425 | 0.9426 | 0.9433 | 0.9443 |
+| 0.1 | 0.15 | 0.9378 | 0.9381 | 0.9376 | 0.9416 |
+| 0.01 | 0.10 | 0.9408 | 0.9420 | --     | 0.9430 |
+Contrastive regularization HURTS at 0.1 (-0.005) and is still slightly negative at a
+light 0.01; AUC also dips (0.985-0.987 vs 0.987). The supervised + structural-fusion
+embeddings are already well-tuned, so pulling them toward view-invariance distorts the
+decision boundary rather than improving generalization. Kept the code (gated, no-op at
+weight 0) as a documented negative result; SGL is not a lever here.
+
+## Day 3 -- paper-inspired GNN strengthening (generalization-focused)
+
+### SGL self-supervised contrastive (2010.10783) -- does NOT help (`src/ssl_aug.py`)
+Added SGL edge-dropout views + symmetric NT-Xent auxiliary loss to the concat-fusion
+MAGNN (`tools/eval_fusion_holdout.py --ssl-weight`; weight 0 = unchanged). Honest 3-way
+held-out (h256/hd8), TEST macro-F1 vs the known baseline (seed0/1/2 = 0.9425/0.9426/0.9433):
+| ssl-weight | drop | seed0 | seed1 | seed2 | ensemble |
+|-----------:|-----:|------:|------:|------:|---------:|
+| 0 (baseline) | -- | 0.9425 | 0.9426 | 0.9433 | 0.9443 |
+| 0.1 | 0.15 | 0.9378 | 0.9381 | 0.9376 | 0.9416 |
+| 0.01 | 0.10 | 0.9408 | 0.9420 | --     | 0.9430 |
+Contrastive regularization HURTS at 0.1 (-0.005) and is still slightly negative at a
+light 0.01; AUC also dips (0.985-0.987 vs 0.987). The supervised + structural-fusion
+embeddings are already well-tuned, so pulling them toward view-invariance distorts the
+decision boundary rather than improving generalization. Kept the code (gated, no-op at
+weight 0) as a documented negative result; SGL is not a lever here.
