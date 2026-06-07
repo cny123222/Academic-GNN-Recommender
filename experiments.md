@@ -724,3 +724,12 @@ the blend's razor-sharp invisible-pair boundary that transfers UP on the board, 
 content-conditioned attention adds value on top. This is the first GNN-DOMINANT model to BEAT
 the structural blend on the public board -- the assignment's "GNN drives the prediction AND tops
 the leaderboard" goal is achieved. Recipe: `python tools/predict_cnsgnn.py --ens-seeds 0`.
+
+### v14 CNS-GNN + coauthor instance channel: 0.95595 (new best, GNN-dominant)
+Added a SECOND meta-path-instance channel: attention over a's coauthors who reference p (the
+A-coauthor-A-cite-P instances -- the signal `diag_rescue_features` found is ~90-100% precise on
+the citation-invisible subset). Honest held-out: single 0.9465 / 3-seed ens 0.9472 (vs v13
+0.9447/0.9458); phaseA-val 0.9490. **Public LB = 0.95595** (3-seed ensemble), up +0.0012 from
+v13's 0.95472. Confirms the multi-metapath-INSTANCE thesis: each sharp channel (empty->low)
+transfers and stacks. Recipe: `python tools/predict_cnsgnn.py --coauthor --ens-seeds 0 1 2 --name v14_cnsgnn_coauthor`.
+LB progression (all GNN-dominant CNS-GNN): v13 0.95472 -> v14 0.95595; board top = 0.95831 (gap 0.0024).

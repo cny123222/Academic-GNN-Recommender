@@ -32,8 +32,9 @@ final Kaggle evaluation. The proposal is already done in `proposal/`.
 ## 2. Current status
 
 ✅ Full modular pipeline built and runs end-to-end.
-✅ **BEST public score = 0.95472 (v13 CNS-GNN, GNN-DOMINANT) — new record, beats the
-old 0.95398.** Team name on Kaggle: `01_ChenNuoYan_ChenShiJie`.
+✅ **BEST public score = 0.95595 (v14 CNS-GNN + coauthor channel, GNN-DOMINANT).** Beats
+the old 0.95398. LB progression: v13 0.95472 -> v14 0.95595 (board top 0.95831). Team name
+on Kaggle: `01_ChenNuoYan_ChenShiJie`. Build: `python tools/predict_cnsgnn.py --coauthor --ens-seeds 0 1 2 --name v14_cnsgnn_coauthor`.
 
 **CHAMPION (v13) — CNS-GNN meta-path-INSTANCE link predictor (GNN-dominant AND tops the
 board).** For each `(a,p)` it attends (content-conditioned) over the *connecting* papers
