@@ -752,5 +752,17 @@ regression (-0.017), AUC also down (0.9787 vs 0.9859). Same lesson as the Day-2 
 (every content weight tuned to 0): a content-similarity scalar lifts the ~disconnected
 negatives off the floor and blurs the macro-F1 boundary, even inside the GNN. Content is only
 safe as the per-node embedding similarity (zp/za) the model already uses, NOT as an added
-global scalar. `--featsim` kept gated off. Tuning levers exhausted; v14 (citation + coauthor,
-hidden 128, 3-seed ens) is the GNN-dominant champion at LB 0.95595.
+global scalar. `--featsim` kept gated off.
+
+### 2-hop citation-bridge channel -- better AUC, WORSE macro-F1 (sharpness lost)
+Added the A-ref-P-cite-P-cite-P bridge channel (`--twohop`): connector m is a citation-neighbor
+of p that also neighbors a ref of a but is NOT a direct ref (orthogonal to the 1-hop channel,
+covers 37.4% of pairs, leak-safe). Honest held-out (citation+coauthor+twohop, 3 seeds): ens
+**0.9462** vs v14 0.9472 -- WORSE on macro-F1, even though test AUC is HIGHER (0.9873 vs 0.9859)
+and the channel genuinely improves ranking. Sharpness regressed: 3.8% of scores land in the
+fuzzy [0.4,0.6] band vs v14's 2.0%. This is the central macro-F1 thesis in one experiment: the
+metric rewards a SHARP decision boundary, and every additional (noisier) channel smooths the
+score distribution, trading boundary-sharpness for ranking. `--twohop` kept gated off.
+
+Levers exhausted (cocite, hidden192, featsim, 2-hop all tested and rejected on held-out).
+**v14 (citation + coauthor, hidden 128, 3-seed ens) is the GNN-dominant champion at LB 0.95595.**

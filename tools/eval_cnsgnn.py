@@ -90,6 +90,38 @@ def build_coauthor(pairs, coauth, a2p, author_refdeg):
     return ids, cnt
 
 
+def build_twohop(pairs, a2p, p2p, cite_deg):
+    """A-ref-P-cite-P-cite-P bridges: connector m is a citation-neighbor of p that is ALSO a
+    citation-neighbor of some ref of a, but is NOT itself a ref of a (so it is orthogonal to the
+    1-hop citation channel -- it rescues pairs with zero direct overlap). Leak-safe: the target p
+    is always removed from a's refs. Kept by smallest cite-degree (most informative)."""
+    ids = np.full((len(pairs), KC), -1, dtype=np.int64)
+    cnt = np.zeros(len(pairs), dtype=np.float32)
+    for i, (a, p) in enumerate(pairs):
+        a = int(a); p = int(p)
+        Pa = a2p.get(a)
+        Np = p2p.get(p)
+        if Pa is None or Np is None:
+            continue
+        Pa = Pa - {p}
+        if not Pa:
+            continue
+        hit = []
+        for m in Np:
+            m = int(m)
+            if m == p or m in Pa:
+                continue                      # skip target & 1-hop refs (orthogonal to cite chan)
+            Nm = p2p.get(m)
+            if Nm is not None and not Pa.isdisjoint(Nm):
+                hit.append(m)
+        cnt[i] = len(hit)
+        if hit:
+            hit.sort(key=lambda x: cite_deg[x])
+            hit = hit[:KC]
+            ids[i, :len(hit)] = hit
+    return ids, cnt
+
+
 def build_cocite(pairs, a2p, citers, out_nbr, outdeg):
     """For each (a,p) return padded ids of co-citing papers x: x cites p AND x cites some ref
     of a (the co-citation connectors), kept by SMALLEST out-degree (1/outdeg cocite weight)."""
@@ -188,6 +220,8 @@ def main():
                     help="add the co-citation instance channel (papers citing both p and a's refs)")
     ap.add_argument("--featsim", action="store_true",
                     help="append feat_sim_max (max content sim to a's refs) to the struct scalars")
+    ap.add_argument("--twohop", action="store_true",
+                    help="add the 2-hop citation-bridge instance channel (rescues zero-overlap pairs)")
     args = ap.parse_args()
 
     cfg = config.Config(seed=0); config.set_seed(0)
@@ -274,6 +308,14 @@ def main():
             ch["scal"][nm] = np.log1p(ccnt)                                    # cocite strength
         channels.append(ch)
         print(f"cocite precompute {time.time()-t0:.1f}s tr_nonempty={np.mean(channels[-1]['ids']['tr'][:,0]>=0):.3f}", flush=True)
+    if args.twohop:
+        t0 = time.time(); ch = {"ids": {}, "scal": {}, "feat_table": pf_dev, "deg_table": cite_deg_dev}
+        for nm, pr in splits.items():
+            cid, ccnt = build_twohop(pr, a2p, p2p, cite_deg)
+            ch["ids"][nm] = cid
+            ch["scal"][nm] = np.log1p(ccnt)                                   # 2-hop bridge strength
+        channels.append(ch)
+        print(f"twohop precompute {time.time()-t0:.1f}s tr_nonempty={np.mean(channels[-1]['ids']['tr'][:,0]>=0):.3f}", flush=True)
 
     # structural scalars: blend FEATS (+ optional orthogonal feat_sim_max content signal)
     scalar_feats = list(FEATS) + (["feat_sim_max"] if args.featsim else [])
