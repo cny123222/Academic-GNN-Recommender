@@ -555,6 +555,31 @@ pairs and global add picks weight ~0 -> **+0.0000** on every seed. => Coauthor i
 lever; truly-invisible pairs carry NO recoverable structural signal of any kind. The
 0.954 ceiling stands and is now very thoroughly established.
 
+### Learned combiner over EXPANDED metapaths -- also WORSE (`tools/eval_learned_blend.py`)
+Last untested LB lever: replace the fixed 0.2/0.4/0.4 blend with a LOW-capacity learned
+combiner over 12 structural features (jaccard, ra, cocite, aa, cite2, bibcoup,
+common_neighbors, adamic_adar, resource_allocation, pref_attach, popularity,
+feature_sim). No free per-node embeddings, so a held-out win *should* transfer like the
+blend. Honest 3-way (fit on train, thr on select, report on test), 3 seeds:
+| model    | TEST macro-F1 | vs blend |
+|----------|--------------:|---------:|
+| fixed 3-feat blend | **0.9393** | -- |
+| logistic (12 feat) | 0.9274 | -0.0119 |
+| GBDT (12 feat)     | 0.9230 | -0.0163 |
+Both LEARNED combiners are clearly WORSE. Adding pref_attach/popularity/feature_sim/etc.
+injects hub bias + content noise that blurs the sharp citation boundary, and BCE/log-loss
+training is misaligned with the global-threshold macro-F1. => The hand-tuned 3-feature
+citation blend is genuinely near-optimal; neither more features nor learned weights help.
+
+**FINAL VERDICT on beating v11 (0.95398) with a GNN/learned model:** exhausted the
+realistic lever space -- (1) invisible-positive rescue via GNN/content/coauthor (fail,
+hard base-rate ceiling), (2) GNN visible-pair re-ranking (held-out +0.003 does NOT
+transfer; v12 lost 0.010 public), (3) learned/expanded structural combiner (worse on
+held-out). The structural 3-feature blend is at the practical ceiling for this
+metric+distribution. v11 stays the leaderboard champion; the h256/hd8 concat-fusion
+5-seed GNN ensemble (honest TEST 0.9443 vs 0.9392) is the strong, defensible GNN
+deliverable for the report.
+
 ### MAGNN hard negatives + BPR loss -- REJECTED (test uses random negatives)
 
 Added `--hard-frac` (mix structurally-close hard negatives, LightGCN/SGL/Paths2Pair
