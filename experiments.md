@@ -628,19 +628,23 @@ embeddings are already well-tuned, so pulling them toward view-invariance distor
 decision boundary rather than improving generalization. Kept the code (gated, no-op at
 weight 0) as a documented negative result; SGL is not a lever here.
 
-## Day 3 -- paper-inspired GNN strengthening (generalization-focused)
+### NodeDup cold-start augmentation (2402.09711) -- does NOT help (`src/nodedup.py`)
+Twin low-degree authors (1..tau refs) sharing their referenced papers + an orig-twin
+coauthor link (`--nodedup-tau`). Honest 3-way held-out (h256/hd8, tau=5), TEST macro-F1:
+| variant | seed0 | seed1 | seed2 | ensemble |
+|---------|------:|------:|------:|---------:|
+| baseline | 0.9425 | 0.9426 | 0.9433 | 0.9443 |
+| NodeDup tau=5 | 0.9417 | 0.9415 | 0.9425 | 0.9431 |
+Only **+144 twins** are created: the per-author 80/10/10 split leaves almost every
+author warm in the train graph, so there are very few cold authors for NodeDup to
+help, and the extra twin/coauthor edges slightly perturb the graph (-0.001). Cold-start
+augmentation is a no-op for this data split. Kept gated (tau=0 default).
 
-### SGL self-supervised contrastive (2010.10783) -- does NOT help (`src/ssl_aug.py`)
-Added SGL edge-dropout views + symmetric NT-Xent auxiliary loss to the concat-fusion
-MAGNN (`tools/eval_fusion_holdout.py --ssl-weight`; weight 0 = unchanged). Honest 3-way
-held-out (h256/hd8), TEST macro-F1 vs the known baseline (seed0/1/2 = 0.9425/0.9426/0.9433):
-| ssl-weight | drop | seed0 | seed1 | seed2 | ensemble |
-|-----------:|-----:|------:|------:|------:|---------:|
-| 0 (baseline) | -- | 0.9425 | 0.9426 | 0.9433 | 0.9443 |
-| 0.1 | 0.15 | 0.9378 | 0.9381 | 0.9376 | 0.9416 |
-| 0.01 | 0.10 | 0.9408 | 0.9420 | --     | 0.9430 |
-Contrastive regularization HURTS at 0.1 (-0.005) and is still slightly negative at a
-light 0.01; AUC also dips (0.985-0.987 vs 0.987). The supervised + structural-fusion
-embeddings are already well-tuned, so pulling them toward view-invariance distorts the
-decision boundary rather than improving generalization. Kept the code (gated, no-op at
-weight 0) as a documented negative result; SGL is not a lever here.
+### Day-3 summary: generalization levers don't move the held-out, ceiling holds
+SGL contrastive and NodeDup -- the two paper-grounded generalization techniques -- both
+fail to beat the concat-fusion baseline on the honest held-out. Combined with yesterday's
+exhaustive negatives (invisible rescue, learned combiner, GNN re-ranking non-transfer),
+the structural 3-feature blend (v11, 0.95398) remains the practical ceiling and the LB
+champion; the h256/hd8 concat-fusion 5-seed ensemble (held-out 0.9443) is the strong
+GNN deliverable. Remaining untested LB idea with a transfer rationale: submit the GNN
+*ensemble* (vs the single-model v12=0.944) -- variance reduction may transfer slightly.
