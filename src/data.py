@@ -108,22 +108,31 @@ def build_hetero_data(
     raw: RawData,
     ref_edges: np.ndarray | None = None,
     device: torch.device | None = None,
+    coauthor_edges: np.ndarray | None = None,
+    num_authors: int | None = None,
 ) -> HeteroData:
     """Construct a ``HeteroData`` graph.
 
     ``ref_edges`` is the set of author->paper positives to expose for message
     passing (defaults to all training refs). Citation and coauthor edges are
     made undirected by adding reverse edges, matching the starter code.
+
+    ``coauthor_edges`` / ``num_authors`` override the defaults so callers (e.g.
+    NodeDup augmentation) can inject duplicate author nodes + extra coauthor links.
     """
     if ref_edges is None:
         ref_edges = raw.train_refs
+    if coauthor_edges is None:
+        coauthor_edges = raw.coauthor
+    if num_authors is None:
+        num_authors = raw.num_authors
 
     ref_t = torch.as_tensor(ref_edges, dtype=torch.long)
     cite_t = torch.as_tensor(raw.citation, dtype=torch.long)
-    coauthor_t = torch.as_tensor(raw.coauthor, dtype=torch.long)
+    coauthor_t = torch.as_tensor(coauthor_edges, dtype=torch.long)
 
     data = HeteroData()
-    data["author"].num_nodes = raw.num_authors
+    data["author"].num_nodes = num_authors
     data["paper"].num_nodes = raw.num_papers
     data["paper"].x = raw.paper_feature
 

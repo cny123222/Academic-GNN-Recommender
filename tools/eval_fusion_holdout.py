@@ -30,6 +30,7 @@ from src.metrics import _best_macro_f1_threshold, ranking_metrics, thresholded_m
 from src.models.magnn import MetapathGNN  # noqa: E402
 from src.splits import NegativeSampler  # noqa: E402
 from src.ssl_aug import ssl_loss  # noqa: E402
+from src.nodedup import make_nodedup_graph  # noqa: E402
 
 FEATS = ["jaccard", "metapath_ra", "metapath_cocite"]
 INIT_W = np.array([0.2, 0.4, 0.4])
@@ -91,6 +92,8 @@ def main():
     ap.add_argument("--ssl-drop", type=float, default=0.15)
     ap.add_argument("--ssl-batch", type=int, default=4096)
     ap.add_argument("--ssl-tau", type=float, default=0.2)
+    # NodeDup cold-start augmentation (0 -> off): twin authors with 1..tau refs
+    ap.add_argument("--nodedup-tau", type=int, default=0)
     args = ap.parse_args()
 
     cfg = config.Config(seed=args.split_seed)
@@ -107,6 +110,14 @@ def main():
     tst_pairs = np.concatenate([tst_pos, tst_neg]); tst_y = np.r_[np.ones(len(tst_pos)), np.zeros(len(tst_neg))]
 
     data = build_hetero_data(raw, ref_edges=train_pos, device=device)
+    base_feat = _author_feat_init(raw, train_pos)
+    gnn_num_authors = raw.num_authors
+    gnn_author_feat = base_feat
+    if args.nodedup_tau > 0:
+        data, gnn_num_authors, gnn_author_feat = make_nodedup_graph(
+            raw, train_pos, base_feat, args.nodedup_tau, device=device)
+        print(f"NodeDup tau={args.nodedup_tau}: authors {raw.num_authors} -> {gnn_num_authors} "
+              f"(+{gnn_num_authors - raw.num_authors} twins)")
     fitted = {n: BASELINES[n]().fit(raw, train_pos) for n in FEATS}
 
     def fmat(pairs):
@@ -135,10 +146,10 @@ def main():
     for sd in args.ens_seeds:
         config.set_seed(sd)
         model = MetapathGNN(
-            num_authors=raw.num_authors, num_papers=raw.num_papers, paper_in_dim=raw.feat_dim,
+            num_authors=gnn_num_authors, num_papers=raw.num_papers, paper_in_dim=raw.feat_dim,
             hidden=args.hidden, out_dim=args.hidden, author_in_dim=256, cite_hops=args.cite_hops,
             heads=args.heads, dropout=args.dropout, use_degree=True, use_coauthor=True,
-            l2_normalize=True, author_feat_init=_author_feat_init(raw, train_pos),
+            l2_normalize=True, author_feat_init=gnn_author_feat,
             extra_feat_dim=len(FEATS), feat_residual=False,
         ).to(device)
         opt = torch.optim.Adam(model.parameters(), lr=args.lr, weight_decay=args.wd)
