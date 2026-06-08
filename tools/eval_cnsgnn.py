@@ -163,7 +163,7 @@ class CNSGNN(nn.Module):
     scalars. ``use_coauthor`` is kept for back-compat (== n_extra>=1)."""
 
     def __init__(self, feat_dim, hidden, dropout, n_struct=0, use_coauthor=False, n_extra=None,
-                 heads=1, learn_temp=False, use_conn_sim=False,
+                 heads=1, learn_temp=False, use_conn_sim=False, use_prop=False,
                  id_emb=0, num_authors=0, num_papers=0, paper_id=False):
         super().__init__()
         if n_extra is None:
@@ -174,6 +174,12 @@ class CNSGNN(nn.Module):
         self.proj = nn.Linear(feat_dim, hidden)        # shared paper/author-profile content proj
         self.deg_embed = nn.Linear(2, hidden)          # citation connector degree -> value bias
         self.extra_deg_embed = nn.ModuleList([nn.Linear(2, hidden) for _ in range(n_extra)])
+        # LightGCN-propagated (multi-hop citation-smoothed) connector embedding: enriches the
+        # citation connector VALUE with its citation-neighborhood context. Kept inside the
+        # instance channel, so empty-overlap pairs still aggregate to ~0 (boundary stays sharp).
+        self.use_prop = use_prop
+        if use_prop:
+            self.prop_embed = nn.Linear(feat_dim, hidden)
         self.q_lin = nn.Linear(2 * hidden, hidden)     # attention query from (paper, author)
         # per-connector content similarity to (p, a) as an extra value bias (per-instance, safe)
         self.use_conn_sim = use_conn_sim
@@ -230,7 +236,7 @@ class CNSGNN(nn.Module):
 
     def forward(self, p_feat, a_prof, ov_feat, ov_deg, ov_mask, count, ra_sum, struct=None,
                 co_feat=None, co_deg=None, co_mask=None, co_frac=None, extra=None,
-                a_idx=None, p_idx=None):
+                a_idx=None, p_idx=None, prop_ov=None):
         # back-compat: a single (co_*) channel maps to one extra channel
         if extra is None:
             extra = []
@@ -242,6 +248,8 @@ class CNSGNN(nn.Module):
         val = self.proj(ov_feat) + self.deg_embed(ov_deg)        # citation connectors (B,K,h)
         if self.use_conn_sim:
             val = val + self._sims(ov_feat, p_feat, a_prof)
+        if self.use_prop and prop_ov is not None:                # multi-hop structural context
+            val = val + self.prop_embed(prop_ov)
         o_repr, has = self._attend(val, q, ov_mask)
         scal_parts = [torch.log1p(count), ra_sum, has.squeeze(-1).float()]
         reprs = [zp, za, zp * za, (zp - za).abs(), o_repr]
@@ -285,6 +293,10 @@ def main():
                     help="add the co-citation instance channel (papers citing both p and a's refs)")
     ap.add_argument("--featsim", action="store_true",
                     help="append feat_sim_max (max content sim to a's refs) to the struct scalars")
+    ap.add_argument("--extra-feats", nargs="*", default=[],
+                    help="extra structural baselines to append as decoder scalars (e.g. metapath_aa)")
+    ap.add_argument("--prop", type=int, default=0,
+                    help="LightGCN propagation layers for citation-connector structural embedding (0=off)")
     ap.add_argument("--twohop", action="store_true",
                     help="add the 2-hop citation-bridge instance channel (rescues zero-overlap pairs)")
     ap.add_argument("--heads", type=int, default=1, help="attention heads over connectors")
@@ -326,6 +338,26 @@ def main():
     a_prof_all = torch.tensor(a_prof_np, device=device)
     pf_dev = pf.to(device)
     cite_deg_dev = torch.tensor(cite_deg, dtype=torch.float, device=device)
+
+    # LightGCN-propagated paper features over the (global, inductive) citation graph: smooths each
+    # paper's content with its multi-hop citation neighborhood. Precomputed ONCE and fixed (no
+    # learned per-node params -> stays inductive for cold test papers, unlike the CF id-emb).
+    prop_feat_dev = None
+    if args.prop > 0:
+        t0 = time.time()
+        rows, cols = [], []
+        for u, v in raw.citation:
+            rows += [int(u), int(v)]; cols += [int(v), int(u)]
+        eidx = torch.tensor([rows, cols], dtype=torch.long)
+        deg = torch.zeros(raw.num_papers); deg.index_add_(0, eidx[0], torch.ones(eidx.shape[1]))
+        dinv = torch.where(deg > 0, deg.pow(-0.5), torch.zeros_like(deg))
+        vals = dinv[eidx[0]] * dinv[eidx[1]]                      # symmetric normalization
+        A = torch.sparse_coo_tensor(eidx, vals, (raw.num_papers, raw.num_papers)).coalesce().to(device)
+        E = pf_dev.clone(); acc = E.clone()
+        for _ in range(args.prop):
+            E = torch.sparse.mm(A, E); acc = acc + E
+        prop_feat_dev = (acc / (args.prop + 1)).contiguous()      # mean over layers (LightGCN readout)
+        print(f"prop precompute {time.time()-t0:.1f}s layers={args.prop}", flush=True)
 
     # coauthor adjacency + author ref-degree (for the A-coauthor-A-cite-P channel)
     coauth = defaultdict(set)
@@ -393,7 +425,9 @@ def main():
         print(f"twohop precompute {time.time()-t0:.1f}s tr_nonempty={np.mean(channels[-1]['ids']['tr'][:,0]>=0):.3f}", flush=True)
 
     # structural scalars: blend FEATS (+ optional orthogonal feat_sim_max content signal)
-    scalar_feats = list(FEATS) + (["feat_sim_max"] if args.featsim else [])
+    # + any extra structural baselines requested (e.g. metapath_aa) -- these are added to the
+    # decoder scalars but NOT the reference blend, so they act as pure side information.
+    scalar_feats = list(FEATS) + list(args.extra_feats) + (["feat_sim_max"] if args.featsim else [])
     fitted = {n: BASELINES[n]().fit(raw, train_pos) for n in scalar_feats}
     fmat = lambda pr: np.stack([np.asarray(fitted[n].score(pr), dtype=np.float64) for n in scalar_feats], axis=1)
     blendmat = lambda pr: np.stack([np.asarray(fitted[n].score(pr), dtype=np.float64) for n in FEATS], axis=1)
@@ -455,6 +489,8 @@ def main():
         kw = dict(extra=extra)
         if args.id_emb > 0:
             kw["a_idx"] = a[sl]; kw["p_idx"] = p[sl]
+        if prop_feat_dev is not None:
+            kw["prop_ov"] = prop_feat_dev[idt[sl]]                 # (b,K,512) propagated connector feats
         return (p_feat, a_feat, ov_feat, ov_deg, mask[sl], cnt[sl], ra[sl], struct), kw
 
     @torch.no_grad()
@@ -473,7 +509,7 @@ def main():
         config.set_seed(sd)
         model = CNSGNN(raw.feat_dim, args.hidden, args.dropout, n_struct=n_struct,
                        n_extra=len(channels), heads=args.heads, learn_temp=args.learn_temp,
-                       use_conn_sim=args.conn_sim, id_emb=args.id_emb,
+                       use_conn_sim=args.conn_sim, use_prop=args.prop > 0, id_emb=args.id_emb,
                        num_authors=raw.num_authors, num_papers=raw.num_papers,
                        paper_id=args.paper_id).to(device)
         opt = torch.optim.Adam(_param_groups(model, args), lr=args.lr, weight_decay=args.wd)

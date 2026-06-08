@@ -824,3 +824,40 @@ score shift is not rewarded by the single global macro-F1 threshold (v14's purel
 scores calibrate better). Same held-out-non-transfer pattern as v12. CF embedding rejected for
 the board; kept in-code (`--id-emb`) as a documented held-out-vs-board divergence.
 **v14 (0.95595) remains the GNN-dominant champion.** Submissions today: v15, v16 (2/5).
+
+## Day 5 2026-06-08: exhausting the remaining GNN levers (no new submission)
+
+Continued the GNN-dominant push, testing every remaining architecture/feature lever on the honest
+3-way held-out (select-tuned 3-seed ens; v15 base = citation+coauthor instances, 4-head attn +
+learned temp = **0.9471**).
+
+### metapath_aa as a 4th decoder scalar -- FLAT (rejected)
+Added a generic `--extra-feats` hook and fed `metapath_aa` (the Day-3 best *single* structural
+feature) as an extra normalized decoder scalar. Held-out ens **0.9469 (mean) / 0.9471 (rank)** vs
+base 0.9471 -- no gain. `metapath_aa` (A-P-P-P with 1/log hub down-weighting) is largely redundant
+with `metapath_ra` (already in the scalars), so it adds nothing. `--extra-feats` kept as a hook.
+
+### LightGCN-propagated connector embedding -- FLAT (rejected)
+Implemented a real multi-layer GNN encoder: precompute LightGCN-smoothed paper features over the
+global citation graph (symmetric-norm propagation, mean-of-layers readout, fixed/inductive -> safe
+for cold test papers), then add `prop_embed(prop_connector_feat)` to the citation connector VALUE
+so the attention sees each connector's multi-hop citation-neighborhood context. Kept INSIDE the
+instance channel, so empty-overlap pairs still aggregate to ~0 (sharpness preserved: frac in
+[0.4,0.6] = 0.019-0.020, unchanged). Held-out ens: `--prop 2` **0.9470**, `--prop 3` **0.9471** vs
+base 0.9471 -- flat. The citation connectors are already a's refs that cite p (highly relevant);
+smoothing their content with citation neighbors adds no separable signal. `--prop` kept gated off.
+
+### No third orthogonal rescue channel is feasible (the ceiling is fundamental)
+`diag_rescue_features.py` on the citation-invisible TEST subset (62,831 pairs, base positive rate
+**0.0446**): the best cheap signal is CONTENT (cos to cited-centroid) at AUC 0.738 but **top-5%
+precision only 0.223** -- below the GNN's own 0.42 and far below the ~0.5 needed to make a rescue
+flip net-positive for macro-F1. COAUTHOR is AUC 0.500 (already absorbed by the v14 channel). So a
+THIRD high-precision instance channel cannot be built from the available relations -- the invisible
+positives are genuinely unrecoverable at this metric.
+
+**Conclusion: the GNN-dominant CNS-GNN is at its practical ceiling.** Levers tested & rejected
+across Days 3-5: cocite, 2-hop, featsim, hidden192, metapath_aa, LightGCN-prop, CF id-emb,
+conn-sim (and mha/learn-temp/logit-agg adopted as near-neutral). Held-out is pinned at ~0.947 and
+the board at ~0.956 regardless. **v14 (0.95595, citation+coauthor instances, 3-seed ens) stays the
+GNN-dominant champion.** Remaining board headroom (to top 0.95831) is not addressable by a new
+GNN signal on this data; only ensemble-diversity / calibration plays remain.
