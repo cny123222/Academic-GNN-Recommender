@@ -139,6 +139,20 @@ class Harness:
         return pairs, y
 
 
+def _agg_scores(arrs, method):
+    if method == "mean":
+        return np.mean(arrs, axis=0)
+    if method == "rank":
+        def _rank(x):
+            r = np.empty(len(x)); r[np.argsort(x)] = np.arange(len(x))
+            return r / max(len(x) - 1, 1)
+        return np.mean([_rank(a) for a in arrs], axis=0)
+    if method == "logit":
+        z = [np.log(np.clip(a, 1e-6, 1 - 1e-6) / (1 - np.clip(a, 1e-6, 1 - 1e-6))) for a in arrs]
+        return np.mean(z, axis=0)
+    raise ValueError(method)
+
+
 def train_loop(h, model, src_tr, y_tr, epochs, lr, wd, batch, device, src_val=None, y_val=None):
     opt = torch.optim.Adam(model.parameters(), lr=lr, weight_decay=wd)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=epochs)
@@ -181,6 +195,10 @@ def main():
     ap.add_argument("--ens-seeds", type=int, nargs="+", default=[0])
     ap.add_argument("--coauthor", action="store_true",
                     help="add the A-coauthor-A-cite-P instance channel (v14)")
+    ap.add_argument("--select-splits", type=int, default=1,
+                    help="number of per-author Phase-A splits; epoch/pos-rate are the medians")
+    ap.add_argument("--ens-agg", choices=["mean", "rank", "logit"], default="mean",
+                    help="how to aggregate the seed ensemble before thresholding")
     ap.add_argument("--name", type=str, default="v13_cnsgnn")
     args = ap.parse_args()
 
@@ -189,37 +207,41 @@ def main():
     raw = load_raw()
     test_pairs = raw.test_refs
 
-    # ---- Phase A: select epoch + positive-rate on a per-author 90/10 holdout ----
-    sup, val = per_author_split(raw.train_refs, frac_val=0.1, seed=0)
-    print(f"Phase A: sup={len(sup)} val={len(val)}", flush=True)
-    hA = Harness(raw, sup, device, args.neg_ratio, cfg.seed, use_coauthor=args.coauthor)
-    tr_pairs, tr_y = hA.make_train(sup); hA.fit_norm(tr_pairs)
-    val_neg = hA.sampler.sample_random(val[:, 0])
-    val_pairs = np.concatenate([val, val_neg]); val_y = np.r_[np.ones(len(val)), np.zeros(len(val_neg))]
-    srcA, yA = hA.pack(tr_pairs), tr_y
-    srcV = hA.pack(val_pairs)
-    config.set_seed(0)
-    modelA = CNSGNN(raw.feat_dim, args.hidden, args.dropout, n_struct=len(FEATS),
-                    use_coauthor=args.coauthor).to(device)
-    (bm, be, bfrac), _ = train_loop(hA, modelA, srcA, yA, args.max_epochs, args.lr, args.wd,
-                                    args.batch, device, srcV, val_y)
-    Estar = be + 1
-    print(f"Phase A best: val_mF1={bm:.4f} @ epoch={be} (train {Estar}) pos_rate={bfrac:.4f}", flush=True)
+    # ---- Phase A: select epoch + positive-rate, median over N per-author 90/10 holdouts ----
+    epochs_sel, fracs_sel, mf1s = [], [], []
+    for s in range(args.select_splits):
+        sup, val = per_author_split(raw.train_refs, frac_val=0.1, seed=s)
+        hA = Harness(raw, sup, device, args.neg_ratio, cfg.seed + s, use_coauthor=args.coauthor)
+        tr_pairs, tr_y = hA.make_train(sup); hA.fit_norm(tr_pairs)
+        val_neg = hA.sampler.sample_random(val[:, 0])
+        val_pairs = np.concatenate([val, val_neg]); val_y = np.r_[np.ones(len(val)), np.zeros(len(val_neg))]
+        srcA, yA = hA.pack(tr_pairs), tr_y
+        srcV = hA.pack(val_pairs)
+        config.set_seed(s)
+        modelA = CNSGNN(raw.feat_dim, args.hidden, args.dropout, n_struct=len(FEATS),
+                        use_coauthor=args.coauthor).to(device)
+        (bm, be, bfrac), _ = train_loop(hA, modelA, srcA, yA, args.max_epochs, args.lr, args.wd,
+                                        args.batch, device, srcV, val_y)
+        epochs_sel.append(be + 1); fracs_sel.append(bfrac); mf1s.append(bm)
+        print(f"Phase A split {s}: val_mF1={bm:.4f} @ epoch={be} (train {be+1}) pos_rate={bfrac:.4f}", flush=True)
+    Estar = int(np.median(epochs_sel)); bfrac = float(np.median(fracs_sel))
+    print(f"Phase A selected (median of {args.select_splits}): train_epochs={Estar} pos_rate={bfrac:.4f} "
+          f"(val_mF1 mean={np.mean(mf1s):.4f})", flush=True)
 
     # ---- Phase B: refit on ALL refs for Estar epochs, predict test, threshold to bfrac ----
     hB = Harness(raw, raw.train_refs, device, args.neg_ratio, cfg.seed, use_coauthor=args.coauthor)
     tr_pairs_b, tr_y_b = hB.make_train(raw.train_refs); hB.fit_norm(tr_pairs_b)
     srcB, yB = hB.pack(tr_pairs_b), tr_y_b
     srcT = hB.pack(test_pairs)
-    ens = np.zeros(len(test_pairs))
+    seed_scores = []
     for sd in args.ens_seeds:
         config.set_seed(sd)
         model = CNSGNN(raw.feat_dim, args.hidden, args.dropout, n_struct=len(FEATS),
                        use_coauthor=args.coauthor).to(device)
         _, pred = train_loop(hB, model, srcB, yB, Estar, args.lr, args.wd, args.batch, device)
-        ens += pred(srcT)
+        seed_scores.append(pred(srcT))
         print(f"  seed {sd} done", flush=True)
-    ens /= len(args.ens_seeds)
+    ens = _agg_scores(seed_scores, args.ens_agg)
 
     thr = threshold_for_pos_rate(ens, bfrac)
     pred_bin = (ens >= thr).astype(np.int64)

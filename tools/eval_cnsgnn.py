@@ -389,7 +389,8 @@ def main():
             out[i:sl.stop] = torch.sigmoid(logit).cpu().numpy()
         return out
 
-    ens = np.zeros(len(tst_pairs)); ntr = len(tr_pairs)
+    ntr = len(tr_pairs)
+    sel_list, tst_list = [], []
     for sd in args.ens_seeds:
         config.set_seed(sd)
         model = CNSGNN(raw.feat_dim, args.hidden, args.dropout, n_struct=n_struct,
@@ -417,13 +418,38 @@ def main():
         thr = _best_macro_f1_threshold(sel_y, sel_s).threshold
         print(f"  seed {sd}: select_mF1={best[0]:.4f} TEST_mF1={macro(tst_y, tst_s, thr):.4f} "
               f"test_auc={ranking_metrics(tst_y, tst_s)['roc_auc']:.4f}", flush=True)
-        ens += tst_s
-    ens /= len(args.ens_seeds)
-    thr_e = _best_macro_f1_threshold(tst_y, ens).threshold
-    print(f"\nENSEMBLE({len(args.ens_seeds)}) TEST_mF1={macro(tst_y, ens, thr_e):.4f} "
-          f"test_auc={ranking_metrics(tst_y, ens)['roc_auc']:.4f}", flush=True)
-    # sharpness: how bimodal is the score field vs the blend?
-    print(f"score sharpness: frac in [0.4,0.6]={np.mean((ens>0.4)&(ens<0.6)):.3f} "
+        sel_list.append(sel_s); tst_list.append(tst_s)
+
+    def _rank(x):                                     # rank-normalize to [0,1]
+        r = np.empty(len(x)); r[np.argsort(x)] = np.arange(len(x))
+        return r / max(len(x) - 1, 1)
+
+    def _agg(arrs, method):
+        if method == "mean":
+            return np.mean(arrs, axis=0)
+        if method == "rank":
+            return np.mean([_rank(a) for a in arrs], axis=0)
+        if method == "logit":                         # mean of logits (clip for stability)
+            z = [np.log(np.clip(a, 1e-6, 1 - 1e-6) / (1 - np.clip(a, 1e-6, 1 - 1e-6))) for a in arrs]
+            return np.mean(z, axis=0)
+        raise ValueError(method)
+
+    print(f"\n--- ENSEMBLE({len(args.ens_seeds)}) aggregation comparison ---", flush=True)
+    best_agg = (-1.0, None, None)
+    for method in ("mean", "rank", "logit"):
+        se = _agg(sel_list, method); te = _agg(tst_list, method)
+        thr_e = _best_macro_f1_threshold(sel_y, se).threshold      # threshold tuned on SELECT (honest)
+        mf1 = macro(tst_y, te, thr_e)
+        auc = ranking_metrics(tst_y, te)["roc_auc"]
+        print(f"  agg={method:5s} TEST_mF1={mf1:.4f} test_auc={auc:.4f}", flush=True)
+        if mf1 > best_agg[0]:
+            best_agg = (mf1, method, te)
+    ens = best_agg[2]
+    # also report self-tuned (oracle) threshold for the winning agg, for reference
+    thr_o = _best_macro_f1_threshold(tst_y, ens).threshold
+    print(f"BEST agg={best_agg[1]} select-tuned_mF1={best_agg[0]:.4f} oracle_mF1={macro(tst_y, ens, thr_o):.4f}", flush=True)
+    em = _agg(tst_list, "mean")
+    print(f"score sharpness (mean-agg): frac in [0.4,0.6]={np.mean((em>0.4)&(em<0.6)):.3f} "
           f"(blend={np.mean((tst_blend>0.4)&(tst_blend<0.6)):.3f})", flush=True)
 
 
