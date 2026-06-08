@@ -861,3 +861,18 @@ conn-sim (and mha/learn-temp/logit-agg adopted as near-neutral). Held-out is pin
 the board at ~0.956 regardless. **v14 (0.95595, citation+coauthor instances, 3-seed ens) stays the
 GNN-dominant champion.** Remaining board headroom (to top 0.95831) is not addressable by a new
 GNN signal on this data; only ensemble-diversity / calibration plays remain.
+
+### Diverse (multi-config) ensemble -- FLAT on held-out (configs too correlated)
+Added `eval_cnsgnn.py --dump` (saves per-seed select/test score arrays) and `tools/combine_ens.py`
+(cross-config select-tuned ensemble analysis). Trained 3 diverse-but-strong configs and pooled them:
+| ensemble | n models | held-out best mF1 | auc |
+|---|---|---|---|
+| base (mha+temp) | 5 | 0.9471 | 0.9861 |
+| prop3 | 3 | 0.9472 | 0.9861 |
+| hidden192 | 3 | 0.9469 | 0.9859 |
+| base + prop3 | 8 | 0.9471 | **0.9862** |
+| ALL pooled | 11 | 0.9471 | 0.9861 |
+The diverse 11-model pool ties the same-arch base ensemble (**0.9471**); AUC nudges to 0.9862 for
+base+prop3 but macro-F1 does not move. All configs are citation+coauthor instance models, so their
+errors are highly correlated -- diversity adds no independent signal. Confirms there is no held-out
+evidence that a larger/diverse ensemble beats v14 on the board. v14 (0.95595) stays the champion.

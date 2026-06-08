@@ -297,6 +297,9 @@ def main():
                     help="extra structural baselines to append as decoder scalars (e.g. metapath_aa)")
     ap.add_argument("--prop", type=int, default=0,
                     help="LightGCN propagation layers for citation-connector structural embedding (0=off)")
+    ap.add_argument("--dump", type=str, default=None,
+                    help="save per-seed select/test score arrays + labels to logs/<dump>.npz for "
+                         "cross-config ensemble analysis")
     ap.add_argument("--twohop", action="store_true",
                     help="add the 2-hop citation-bridge instance channel (rescues zero-overlap pairs)")
     ap.add_argument("--heads", type=int, default=1, help="attention heads over connectors")
@@ -550,6 +553,12 @@ def main():
             z = [np.log(np.clip(a, 1e-6, 1 - 1e-6) / (1 - np.clip(a, 1e-6, 1 - 1e-6))) for a in arrs]
             return np.mean(z, axis=0)
         raise ValueError(method)
+
+    if args.dump:
+        os.makedirs("logs", exist_ok=True)
+        np.savez(f"logs/{args.dump}.npz", sel=np.stack(sel_list), tst=np.stack(tst_list),
+                 sel_y=sel_y, tst_y=tst_y)
+        print(f"dumped scores -> logs/{args.dump}.npz", flush=True)
 
     print(f"\n--- ENSEMBLE({len(args.ens_seeds)}) aggregation comparison ---", flush=True)
     best_agg = (-1.0, None, None)
