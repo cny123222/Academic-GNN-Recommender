@@ -149,7 +149,7 @@ class CNSGNN(nn.Module):
     scalars. ``use_coauthor`` is kept for back-compat (== n_extra>=1)."""
 
     def __init__(self, feat_dim, hidden, dropout, n_struct=0, use_coauthor=False, n_extra=None,
-                 heads=1, learn_temp=False):
+                 heads=1, learn_temp=False, use_conn_sim=False):
         super().__init__()
         if n_extra is None:
             n_extra = 1 if use_coauthor else 0
@@ -160,6 +160,10 @@ class CNSGNN(nn.Module):
         self.deg_embed = nn.Linear(2, hidden)          # citation connector degree -> value bias
         self.extra_deg_embed = nn.ModuleList([nn.Linear(2, hidden) for _ in range(n_extra)])
         self.q_lin = nn.Linear(2 * hidden, hidden)     # attention query from (paper, author)
+        # per-connector content similarity to (p, a) as an extra value bias (per-instance, safe)
+        self.use_conn_sim = use_conn_sim
+        if use_conn_sim:
+            self.sim_embed = nn.Linear(2, hidden)
         # learned attention temperature (softplus -> ~1 at init); sharpens connector weighting
         self.learn_temp = learn_temp
         if learn_temp:
@@ -188,6 +192,13 @@ class CNSGNN(nn.Module):
         out = (w.unsqueeze(-1) * vh).sum(1).reshape(B, h)        # (B,h)
         return self.drop(out), has
 
+    def _sims(self, feat, p_feat, a_prof):
+        """cosine of each connector's raw content to (p, a-profile) -> (B,K,2) value bias."""
+        fn = F.normalize(feat, dim=-1)
+        s_p = (fn * F.normalize(p_feat, dim=-1).unsqueeze(1)).sum(-1)
+        s_a = (fn * F.normalize(a_prof, dim=-1).unsqueeze(1)).sum(-1)
+        return self.sim_embed(torch.stack([s_p, s_a], dim=-1))
+
     def forward(self, p_feat, a_prof, ov_feat, ov_deg, ov_mask, count, ra_sum, struct=None,
                 co_feat=None, co_deg=None, co_mask=None, co_frac=None, extra=None):
         # back-compat: a single (co_*) channel maps to one extra channel
@@ -199,11 +210,15 @@ class CNSGNN(nn.Module):
         za = F.normalize(self.proj(a_prof), dim=-1)
         q = self.q_lin(torch.cat([zp, za], dim=-1))              # (B,h)
         val = self.proj(ov_feat) + self.deg_embed(ov_deg)        # citation connectors (B,K,h)
+        if self.use_conn_sim:
+            val = val + self._sims(ov_feat, p_feat, a_prof)
         o_repr, has = self._attend(val, q, ov_mask)
         scal_parts = [torch.log1p(count), ra_sum, has.squeeze(-1).float()]
         reprs = [zp, za, zp * za, (zp - za).abs(), o_repr]
         for i, (ef, ed, em, efrac) in enumerate(extra):
             e_val = self.proj(ef) + self.extra_deg_embed[i](ed)
+            if self.use_conn_sim:
+                e_val = e_val + self._sims(ef, p_feat, a_prof)
             e_repr, has_e = self._attend(e_val, q, em)
             reprs.append(e_repr)
             scal_parts += [efrac, has_e.squeeze(-1).float()]
@@ -238,6 +253,8 @@ def main():
                     help="add the 2-hop citation-bridge instance channel (rescues zero-overlap pairs)")
     ap.add_argument("--heads", type=int, default=1, help="attention heads over connectors")
     ap.add_argument("--learn-temp", action="store_true", help="learned attention temperature")
+    ap.add_argument("--conn-sim", action="store_true",
+                    help="add per-connector content-sim(p)/sim(a) value bias")
     args = ap.parse_args()
 
     cfg = config.Config(seed=0); config.set_seed(0)
@@ -410,7 +427,8 @@ def main():
     for sd in args.ens_seeds:
         config.set_seed(sd)
         model = CNSGNN(raw.feat_dim, args.hidden, args.dropout, n_struct=n_struct,
-                       n_extra=len(channels), heads=args.heads, learn_temp=args.learn_temp).to(device)
+                       n_extra=len(channels), heads=args.heads, learn_temp=args.learn_temp,
+                       use_conn_sim=args.conn_sim).to(device)
         opt = torch.optim.Adam(model.parameters(), lr=args.lr, weight_decay=args.wd)
         sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=args.epochs)
         best = (-1.0, None)

@@ -199,6 +199,8 @@ def main():
                     help="number of per-author Phase-A splits; epoch/pos-rate are the medians")
     ap.add_argument("--ens-agg", choices=["mean", "rank", "logit"], default="mean",
                     help="how to aggregate the seed ensemble before thresholding")
+    ap.add_argument("--heads", type=int, default=1, help="attention heads over connectors (v15)")
+    ap.add_argument("--learn-temp", action="store_true", help="learned attention temperature (v15)")
     ap.add_argument("--name", type=str, default="v13_cnsgnn")
     args = ap.parse_args()
 
@@ -219,7 +221,7 @@ def main():
         srcV = hA.pack(val_pairs)
         config.set_seed(s)
         modelA = CNSGNN(raw.feat_dim, args.hidden, args.dropout, n_struct=len(FEATS),
-                        use_coauthor=args.coauthor).to(device)
+                        use_coauthor=args.coauthor, heads=args.heads, learn_temp=args.learn_temp).to(device)
         (bm, be, bfrac), _ = train_loop(hA, modelA, srcA, yA, args.max_epochs, args.lr, args.wd,
                                         args.batch, device, srcV, val_y)
         epochs_sel.append(be + 1); fracs_sel.append(bfrac); mf1s.append(bm)
@@ -237,7 +239,7 @@ def main():
     for sd in args.ens_seeds:
         config.set_seed(sd)
         model = CNSGNN(raw.feat_dim, args.hidden, args.dropout, n_struct=len(FEATS),
-                       use_coauthor=args.coauthor).to(device)
+                       use_coauthor=args.coauthor, heads=args.heads, learn_temp=args.learn_temp).to(device)
         _, pred = train_loop(hB, model, srcB, yB, Estar, args.lr, args.wd, args.batch, device)
         seed_scores.append(pred(srcT))
         print(f"  seed {sd} done", flush=True)
