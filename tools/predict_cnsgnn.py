@@ -52,9 +52,10 @@ def per_author_split(refs, frac_val, seed):
 class Harness:
     """Holds the precomputed graph + feature pipeline for one set of support refs."""
 
-    def __init__(self, raw, sup_refs, device, neg_ratio, seed, use_coauthor=False):
+    def __init__(self, raw, sup_refs, device, neg_ratio, seed, use_coauthor=False, id_emb=0):
         self.raw = raw; self.device = device; self.neg_ratio = neg_ratio
         self.use_coauthor = use_coauthor
+        self.id_emb = id_emb
         self.sampler = NegativeSampler(raw, raw.train_refs, seed=seed)
         a2p = defaultdict(set)
         for a, p in sup_refs:
@@ -129,7 +130,10 @@ class Harness:
             crd = self.refdeg_dev[cid]
             co_deg = torch.stack([1.0 / torch.log1p(crd.clamp(min=1.0) + 1.0), torch.log1p(crd)], dim=-1)
             args += [self.a_prof[cid], co_deg, src["cmask"][sl], src["cfrac"][sl]]
-        return tuple(args)
+        kw = {}
+        if self.id_emb > 0:
+            kw["a_idx"] = src["a"][sl]; kw["p_idx"] = src["p"][sl]
+        return tuple(args), kw
 
     def make_train(self, sup_refs):
         anchor = np.repeat(sup_refs[:, 0], self.neg_ratio)
@@ -153,8 +157,18 @@ def _agg_scores(arrs, method):
     raise ValueError(method)
 
 
-def train_loop(h, model, src_tr, y_tr, epochs, lr, wd, batch, device, src_val=None, y_val=None):
-    opt = torch.optim.Adam(model.parameters(), lr=lr, weight_decay=wd)
+def _param_groups(model, wd, id_wd):
+    emb, rest = [], []
+    for name, prm in model.named_parameters():
+        (emb if name.startswith(("author_emb", "paper_emb")) else rest).append(prm)
+    if not emb:
+        return [{"params": rest, "weight_decay": wd}]
+    return [{"params": rest, "weight_decay": wd}, {"params": emb, "weight_decay": id_wd}]
+
+
+def train_loop(h, model, src_tr, y_tr, epochs, lr, wd, batch, device, src_val=None, y_val=None,
+               id_wd=None):
+    opt = torch.optim.Adam(_param_groups(model, wd, wd if id_wd is None else id_wd), lr=lr)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=epochs)
     yt = torch.tensor(y_tr, device=device); n = src_tr["n"]
     best = (-1.0, -1, 0.5)
@@ -164,14 +178,16 @@ def train_loop(h, model, src_tr, y_tr, epochs, lr, wd, batch, device, src_val=No
         model.eval(); out = np.zeros(src["n"])
         for i in range(0, src["n"], batch):
             sl = slice(i, min(i + batch, src["n"]))
-            out[i:sl.stop] = torch.sigmoid(model(*h.gather(src, sl))).cpu().numpy()
+            a_, kw_ = h.gather(src, sl)
+            out[i:sl.stop] = torch.sigmoid(model(*a_, **kw_)).cpu().numpy()
         return out
 
     for ep in range(epochs):
         model.train(); perm = torch.randperm(n, device=device)
         for i in range(0, n, batch):
             bi = perm[i:i + batch]; opt.zero_grad()
-            loss = F.binary_cross_entropy_with_logits(model(*h.gather(src_tr, bi)), yt[bi])
+            a_, kw_ = h.gather(src_tr, bi)
+            loss = F.binary_cross_entropy_with_logits(model(*a_, **kw_), yt[bi])
             loss.backward(); torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0); opt.step()
         sched.step()
         if src_val is not None:
@@ -201,6 +217,10 @@ def main():
                     help="how to aggregate the seed ensemble before thresholding")
     ap.add_argument("--heads", type=int, default=1, help="attention heads over connectors (v15)")
     ap.add_argument("--learn-temp", action="store_true", help="learned attention temperature (v15)")
+    ap.add_argument("--id-emb", type=int, default=0,
+                    help="collaborative-filtering author ID embedding dim (0=off) (v16)")
+    ap.add_argument("--paper-id", action="store_true", help="also embed papers (rejected; cold-start)")
+    ap.add_argument("--id-wd", type=float, default=None, help="weight decay for ID embeddings")
     ap.add_argument("--name", type=str, default="v13_cnsgnn")
     args = ap.parse_args()
 
@@ -213,7 +233,8 @@ def main():
     epochs_sel, fracs_sel, mf1s = [], [], []
     for s in range(args.select_splits):
         sup, val = per_author_split(raw.train_refs, frac_val=0.1, seed=s)
-        hA = Harness(raw, sup, device, args.neg_ratio, cfg.seed + s, use_coauthor=args.coauthor)
+        hA = Harness(raw, sup, device, args.neg_ratio, cfg.seed + s, use_coauthor=args.coauthor,
+                     id_emb=args.id_emb)
         tr_pairs, tr_y = hA.make_train(sup); hA.fit_norm(tr_pairs)
         val_neg = hA.sampler.sample_random(val[:, 0])
         val_pairs = np.concatenate([val, val_neg]); val_y = np.r_[np.ones(len(val)), np.zeros(len(val_neg))]
@@ -221,9 +242,11 @@ def main():
         srcV = hA.pack(val_pairs)
         config.set_seed(s)
         modelA = CNSGNN(raw.feat_dim, args.hidden, args.dropout, n_struct=len(FEATS),
-                        use_coauthor=args.coauthor, heads=args.heads, learn_temp=args.learn_temp).to(device)
+                        use_coauthor=args.coauthor, heads=args.heads, learn_temp=args.learn_temp,
+                        id_emb=args.id_emb, num_authors=raw.num_authors, num_papers=raw.num_papers,
+                        paper_id=args.paper_id).to(device)
         (bm, be, bfrac), _ = train_loop(hA, modelA, srcA, yA, args.max_epochs, args.lr, args.wd,
-                                        args.batch, device, srcV, val_y)
+                                        args.batch, device, srcV, val_y, id_wd=args.id_wd)
         epochs_sel.append(be + 1); fracs_sel.append(bfrac); mf1s.append(bm)
         print(f"Phase A split {s}: val_mF1={bm:.4f} @ epoch={be} (train {be+1}) pos_rate={bfrac:.4f}", flush=True)
     Estar = int(np.median(epochs_sel)); bfrac = float(np.median(fracs_sel))
@@ -231,7 +254,8 @@ def main():
           f"(val_mF1 mean={np.mean(mf1s):.4f})", flush=True)
 
     # ---- Phase B: refit on ALL refs for Estar epochs, predict test, threshold to bfrac ----
-    hB = Harness(raw, raw.train_refs, device, args.neg_ratio, cfg.seed, use_coauthor=args.coauthor)
+    hB = Harness(raw, raw.train_refs, device, args.neg_ratio, cfg.seed, use_coauthor=args.coauthor,
+                 id_emb=args.id_emb)
     tr_pairs_b, tr_y_b = hB.make_train(raw.train_refs); hB.fit_norm(tr_pairs_b)
     srcB, yB = hB.pack(tr_pairs_b), tr_y_b
     srcT = hB.pack(test_pairs)
@@ -239,8 +263,11 @@ def main():
     for sd in args.ens_seeds:
         config.set_seed(sd)
         model = CNSGNN(raw.feat_dim, args.hidden, args.dropout, n_struct=len(FEATS),
-                       use_coauthor=args.coauthor, heads=args.heads, learn_temp=args.learn_temp).to(device)
-        _, pred = train_loop(hB, model, srcB, yB, Estar, args.lr, args.wd, args.batch, device)
+                       use_coauthor=args.coauthor, heads=args.heads, learn_temp=args.learn_temp,
+                       id_emb=args.id_emb, num_authors=raw.num_authors, num_papers=raw.num_papers,
+                       paper_id=args.paper_id).to(device)
+        _, pred = train_loop(hB, model, srcB, yB, Estar, args.lr, args.wd, args.batch, device,
+                             id_wd=args.id_wd)
         seed_scores.append(pred(srcT))
         print(f"  seed {sd} done", flush=True)
     ens = _agg_scores(seed_scores, args.ens_agg)
