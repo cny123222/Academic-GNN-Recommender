@@ -47,6 +47,20 @@ def macro(y, s, thr):
     return thresholded_metrics(y, s, threshold=thr)["macro_f1"]
 
 
+def _param_groups(model, args):
+    """Put ID embeddings in their own weight-decay group (--id-wd) to curb memorization."""
+    id_wd = args.id_wd if getattr(args, "id_wd", None) is not None else args.wd
+    emb_params, rest = [], []
+    for name, prm in model.named_parameters():
+        if name.startswith(("author_emb", "paper_emb")):
+            emb_params.append(prm)
+        else:
+            rest.append(prm)
+    if not emb_params:
+        return [{"params": rest}]
+    return [{"params": rest}, {"params": emb_params, "weight_decay": id_wd}]
+
+
 def build_overlap(pairs, a2p, p2p, cite_deg, drop_self=False):
     """For each (a,p) return padded ids of connecting papers q in refs(a) ∩ nbr(p),
     kept by SMALLEST citation degree (most informative, RA-style), + a mask."""
@@ -149,7 +163,8 @@ class CNSGNN(nn.Module):
     scalars. ``use_coauthor`` is kept for back-compat (== n_extra>=1)."""
 
     def __init__(self, feat_dim, hidden, dropout, n_struct=0, use_coauthor=False, n_extra=None,
-                 heads=1, learn_temp=False, use_conn_sim=False):
+                 heads=1, learn_temp=False, use_conn_sim=False,
+                 id_emb=0, num_authors=0, num_papers=0, paper_id=False):
         super().__init__()
         if n_extra is None:
             n_extra = 1 if use_coauthor else 0
@@ -170,9 +185,23 @@ class CNSGNN(nn.Module):
             self.temp_raw = nn.Parameter(torch.tensor(0.5413))   # softplus(0.5413) ~= 1.0
         self.drop = nn.Dropout(dropout)
         self.n_struct = n_struct
+        # collaborative-filtering ID embeddings (zero-init -> cold ids contribute nothing)
+        self.id_emb = id_emb
+        self.paper_id = paper_id
+        n_id_repr = 0
+        if id_emb > 0:
+            self.author_emb = nn.Embedding(num_authors, id_emb)
+            nn.init.zeros_(self.author_emb.weight)
+            self.id_to_h = nn.Linear(id_emb, hidden)
+            self.id_drop = nn.Dropout(dropout)
+            n_id_repr += 2                              # [ua, ua * zp]
+            if paper_id:
+                self.paper_emb = nn.Embedding(num_papers, id_emb)
+                nn.init.zeros_(self.paper_emb.weight)
+                n_id_repr += 2                          # [up, ua * up]
         n_scal = 3 + n_struct + 2 * n_extra            # citation[3] + struct + 2 per extra channel
         self.scalar_bn = nn.BatchNorm1d(n_scal)
-        n_repr = 5 + n_extra                           # zp,za,zp*za,|zp-za|,cite_repr + extra reprs
+        n_repr = 5 + n_extra + n_id_repr               # zp,za,zp*za,|zp-za|,cite_repr + extra + id
         self.decoder = nn.Sequential(
             nn.Linear(n_repr * hidden + n_scal, hidden), nn.ReLU(), nn.Dropout(dropout),
             nn.Linear(hidden, 1))
@@ -200,7 +229,8 @@ class CNSGNN(nn.Module):
         return self.sim_embed(torch.stack([s_p, s_a], dim=-1))
 
     def forward(self, p_feat, a_prof, ov_feat, ov_deg, ov_mask, count, ra_sum, struct=None,
-                co_feat=None, co_deg=None, co_mask=None, co_frac=None, extra=None):
+                co_feat=None, co_deg=None, co_mask=None, co_frac=None, extra=None,
+                a_idx=None, p_idx=None):
         # back-compat: a single (co_*) channel maps to one extra channel
         if extra is None:
             extra = []
@@ -222,6 +252,12 @@ class CNSGNN(nn.Module):
             e_repr, has_e = self._attend(e_val, q, em)
             reprs.append(e_repr)
             scal_parts += [efrac, has_e.squeeze(-1).float()]
+        if self.id_emb > 0:                                      # collaborative-filtering terms
+            ua = self.id_drop(self.id_to_h(self.author_emb(a_idx)))
+            reprs += [ua, ua * zp]                               # author bias + author x paper-content
+            if self.paper_id:
+                up = self.id_drop(self.id_to_h(self.paper_emb(p_idx)))
+                reprs += [up, ua * up]
         scal = torch.stack(scal_parts, dim=-1)
         if self.n_struct > 0:
             scal = torch.cat([scal, struct], dim=-1)
@@ -255,6 +291,12 @@ def main():
     ap.add_argument("--learn-temp", action="store_true", help="learned attention temperature")
     ap.add_argument("--conn-sim", action="store_true",
                     help="add per-connector content-sim(p)/sim(a) value bias")
+    ap.add_argument("--id-emb", type=int, default=0,
+                    help="collaborative-filtering author ID embedding dim (0=off)")
+    ap.add_argument("--paper-id", action="store_true",
+                    help="also add a paper ID embedding (warm via zero-init for cold papers)")
+    ap.add_argument("--id-wd", type=float, default=None,
+                    help="weight decay for the ID embeddings (defaults to --wd)")
     args = ap.parse_args()
 
     cfg = config.Config(seed=0); config.set_seed(0)
@@ -410,7 +452,10 @@ def main():
             crd = deg_table[cidt[sl]]
             ed = torch.stack([1.0 / torch.log1p(crd.clamp(min=1.0) + 1.0), torch.log1p(crd)], dim=-1)
             extra.append((ef, ed, cmask[sl], scal[sl]))
-        return (p_feat, a_feat, ov_feat, ov_deg, mask[sl], cnt[sl], ra[sl], struct), dict(extra=extra)
+        kw = dict(extra=extra)
+        if args.id_emb > 0:
+            kw["a_idx"] = a[sl]; kw["p_idx"] = p[sl]
+        return (p_feat, a_feat, ov_feat, ov_deg, mask[sl], cnt[sl], ra[sl], struct), kw
 
     @torch.no_grad()
     def predict(model, src, n):
@@ -428,8 +473,10 @@ def main():
         config.set_seed(sd)
         model = CNSGNN(raw.feat_dim, args.hidden, args.dropout, n_struct=n_struct,
                        n_extra=len(channels), heads=args.heads, learn_temp=args.learn_temp,
-                       use_conn_sim=args.conn_sim).to(device)
-        opt = torch.optim.Adam(model.parameters(), lr=args.lr, weight_decay=args.wd)
+                       use_conn_sim=args.conn_sim, id_emb=args.id_emb,
+                       num_authors=raw.num_authors, num_papers=raw.num_papers,
+                       paper_id=args.paper_id).to(device)
+        opt = torch.optim.Adam(_param_groups(model, args), lr=args.lr, weight_decay=args.wd)
         sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=args.epochs)
         best = (-1.0, None)
         for ep in range(args.epochs):
