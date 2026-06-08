@@ -766,3 +766,38 @@ score distribution, trading boundary-sharpness for ranking. `--twohop` kept gate
 
 Levers exhausted (cocite, hidden192, featsim, 2-hop all tested and rejected on held-out).
 **v14 (citation + coauthor, hidden 128, 3-seed ens) is the GNN-dominant champion at LB 0.95595.**
+
+## Day 4 2026-06-08: training/architecture refinements (plan cnsgnn_push_v15)
+
+Important measurement fix: the held-out ENSEMBLE macro-F1 is now reported with a SELECT-tuned
+threshold (honest), not the test-oracle threshold used earlier. The honest v14 ensemble baseline
+is **0.9470** (the previously quoted 0.9472 was oracle-tuned). All Day-4 numbers below are
+select-tuned and directly comparable.
+
+### Phase 1 - ensemble size / aggregation / neg-ratio: FLAT
+- 5-seed vs 3-seed: no change (~0.9470).
+- aggregation mean/rank/logit: tied; **logit** marginally best (0.9470) and adopted.
+- neg-ratio {1,2,3}: ratio 1 (balanced) HURT (0.9462); ratio 2 == ratio 3 (0.9470). Balanced
+  training does not help despite the balanced test -- 1:2 BCE calibrates the boundary better.
+Implemented `--ens-agg` and robust **median-of-N Phase-A selection** (`--select-splits`) in
+`tools/predict_cnsgnn.py` to de-noise the single-split epoch/pos-rate pick.
+
+### Phase 2 - multi-head attention + learned temperature: marginal +
+`CNSGNN._attend` -> 4-head dot-product attention with a learned softmax temperature
+(`--heads 4 --learn-temp`). Held-out ens **0.9471** vs 0.9470 single-head (within noise, but
+non-negative; boundary stays sharp, empty set -> 0). Adopted as the v15 base.
+
+### Phase 3 - per-connector content-sim value bias: REJECTED
+Added cosine(connector, p) and cosine(connector, a-profile) as a per-instance value bias
+(`--conn-sim`). Held-out ens **0.9469** < 0.9471 -- a small regression. The citation connectors
+are already a's refs that neighbor p (highly relevant), so per-connector content-sim adds noise.
+Kept gated off.
+
+### v15 SUBMITTED -> public 0.95577 (essentially tied, marginally below v14 0.95595)
+`v15_cnsgnn_mha.csv` = citation+coauthor instances + 4-head attention + learned temperature,
+robust median-of-3 Phase-A selection (epoch 7, pos-rate 0.4923, mean val_mF1 0.9492), 5-seed
+logit-averaged ensemble. **Public LB = 0.95577**, i.e. -0.0002 vs v14 -- the held-out plateau
+(0.9470-0.9471) transferred faithfully: no real gain. Conclusion: the CNS-GNN instance-attention
+architecture is at its practical ceiling for this metric+distribution. **v14 (0.95595) stays the
+GNN-dominant champion.** Training/selection refinements (logit-agg, multi-head, robust selection)
+are kept in-code as defensible, near-neutral improvements but did not move the board.

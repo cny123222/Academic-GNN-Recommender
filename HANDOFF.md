@@ -35,6 +35,10 @@ final Kaggle evaluation. The proposal is already done in `proposal/`.
 ✅ **BEST public score = 0.95595 (v14 CNS-GNN + coauthor channel, GNN-DOMINANT).** Beats
 the old 0.95398. LB progression: v13 0.95472 -> v14 0.95595 (board top 0.95831). Team name
 on Kaggle: `01_ChenNuoYan_ChenShiJie`. Build: `python tools/predict_cnsgnn.py --coauthor --ens-seeds 0 1 2 --name v14_cnsgnn_coauthor`.
+   - Day 4 (2026-06-08): v15 = v14 + 4-head attention + learned temp + robust median selection
+     + 5-seed logit ensemble -> public **0.95577** (tied, -0.0002). Held-out plateaued at
+     ~0.9470-0.9471; the instance-attention architecture is at its ceiling. v14 stays champion.
+     The refinements (`--heads`, `--learn-temp`, `--ens-agg`, `--select-splits`) are in-code.
 
 **CHAMPION (v13) — CNS-GNN meta-path-INSTANCE link predictor (GNN-dominant AND tops the
 board).** For each `(a,p)` it attends (content-conditioned) over the *connecting* papers
