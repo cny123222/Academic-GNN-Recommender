@@ -148,15 +148,22 @@ class CNSGNN(nn.Module):
     attends over its connector set's content and contributes a pooled repr + [frac, has]
     scalars. ``use_coauthor`` is kept for back-compat (== n_extra>=1)."""
 
-    def __init__(self, feat_dim, hidden, dropout, n_struct=0, use_coauthor=False, n_extra=None):
+    def __init__(self, feat_dim, hidden, dropout, n_struct=0, use_coauthor=False, n_extra=None,
+                 heads=1, learn_temp=False):
         super().__init__()
         if n_extra is None:
             n_extra = 1 if use_coauthor else 0
         self.n_extra = n_extra
+        assert hidden % heads == 0, "hidden must be divisible by heads"
+        self.heads = heads
         self.proj = nn.Linear(feat_dim, hidden)        # shared paper/author-profile content proj
         self.deg_embed = nn.Linear(2, hidden)          # citation connector degree -> value bias
         self.extra_deg_embed = nn.ModuleList([nn.Linear(2, hidden) for _ in range(n_extra)])
         self.q_lin = nn.Linear(2 * hidden, hidden)     # attention query from (paper, author)
+        # learned attention temperature (softplus -> ~1 at init); sharpens connector weighting
+        self.learn_temp = learn_temp
+        if learn_temp:
+            self.temp_raw = nn.Parameter(torch.tensor(0.5413))   # softplus(0.5413) ~= 1.0
         self.drop = nn.Dropout(dropout)
         self.n_struct = n_struct
         n_scal = 3 + n_struct + 2 * n_extra            # citation[3] + struct + 2 per extra channel
@@ -167,12 +174,19 @@ class CNSGNN(nn.Module):
             nn.Linear(hidden, 1))
 
     def _attend(self, val, q, mask):
-        att = (val * q.unsqueeze(1)).sum(-1) / (val.size(-1) ** 0.5)
-        att = att.masked_fill(~mask, float("-inf"))
-        has = mask.any(dim=1, keepdim=True)
-        w = torch.softmax(att, dim=1)
-        w = torch.where(has, w, torch.zeros_like(w))             # empty set -> zero repr
-        return self.drop((w.unsqueeze(-1) * val).sum(1)), has
+        B, K, h = val.shape
+        H = self.heads; d = h // H
+        vh = val.view(B, K, H, d)
+        qh = q.view(B, H, d).unsqueeze(1)                        # (B,1,H,d)
+        att = (vh * qh).sum(-1) / (d ** 0.5)                     # (B,K,H)
+        if self.learn_temp:
+            att = att * F.softplus(self.temp_raw)
+        att = att.masked_fill(~mask.unsqueeze(-1), float("-inf"))
+        has = mask.any(dim=1, keepdim=True)                      # (B,1)
+        w = torch.softmax(att, dim=1)                            # over K, per head
+        w = torch.where(has.unsqueeze(-1), w, torch.zeros_like(w))   # empty set -> zero repr
+        out = (w.unsqueeze(-1) * vh).sum(1).reshape(B, h)        # (B,h)
+        return self.drop(out), has
 
     def forward(self, p_feat, a_prof, ov_feat, ov_deg, ov_mask, count, ra_sum, struct=None,
                 co_feat=None, co_deg=None, co_mask=None, co_frac=None, extra=None):
@@ -222,6 +236,8 @@ def main():
                     help="append feat_sim_max (max content sim to a's refs) to the struct scalars")
     ap.add_argument("--twohop", action="store_true",
                     help="add the 2-hop citation-bridge instance channel (rescues zero-overlap pairs)")
+    ap.add_argument("--heads", type=int, default=1, help="attention heads over connectors")
+    ap.add_argument("--learn-temp", action="store_true", help="learned attention temperature")
     args = ap.parse_args()
 
     cfg = config.Config(seed=0); config.set_seed(0)
@@ -394,7 +410,7 @@ def main():
     for sd in args.ens_seeds:
         config.set_seed(sd)
         model = CNSGNN(raw.feat_dim, args.hidden, args.dropout, n_struct=n_struct,
-                       n_extra=len(channels)).to(device)
+                       n_extra=len(channels), heads=args.heads, learn_temp=args.learn_temp).to(device)
         opt = torch.optim.Adam(model.parameters(), lr=args.lr, weight_decay=args.wd)
         sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=args.epochs)
         best = (-1.0, None)
