@@ -801,3 +801,26 @@ logit-averaged ensemble. **Public LB = 0.95577**, i.e. -0.0002 vs v14 -- the hel
 architecture is at its practical ceiling for this metric+distribution. **v14 (0.95595) stays the
 GNN-dominant champion.** Training/selection refinements (logit-agg, multi-head, robust selection)
 are kept in-code as defensible, near-neutral improvements but did not move the board.
+
+### v16 author CF ID embedding -- held-out WIN, board NON-TRANSFER (rejected)
+Added a trainable per-author ID embedding (LightGCN/NGCF-style collaborative-filtering signal)
+to the decoder via `[ua, ua*zp]` (`--id-emb`, `--id-wd`, zero-init for cold ids; paper-side
+`--paper-id`). Honest 3-way held-out sweep (select-tuned ens, 3 seeds):
+| config | held-out ens | sharpness [0.4,0.6] |
+|---|---|---|
+| baseline (v14/Day-4) | 0.9470 | 0.021 |
+| author id64, wd 1e-5 | 0.9487 | 0.019 |
+| author id64, wd 1e-4 | **0.9490** | 0.019 |
+| author id64, wd 1e-3 | 0.9485 | 0.019 |
+| author id128, wd 1e-4 | 0.9491 | 0.018 |
+| + paper-id | 0.9441 | 0.023 (cold-start mismatch) |
+Best held-out was **+0.0020** over v14 with the boundary staying sharp -- the largest held-out
+lift since the coauthor channel. Phase-A val on full data also rose (0.9504 vs v14 0.9490).
+**v16 SUBMITTED (id64/wd1e-4, 4-head+temp, median-3 select, 5-seed mean) -> public 0.95568**,
+i.e. -0.0003 vs v14 0.95595: the held-out gain did NOT transfer. Diagnosis: the 3-way split
+trains the author embedding on some of an author's edges and scores OTHER edges of the SAME
+authors, so per-author propensity is over-credited on held-out; on the true test that per-author
+score shift is not rewarded by the single global macro-F1 threshold (v14's purely-structural
+scores calibrate better). Same held-out-non-transfer pattern as v12. CF embedding rejected for
+the board; kept in-code (`--id-emb`) as a documented held-out-vs-board divergence.
+**v14 (0.95595) remains the GNN-dominant champion.** Submissions today: v15, v16 (2/5).

@@ -39,6 +39,12 @@ on Kaggle: `01_ChenNuoYan_ChenShiJie`. Build: `python tools/predict_cnsgnn.py --
      + 5-seed logit ensemble -> public **0.95577** (tied, -0.0002). Held-out plateaued at
      ~0.9470-0.9471; the instance-attention architecture is at its ceiling. v14 stays champion.
      The refinements (`--heads`, `--learn-temp`, `--ens-agg`, `--select-splits`) are in-code.
+   - Day 4 (2026-06-08): v16 = v14 + collaborative-filtering author ID embedding (`--id-emb 64
+     --id-wd 1e-4`). Honest held-out **0.9490 (+0.0020, biggest lift since coauthor), boundary
+     stayed sharp** -- but public **0.95568** (-0.0003, did NOT transfer). The 3-way split
+     over-credits per-author propensity (same authors in train+test edges); on the true test the
+     global macro-F1 threshold does not reward it. CF embedding rejected for board (in-code as
+     a held-out-vs-board divergence). v14 (0.95595) still champion. Submissions today: 2/5.
 
 **CHAMPION (v13) — CNS-GNN meta-path-INSTANCE link predictor (GNN-dominant AND tops the
 board).** For each `(a,p)` it attends (content-conditioned) over the *connecting* papers
