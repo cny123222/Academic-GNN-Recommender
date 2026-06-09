@@ -906,3 +906,12 @@ into `predict_cnsgnn.py` and kept as a documented, defensible GNN-dominant archi
 report; not auto-submitted (held-out tie + the v15/v16 precedent that held-out ties land at/below v14
 on the board). v14 (0.95595) remains the GNN-dominant champion; v17 (7-seed denoised v14) is built and
 ready as a calibration fallback.
+
+### v18 SUBMITTED (cross-arch base x rel-fusion logit pool) -> public 0.95591 (tie)
+Built `v18_cnsgnn_relfusion_xarch.csv` = logit-mean of 5 v14-base seeds + 5 rel-fusion seeds (median-3
+Phase-A select, pos-rate 0.4926), exactly reproducing the held-out 10-model pool (0.9473). **Public LB
+= 0.95591**, i.e. -0.00004 vs v14 0.95595 -- a dead tie, as predicted by the 0.9996 logit correlation
+between the two architectures. Confirms on the board what held-out showed: R-HGNN cross-relation fusion
+neither helps nor hurts -- the citation+coauthor channels were already near-optimally combined. Kept as
+a documented, defensible GNN-dominant architecture upgrade for the report. **v14 (0.95595) remains the
+champion.** Submissions today (2026-06-09): v18 (1/5). (Kaggle API score field is `public_score`.)
