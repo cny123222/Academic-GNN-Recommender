@@ -966,3 +966,14 @@ support set; item-CF rescues the same 22.4% and none of the remaining 77.6%. No 
 built. The v19-blind slice has base pos only 2.1% with no shared-citer/ref structure by construction
 (near-noise); rescuing it would need a non-CF signal (content was top-5% prec 0.223 and blurs the
 boundary; 2-hop social is the only untested lever). v19 (0.96142) stays the champion.
+
+### v19 micro-tuning sweep -> all flat on held-out (channel already saturated)
+Trying to squeeze more out of v19 without a new channel:
+- **more seeds (7 vs 3):** held-out ens 0.9518 (logit) / 0.9515 (mean) vs 3-seed 0.9517 -- within noise;
+  per-seed test spread is tight (0.9504-0.9518), no systematic headroom.
+- **co-citing-author candidate cap 4000 vs 500** (`--cocite-cap`, new knob): held-out 0.9516, build
+  257.9s and coverage 0.499 -- both IDENTICAL to cap 500, i.e. the cap almost never binds; the channel
+  already captured the full signal the (uncapped) diagnostic measured.
+Both confirm the long-standing pattern: model/feature knobs are flat at the ~0.9517 ceiling; only a new
+orthogonal sharp channel moves the metric. No micro-tune reliably beats v19's 0.96142 board score, so a
+denoise/re-tune submission is ~coin-flip EV. v19 (0.96142) remains the GNN-dominant champion.

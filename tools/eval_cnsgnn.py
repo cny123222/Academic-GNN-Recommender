@@ -376,6 +376,10 @@ def main():
     ap.add_argument("--cociteauthor", action="store_true",
                     help="add the co-citing-author instance channel (user-based CF: authors who "
                          "share refs with a AND cite p; orthogonal to the social coauthor channel)")
+    ap.add_argument("--cocite-cap", type=int, default=500,
+                    help="max citers scanned per paper for the co-citing-author channel; the first "
+                         "N citers are kept (arbitrary order), so raising it recovers the best "
+                         "co-citers for popular papers that the diagnostic (uncapped) saw")
     ap.add_argument("--id-emb", type=int, default=0,
                     help="collaborative-filtering author ID embedding dim (0=off)")
     ap.add_argument("--paper-id", action="store_true",
@@ -505,7 +509,7 @@ def main():
     if args.cociteauthor:
         t0 = time.time(); ch = {"ids": {}, "scal": {}, "feat_table": a_prof_all, "deg_table": refdeg_dev}
         for nm, pr in splits.items():
-            cid, ccnt, cmaxj = build_cociteauthor(pr, a2p, p2a)
+            cid, ccnt, cmaxj = build_cociteauthor(pr, a2p, p2a, max_cand=args.cocite_cap)
             ch["ids"][nm] = cid
             ch["scal"][nm] = cmaxj                                            # max-jaccard CF strength
         channels.append(ch)
