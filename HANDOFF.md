@@ -32,9 +32,21 @@ final Kaggle evaluation. The proposal is already done in `proposal/`.
 ## 2. Current status
 
 ✅ Full modular pipeline built and runs end-to-end.
-✅ **BEST public score = 0.95595 (v14 CNS-GNN + coauthor channel, GNN-DOMINANT).** Beats
-the old 0.95398. LB progression: v13 0.95472 -> v14 0.95595 (board top 0.95831). Team name
-on Kaggle: `01_ChenNuoYan_ChenShiJie`. Build: `python tools/predict_cnsgnn.py --coauthor --ens-seeds 0 1 2 --name v14_cnsgnn_coauthor`.
+✅ **BEST public score = 0.96142 (v19 CNS-GNN + co-citing-author channel, GNN-DOMINANT) — #1, BEATS
+the board top 0.95831 by +0.0031.** LB progression: v13 0.95472 -> v14 0.95595 -> **v19 0.96142**.
+Team name on Kaggle: `01_ChenNuoYan_ChenShiJie`. Build:
+`python tools/predict_cnsgnn.py --coauthor --cociteauthor --ens-seeds 0 1 2 --name v19_cnsgnn_cociteauthor`.
+   - Day 6 (2026-06-09): v19 adds a THIRD instance channel — **co-citing-author** (user-based-CF /
+     R-HGNN inspired): connectors = other authors who reference `p` AND share >=1 reference with `a`,
+     weighted by max Jaccard of their reference sets, attended by the same head as citation/coauthor.
+     Diagnostic found it is the FIRST signal to clear the macro-F1 rescue bar on the structurally
+     "invisible" positive subset (top-2% precision 0.542; content topped 0.223, coauthor AUC 0.5).
+     Honest held-out 3-seed ens **0.9517 vs v14 0.9471 (+0.0046, the largest lift of the project)**,
+     AUC 0.9887, boundary stayed sharp (0.021). Phase-A val 0.9537 (v14 0.9490). Public **0.96142** —
+     the held-out gain transferred AND exceeded the board top. This is the GNN-dominant champion to
+     feature in the report. Disagrees with v14 on only 1.54% of test pairs (targeted invisible-positive
+     rescue, not a boundary blur). Submissions today: 1/5.
+   - **v14 (prior champion, 0.95595):** `python tools/predict_cnsgnn.py --coauthor --ens-seeds 0 1 2 --name v14_cnsgnn_coauthor`.
    - Day 4 (2026-06-08): v15 = v14 + 4-head attention + learned temp + robust median selection
      + 5-seed logit ensemble -> public **0.95577** (tied, -0.0002). Held-out plateaued at
      ~0.9470-0.9471; the instance-attention architecture is at its ceiling. v14 stays champion.

@@ -915,3 +915,42 @@ between the two architectures. Confirms on the board what held-out showed: R-HGN
 neither helps nor hurts -- the citation+coauthor channels were already near-optimally combined. Kept as
 a documented, defensible GNN-dominant architecture upgrade for the report. **v14 (0.95595) remains the
 champion.** Submissions today (2026-06-09): v18 (1/5). (Kaggle API score field is `public_score`.)
+
+### v19 SUBMITTED -> public 0.96142 (NEW #1, beats board top 0.95831 by +0.0031) 🏆
+The breakthrough. Every architectural tweak (multi-head attn, learned temp, LightGCN prop, R-HGNN
+rel-fusion, ID embeddings) hit the same ~0.9471 held-out ceiling because they only re-combine
+existing signals. The ceiling is set by **structurally-invisible positives** — pairs with no
+citation/coauthor connector — which no existing feature could rescue at usable precision (content
+top-5% precision 0.223, coauthor AUC 0.5). So we went hunting for a NEW orthogonal signal.
+
+**Co-citing-author channel (user-based CF / R-HGNN inspired).** For a query `(a, p)` the connectors
+are *other authors `a2` that reference `p` AND share >=1 referenced paper with `a`*, kept by largest
+`jaccard(refs(a), refs(a2))`; that max-jaccard is the channel scalar. This is a citation-behaviour
+("users who cite like you") signal, orthogonal to the *social* coauthor channel. It is aggregated by
+the SAME content-conditioned attention head as the citation/coauthor channels, so the GNN still drives
+the decision — it just sees a new neighbour type. Leak-safe: connectors come from TRAIN refs only and
+never include `a` itself.
+
+`tools/diag_cocite_author.py` on the invisible subset (62,831 pairs, base pos-rate 0.0446): co-citing-
+author max-jaccard **AUC 0.756, top-2% precision 0.542** — the FIRST signal to clear the ~0.5 bar a
+new channel needs to net-improve macro-F1. Coverage on train pairs = 0.499 (half of all pairs get a
+connector).
+
+Honest held-out (3-way, `--coauthor --cociteauthor --struct-scalars`, 3 seeds):
+
+| metric | v14 base (citation+coauthor) | v19 (+cociteauthor) |
+|---|---|---|
+| held-out ens macro-F1 | 0.9471 | **0.9517 (+0.0046, largest lift of the project)** |
+| held-out AUC | 0.9861 | 0.9887 |
+| sharpness (frac in [0.4,0.6]) | 0.020 | 0.021 (still sharp) |
+| Phase-A val (full data) | 0.9490 | 0.9537 |
+
+Built `v19_cnsgnn_cociteauthor.csv` (Phase-A: train_epochs=10, pos-rate 0.4936; Phase-B 3-seed mean).
+Disagrees with v14 on only **1.54%** of the 2.05M test pairs — a targeted invisible-positive rescue,
+not a boundary blur. **Public LB = 0.96142**, i.e. **+0.0055 vs v14 and +0.0031 over the prior board
+top 0.95831** → new #1. The held-out gain transferred fully (unlike v15/v16, which were held-out
+ties/score-shifts), confirming the thesis: only a *sharp, orthogonal instance channel* moves this
+metric. This is the GNN-dominant champion for the report.
+
+Recipe: `python tools/predict_cnsgnn.py --coauthor --cociteauthor --ens-seeds 0 1 2 --name v19_cnsgnn_cociteauthor`.
+Submissions today (2026-06-09): v18, v19 (2/5).

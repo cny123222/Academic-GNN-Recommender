@@ -28,7 +28,8 @@ from src.data import load_raw  # noqa: E402
 from src.metrics import _best_macro_f1_threshold, thresholded_metrics, threshold_for_pos_rate  # noqa: E402
 from src.predict import write_submission, save_scores  # noqa: E402
 from src.splits import NegativeSampler  # noqa: E402
-from tools.eval_cnsgnn import CNSGNN, build_overlap, build_coauthor, K, KC  # noqa: E402
+from tools.eval_cnsgnn import (CNSGNN, build_overlap, build_coauthor,  # noqa: E402
+                               build_cociteauthor, K, KC)
 from tools.eval_fusion_holdout import FEATS, INIT_W  # noqa: E402
 
 
@@ -52,15 +53,23 @@ def per_author_split(refs, frac_val, seed):
 class Harness:
     """Holds the precomputed graph + feature pipeline for one set of support refs."""
 
-    def __init__(self, raw, sup_refs, device, neg_ratio, seed, use_coauthor=False, id_emb=0):
+    def __init__(self, raw, sup_refs, device, neg_ratio, seed, use_coauthor=False,
+                 use_cociteauthor=False, id_emb=0):
         self.raw = raw; self.device = device; self.neg_ratio = neg_ratio
         self.use_coauthor = use_coauthor
+        self.use_cociteauthor = use_cociteauthor
         self.id_emb = id_emb
         self.sampler = NegativeSampler(raw, raw.train_refs, seed=seed)
         a2p = defaultdict(set)
         for a, p in sup_refs:
             a2p[int(a)].add(int(p))
         self.a2p = {k: v for k, v in a2p.items()}
+        # inverse index paper -> authors that reference it (for the co-citing-author channel)
+        p2a = defaultdict(list)
+        for a, ps in self.a2p.items():
+            for p in ps:
+                p2a[p].append(a)
+        self.p2a = {k: v for k, v in p2a.items()}
         p2p = defaultdict(list)
         for u, v in raw.citation:
             p2p[int(u)].append(int(v)); p2p[int(v)].append(int(u))
@@ -110,13 +119,19 @@ class Harness:
         deg = self.cite_deg_dev[idt]
         ra = ((1.0 / torch.log1p(deg.clamp(min=1.0) + 1.0)) * mask).sum(1)
         sf = torch.tensor(self.nrm(pairs), dtype=torch.float, device=self.device)
-        d = dict(a=a, p=p, idt=idt, mask=mask, cnt=cntt, ra=ra, sf=sf, n=len(pairs))
+        d = dict(a=a, p=p, idt=idt, mask=mask, cnt=cntt, ra=ra, sf=sf, n=len(pairs), chans=[])
+        # generic extra instance channels (order MUST match eval_cnsgnn: coauthor, then cociteauthor)
         if self.use_coauthor:
             cid, ccnt = build_coauthor(pairs, self.coauth, self.a2p, self.author_refdeg)
             cidt = torch.as_tensor(cid, dtype=torch.long, device=self.device)
-            d["cmask"] = cidt >= 0; d["cid"] = cidt.clamp(min=0)
-            d["cfrac"] = (torch.as_tensor(ccnt, dtype=torch.float, device=self.device)
-                          / self.refdeg_dev.new_tensor(self.n_coauthors)[a].clamp(min=1.0))
+            frac = (torch.as_tensor(ccnt, dtype=torch.float, device=self.device)
+                    / self.refdeg_dev.new_tensor(self.n_coauthors)[a].clamp(min=1.0))
+            d["chans"].append({"id": cidt.clamp(min=0), "mask": cidt >= 0, "frac": frac})
+        if self.use_cociteauthor:
+            cid, _, cmaxj = build_cociteauthor(pairs, self.a2p, self.p2a)
+            cidt = torch.as_tensor(cid, dtype=torch.long, device=self.device)
+            frac = torch.as_tensor(cmaxj, dtype=torch.float, device=self.device)  # max-jaccard strength
+            d["chans"].append({"id": cidt.clamp(min=0), "mask": cidt >= 0, "frac": frac})
         return d
 
     def gather(self, src, sl):
@@ -125,12 +140,13 @@ class Harness:
         ovd = torch.stack([1.0 / torch.log1p(deg.clamp(min=1.0) + 1.0), torch.log1p(deg)], dim=-1)
         args = [self.pf_dev[src["p"][sl]], self.a_prof[src["a"][sl]], ovf, ovd,
                 src["mask"][sl], src["cnt"][sl], src["ra"][sl], src["sf"][sl]]
-        if self.use_coauthor:
-            cid = src["cid"][sl]
+        extra = []                                            # author-typed channels (coauthor, cociteauthor)
+        for ch in src["chans"]:
+            cid = ch["id"][sl]
             crd = self.refdeg_dev[cid]
-            co_deg = torch.stack([1.0 / torch.log1p(crd.clamp(min=1.0) + 1.0), torch.log1p(crd)], dim=-1)
-            args += [self.a_prof[cid], co_deg, src["cmask"][sl], src["cfrac"][sl]]
-        kw = {}
+            cdeg = torch.stack([1.0 / torch.log1p(crd.clamp(min=1.0) + 1.0), torch.log1p(crd)], dim=-1)
+            extra.append((self.a_prof[cid], cdeg, ch["mask"][sl], ch["frac"][sl]))
+        kw = {"extra": extra}
         if self.id_emb > 0:
             kw["a_idx"] = src["a"][sl]; kw["p_idx"] = src["p"][sl]
         return tuple(args), kw
@@ -219,6 +235,8 @@ def main():
     ap.add_argument("--learn-temp", action="store_true", help="learned attention temperature (v15)")
     ap.add_argument("--rel-fusion", action="store_true",
                     help="R-HGNN-style cross-relation fusion of the citation/coauthor channels (v18)")
+    ap.add_argument("--cociteauthor", action="store_true",
+                    help="add the co-citing-author (user-based CF) instance channel (v19)")
     ap.add_argument("--id-emb", type=int, default=0,
                     help="collaborative-filtering author ID embedding dim (0=off) (v16)")
     ap.add_argument("--paper-id", action="store_true", help="also embed papers (rejected; cold-start)")
@@ -230,13 +248,14 @@ def main():
     device = cfg.resolved_device(); print(f"device={device}", flush=True)
     raw = load_raw()
     test_pairs = raw.test_refs
+    n_extra = int(args.coauthor) + int(args.cociteauthor)   # number of author-typed instance channels
 
     # ---- Phase A: select epoch + positive-rate, median over N per-author 90/10 holdouts ----
     epochs_sel, fracs_sel, mf1s = [], [], []
     for s in range(args.select_splits):
         sup, val = per_author_split(raw.train_refs, frac_val=0.1, seed=s)
         hA = Harness(raw, sup, device, args.neg_ratio, cfg.seed + s, use_coauthor=args.coauthor,
-                     id_emb=args.id_emb)
+                     use_cociteauthor=args.cociteauthor, id_emb=args.id_emb)
         tr_pairs, tr_y = hA.make_train(sup); hA.fit_norm(tr_pairs)
         val_neg = hA.sampler.sample_random(val[:, 0])
         val_pairs = np.concatenate([val, val_neg]); val_y = np.r_[np.ones(len(val)), np.zeros(len(val_neg))]
@@ -244,8 +263,8 @@ def main():
         srcV = hA.pack(val_pairs)
         config.set_seed(s)
         modelA = CNSGNN(raw.feat_dim, args.hidden, args.dropout, n_struct=len(FEATS),
-                        use_coauthor=args.coauthor, heads=args.heads, learn_temp=args.learn_temp,
-                        rel_fusion=args.rel_fusion,
+                        use_coauthor=args.coauthor, n_extra=n_extra, heads=args.heads,
+                        learn_temp=args.learn_temp, rel_fusion=args.rel_fusion,
                         id_emb=args.id_emb, num_authors=raw.num_authors, num_papers=raw.num_papers,
                         paper_id=args.paper_id).to(device)
         (bm, be, bfrac), _ = train_loop(hA, modelA, srcA, yA, args.max_epochs, args.lr, args.wd,
@@ -258,7 +277,7 @@ def main():
 
     # ---- Phase B: refit on ALL refs for Estar epochs, predict test, threshold to bfrac ----
     hB = Harness(raw, raw.train_refs, device, args.neg_ratio, cfg.seed, use_coauthor=args.coauthor,
-                 id_emb=args.id_emb)
+                 use_cociteauthor=args.cociteauthor, id_emb=args.id_emb)
     tr_pairs_b, tr_y_b = hB.make_train(raw.train_refs); hB.fit_norm(tr_pairs_b)
     srcB, yB = hB.pack(tr_pairs_b), tr_y_b
     srcT = hB.pack(test_pairs)
@@ -266,8 +285,8 @@ def main():
     for sd in args.ens_seeds:
         config.set_seed(sd)
         model = CNSGNN(raw.feat_dim, args.hidden, args.dropout, n_struct=len(FEATS),
-                       use_coauthor=args.coauthor, heads=args.heads, learn_temp=args.learn_temp,
-                       rel_fusion=args.rel_fusion,
+                       use_coauthor=args.coauthor, n_extra=n_extra, heads=args.heads,
+                       learn_temp=args.learn_temp, rel_fusion=args.rel_fusion,
                        id_emb=args.id_emb, num_authors=raw.num_authors, num_papers=raw.num_papers,
                        paper_id=args.paper_id).to(device)
         _, pred = train_loop(hB, model, srcB, yB, Estar, args.lr, args.wd, args.batch, device,
