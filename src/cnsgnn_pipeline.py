@@ -12,7 +12,11 @@ from .baselines import BASELINES
 from .data import load_raw
 from .logging_utils import log_experiment
 from .metrics import _best_macro_f1_threshold, threshold_for_pos_rate
-from .models.cnsgnn import CNSGNN, build_coauthor, build_overlap
+from .models import cnsgnn as _cnsgnn
+
+CNSGNN = _cnsgnn.CNSGNN
+build_coauthor = _cnsgnn.build_coauthor
+build_overlap = _cnsgnn.build_overlap
 from .predict import save_scores, write_submission
 from .splits import NegativeSampler
 

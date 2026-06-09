@@ -861,3 +861,4 @@ conn-sim (and mha/learn-temp/logit-agg adopted as near-neutral). Held-out is pin
 the board at ~0.956 regardless. **v14 (0.95595, citation+coauthor instances, 3-seed ens) stays the
 GNN-dominant champion.** Remaining board headroom (to top 0.95831) is not addressable by a new
 GNN signal on this data; only ensemble-diversity / calibration plays remain.
+| 2026-06-09 14:41 | cnsgnn | h128_e2_nr2_seeds1+coauthor_aggmean | 0.9397 |  |  | 0.1462 | 0.4826 |  | phaseA_splits=1 |

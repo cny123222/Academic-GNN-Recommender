@@ -9,13 +9,16 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 import pickle as pkl
 import torch
-from torch_geometric.data import HeteroData
 
 from . import config
+
+if TYPE_CHECKING:
+    from torch_geometric.data import HeteroData
 
 
 def read_txt(path: Path) -> np.ndarray:
@@ -110,7 +113,7 @@ def build_hetero_data(
     device: torch.device | None = None,
     coauthor_edges: np.ndarray | None = None,
     num_authors: int | None = None,
-) -> HeteroData:
+) -> "HeteroData":
     """Construct a ``HeteroData`` graph.
 
     ``ref_edges`` is the set of author->paper positives to expose for message
@@ -126,6 +129,8 @@ def build_hetero_data(
         coauthor_edges = raw.coauthor
     if num_authors is None:
         num_authors = raw.num_authors
+
+    from torch_geometric.data import HeteroData
 
     ref_t = torch.as_tensor(ref_edges, dtype=torch.long)
     cite_t = torch.as_tensor(raw.citation, dtype=torch.long)
