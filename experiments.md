@@ -954,3 +954,15 @@ metric. This is the GNN-dominant champion for the report.
 
 Recipe: `python tools/predict_cnsgnn.py --coauthor --cociteauthor --ens-seeds 0 1 2 --name v19_cnsgnn_cociteauthor`.
 Submissions today (2026-06-09): v18, v19 (2/5).
+
+### Item-based-CF channel REJECTED (redundant with co-citing-author, not orthogonal)
+Natural next bet after v19: the symmetric item-CF signal -- papers `q in refs(a)` co-cited with `p`
+(sharing citers), scored by max `jaccard(citers(q), citers(p))`. `tools/diag_itemcf.py` on the TEST
+invisible subset: full-subset AUC 0.754 / top-2% 0.446 (looks usable) -- BUT on the **v19-blind slice
+(invisible AND no co-citing author, 48,781 pairs, base pos 0.0209) it is EXACTLY ZERO** (nonzero 0.000,
+AUC 0.500). Reason is structural: item-CF is nonzero iff some author cites both `p` and a `q in refs(a)`
+-- but that author IS a co-citing author. So item-CF and the v19 user-CF channel share the identical
+support set; item-CF rescues the same 22.4% and none of the remaining 77.6%. No new coverage -> not
+built. The v19-blind slice has base pos only 2.1% with no shared-citer/ref structure by construction
+(near-noise); rescuing it would need a non-CF signal (content was top-5% prec 0.223 and blurs the
+boundary; 2-hop social is the only untested lever). v19 (0.96142) stays the champion.
