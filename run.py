@@ -6,6 +6,7 @@ Examples
     python run.py baseline --name popularity
     python run.py hgnn --epochs 100
     python run.py lightgcn --epochs 200
+    python run.py cnsgnn --coauthor --ens-seeds 0 1 2
 """
 from __future__ import annotations
 
@@ -110,6 +111,11 @@ def run_stack_cmd(args) -> None:
     run_stack(args)
 
 
+def run_cnsgnn(args) -> None:
+    from src.cnsgnn_pipeline import train_cnsgnn
+    train_cnsgnn(args)
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description="Academic-GNN-Recommender pipeline")
     sub = p.add_subparsers(dest="command", required=True)
@@ -189,6 +195,30 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--target-pos-rate", type=float, default=None,
                    help="calibrate final test threshold to predict this fraction positive")
     s.set_defaults(func=run_stack_cmd)
+
+    c = sub.add_parser("cnsgnn", parents=[common],
+                       help="train CNS-GNN (meta-path-instance link predictor)")
+    c.add_argument("--lr", type=float, default=2e-3)
+    c.add_argument("--wd", type=float, default=1e-5)
+    c.add_argument("--hidden", type=int, default=128)
+    c.add_argument("--dropout", type=float, default=0.3)
+    c.add_argument("--batch", type=int, default=16384)
+    c.add_argument("--neg-ratio", type=int, default=2)
+    c.add_argument("--max-epochs", type=int, default=40)
+    c.add_argument("--ens-seeds", type=int, nargs="+", default=[0])
+    c.add_argument("--coauthor", action="store_true",
+                   help="add the A-coauthor-A-cite-P instance channel (v14 champion)")
+    c.add_argument("--select-splits", type=int, default=1,
+                   help="per-author Phase-A holdouts; median epoch/pos-rate")
+    c.add_argument("--ens-agg", choices=["mean", "rank", "logit"], default="mean")
+    c.add_argument("--heads", type=int, default=1)
+    c.add_argument("--learn-temp", action="store_true")
+    c.add_argument("--id-emb", type=int, default=0)
+    c.add_argument("--paper-id", action="store_true")
+    c.add_argument("--id-wd", type=float, default=None)
+    c.add_argument("--name", type=str, default="cnsgnn",
+                   help="submission / score-cache name")
+    c.set_defaults(func=run_cnsgnn)
 
     return p
 

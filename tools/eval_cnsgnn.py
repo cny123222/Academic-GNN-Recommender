@@ -27,251 +27,28 @@ from collections import defaultdict
 
 import numpy as np
 import torch
-import torch.nn as nn
 import torch.nn.functional as F
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from src import config  # noqa: E402
 from src.baselines import BASELINES  # noqa: E402
+from src.cnsgnn_pipeline import agg_scores, cnsgnn_param_groups  # noqa: E402
 from src.data import load_raw  # noqa: E402
 from src.metrics import _best_macro_f1_threshold, ranking_metrics, thresholded_metrics  # noqa: E402
+from src.models.cnsgnn import (  # noqa: E402
+    CNSGNN,
+    build_cocite,
+    build_coauthor,
+    build_overlap,
+    build_twohop,
+)
 from src.splits import NegativeSampler  # noqa: E402
 from tools.eval_fusion_holdout import three_way_split, FEATS, INIT_W  # noqa: E402
-
-K = 24    # cap on connecting (common-neighbour) papers per pair (p99 = 20)
-KC = 16   # cap on coauthor connectors (a's coauthors who reference p) per pair
 
 
 def macro(y, s, thr):
     return thresholded_metrics(y, s, threshold=thr)["macro_f1"]
-
-
-def _param_groups(model, args):
-    """Put ID embeddings in their own weight-decay group (--id-wd) to curb memorization."""
-    id_wd = args.id_wd if getattr(args, "id_wd", None) is not None else args.wd
-    emb_params, rest = [], []
-    for name, prm in model.named_parameters():
-        if name.startswith(("author_emb", "paper_emb")):
-            emb_params.append(prm)
-        else:
-            rest.append(prm)
-    if not emb_params:
-        return [{"params": rest}]
-    return [{"params": rest}, {"params": emb_params, "weight_decay": id_wd}]
-
-
-def build_overlap(pairs, a2p, p2p, cite_deg, drop_self=False):
-    """For each (a,p) return padded ids of connecting papers q in refs(a) ∩ nbr(p),
-    kept by SMALLEST citation degree (most informative, RA-style), + a mask."""
-    ids = np.full((len(pairs), K), -1, dtype=np.int64)
-    cnt = np.zeros(len(pairs), dtype=np.float32)
-    for i, (a, p) in enumerate(pairs):
-        a = int(a); p = int(p)
-        Ra = a2p.get(a)
-        if Ra is None:
-            continue
-        nbr = p2p.get(p)
-        if nbr is None:
-            continue
-        ov = [q for q in nbr if q in Ra and q != p]
-        if drop_self and p in Ra:
-            pass  # target already excluded by q != p
-        cnt[i] = len(ov)
-        if ov:
-            ov.sort(key=lambda q: cite_deg[q])
-            ov = ov[:K]
-            ids[i, :len(ov)] = ov
-    return ids, cnt
-
-
-def build_coauthor(pairs, coauth, a2p, author_refdeg):
-    """For each (a,p) return padded ids of a's coauthors c that reference p
-    (the A-coauthor-A-cite-P instances) kept by SMALLEST ref-degree, + connector count."""
-    ids = np.full((len(pairs), KC), -1, dtype=np.int64)
-    cnt = np.zeros(len(pairs), dtype=np.float32)
-    for i, (a, p) in enumerate(pairs):
-        a = int(a); p = int(p)
-        cos = coauth.get(a)
-        if cos is None:
-            continue
-        hit = [c for c in cos if p in a2p.get(c, ())]
-        cnt[i] = len(hit)
-        if hit:
-            hit.sort(key=lambda c: author_refdeg[c])
-            hit = hit[:KC]
-            ids[i, :len(hit)] = hit
-    return ids, cnt
-
-
-def build_twohop(pairs, a2p, p2p, cite_deg):
-    """A-ref-P-cite-P-cite-P bridges: connector m is a citation-neighbor of p that is ALSO a
-    citation-neighbor of some ref of a, but is NOT itself a ref of a (so it is orthogonal to the
-    1-hop citation channel -- it rescues pairs with zero direct overlap). Leak-safe: the target p
-    is always removed from a's refs. Kept by smallest cite-degree (most informative)."""
-    ids = np.full((len(pairs), KC), -1, dtype=np.int64)
-    cnt = np.zeros(len(pairs), dtype=np.float32)
-    for i, (a, p) in enumerate(pairs):
-        a = int(a); p = int(p)
-        Pa = a2p.get(a)
-        Np = p2p.get(p)
-        if Pa is None or Np is None:
-            continue
-        Pa = Pa - {p}
-        if not Pa:
-            continue
-        hit = []
-        for m in Np:
-            m = int(m)
-            if m == p or m in Pa:
-                continue                      # skip target & 1-hop refs (orthogonal to cite chan)
-            Nm = p2p.get(m)
-            if Nm is not None and not Pa.isdisjoint(Nm):
-                hit.append(m)
-        cnt[i] = len(hit)
-        if hit:
-            hit.sort(key=lambda x: cite_deg[x])
-            hit = hit[:KC]
-            ids[i, :len(hit)] = hit
-    return ids, cnt
-
-
-def build_cocite(pairs, a2p, citers, out_nbr, outdeg):
-    """For each (a,p) return padded ids of co-citing papers x: x cites p AND x cites some ref
-    of a (the co-citation connectors), kept by SMALLEST out-degree (1/outdeg cocite weight)."""
-    ids = np.full((len(pairs), KC), -1, dtype=np.int64)
-    cnt = np.zeros(len(pairs), dtype=np.float32)
-    for i, (a, p) in enumerate(pairs):
-        a = int(a); p = int(p)
-        Ra = a2p.get(a)
-        cit = citers.get(p)
-        if Ra is None or cit is None:
-            continue
-        hit = [x for x in cit if (out_nbr.get(x) is not None and not Ra.isdisjoint(out_nbr[x]))]
-        cnt[i] = len(hit)
-        if hit:
-            hit.sort(key=lambda x: outdeg[x])
-            hit = hit[:KC]
-            ids[i, :len(hit)] = hit
-    return ids, cnt
-
-
-class CNSGNN(nn.Module):
-    """Multi-metapath-INSTANCE link predictor. The citation channel is always on; any number
-    of extra instance channels (coauthor, cocite, ...) can be added via ``n_extra`` -- each
-    attends over its connector set's content and contributes a pooled repr + [frac, has]
-    scalars. ``use_coauthor`` is kept for back-compat (== n_extra>=1)."""
-
-    def __init__(self, feat_dim, hidden, dropout, n_struct=0, use_coauthor=False, n_extra=None,
-                 heads=1, learn_temp=False, use_conn_sim=False, use_prop=False,
-                 id_emb=0, num_authors=0, num_papers=0, paper_id=False):
-        super().__init__()
-        if n_extra is None:
-            n_extra = 1 if use_coauthor else 0
-        self.n_extra = n_extra
-        assert hidden % heads == 0, "hidden must be divisible by heads"
-        self.heads = heads
-        self.proj = nn.Linear(feat_dim, hidden)        # shared paper/author-profile content proj
-        self.deg_embed = nn.Linear(2, hidden)          # citation connector degree -> value bias
-        self.extra_deg_embed = nn.ModuleList([nn.Linear(2, hidden) for _ in range(n_extra)])
-        # LightGCN-propagated (multi-hop citation-smoothed) connector embedding: enriches the
-        # citation connector VALUE with its citation-neighborhood context. Kept inside the
-        # instance channel, so empty-overlap pairs still aggregate to ~0 (boundary stays sharp).
-        self.use_prop = use_prop
-        if use_prop:
-            self.prop_embed = nn.Linear(feat_dim, hidden)
-        self.q_lin = nn.Linear(2 * hidden, hidden)     # attention query from (paper, author)
-        # per-connector content similarity to (p, a) as an extra value bias (per-instance, safe)
-        self.use_conn_sim = use_conn_sim
-        if use_conn_sim:
-            self.sim_embed = nn.Linear(2, hidden)
-        # learned attention temperature (softplus -> ~1 at init); sharpens connector weighting
-        self.learn_temp = learn_temp
-        if learn_temp:
-            self.temp_raw = nn.Parameter(torch.tensor(0.5413))   # softplus(0.5413) ~= 1.0
-        self.drop = nn.Dropout(dropout)
-        self.n_struct = n_struct
-        # collaborative-filtering ID embeddings (zero-init -> cold ids contribute nothing)
-        self.id_emb = id_emb
-        self.paper_id = paper_id
-        n_id_repr = 0
-        if id_emb > 0:
-            self.author_emb = nn.Embedding(num_authors, id_emb)
-            nn.init.zeros_(self.author_emb.weight)
-            self.id_to_h = nn.Linear(id_emb, hidden)
-            self.id_drop = nn.Dropout(dropout)
-            n_id_repr += 2                              # [ua, ua * zp]
-            if paper_id:
-                self.paper_emb = nn.Embedding(num_papers, id_emb)
-                nn.init.zeros_(self.paper_emb.weight)
-                n_id_repr += 2                          # [up, ua * up]
-        n_scal = 3 + n_struct + 2 * n_extra            # citation[3] + struct + 2 per extra channel
-        self.scalar_bn = nn.BatchNorm1d(n_scal)
-        n_repr = 5 + n_extra + n_id_repr               # zp,za,zp*za,|zp-za|,cite_repr + extra + id
-        self.decoder = nn.Sequential(
-            nn.Linear(n_repr * hidden + n_scal, hidden), nn.ReLU(), nn.Dropout(dropout),
-            nn.Linear(hidden, 1))
-
-    def _attend(self, val, q, mask):
-        B, K, h = val.shape
-        H = self.heads; d = h // H
-        vh = val.view(B, K, H, d)
-        qh = q.view(B, H, d).unsqueeze(1)                        # (B,1,H,d)
-        att = (vh * qh).sum(-1) / (d ** 0.5)                     # (B,K,H)
-        if self.learn_temp:
-            att = att * F.softplus(self.temp_raw)
-        att = att.masked_fill(~mask.unsqueeze(-1), float("-inf"))
-        has = mask.any(dim=1, keepdim=True)                      # (B,1)
-        w = torch.softmax(att, dim=1)                            # over K, per head
-        w = torch.where(has.unsqueeze(-1), w, torch.zeros_like(w))   # empty set -> zero repr
-        out = (w.unsqueeze(-1) * vh).sum(1).reshape(B, h)        # (B,h)
-        return self.drop(out), has
-
-    def _sims(self, feat, p_feat, a_prof):
-        """cosine of each connector's raw content to (p, a-profile) -> (B,K,2) value bias."""
-        fn = F.normalize(feat, dim=-1)
-        s_p = (fn * F.normalize(p_feat, dim=-1).unsqueeze(1)).sum(-1)
-        s_a = (fn * F.normalize(a_prof, dim=-1).unsqueeze(1)).sum(-1)
-        return self.sim_embed(torch.stack([s_p, s_a], dim=-1))
-
-    def forward(self, p_feat, a_prof, ov_feat, ov_deg, ov_mask, count, ra_sum, struct=None,
-                co_feat=None, co_deg=None, co_mask=None, co_frac=None, extra=None,
-                a_idx=None, p_idx=None, prop_ov=None):
-        # back-compat: a single (co_*) channel maps to one extra channel
-        if extra is None:
-            extra = []
-            if co_feat is not None:
-                extra = [(co_feat, co_deg, co_mask, co_frac)]
-        zp = F.normalize(self.proj(p_feat), dim=-1)
-        za = F.normalize(self.proj(a_prof), dim=-1)
-        q = self.q_lin(torch.cat([zp, za], dim=-1))              # (B,h)
-        val = self.proj(ov_feat) + self.deg_embed(ov_deg)        # citation connectors (B,K,h)
-        if self.use_conn_sim:
-            val = val + self._sims(ov_feat, p_feat, a_prof)
-        if self.use_prop and prop_ov is not None:                # multi-hop structural context
-            val = val + self.prop_embed(prop_ov)
-        o_repr, has = self._attend(val, q, ov_mask)
-        scal_parts = [torch.log1p(count), ra_sum, has.squeeze(-1).float()]
-        reprs = [zp, za, zp * za, (zp - za).abs(), o_repr]
-        for i, (ef, ed, em, efrac) in enumerate(extra):
-            e_val = self.proj(ef) + self.extra_deg_embed[i](ed)
-            if self.use_conn_sim:
-                e_val = e_val + self._sims(ef, p_feat, a_prof)
-            e_repr, has_e = self._attend(e_val, q, em)
-            reprs.append(e_repr)
-            scal_parts += [efrac, has_e.squeeze(-1).float()]
-        if self.id_emb > 0:                                      # collaborative-filtering terms
-            ua = self.id_drop(self.id_to_h(self.author_emb(a_idx)))
-            reprs += [ua, ua * zp]                               # author bias + author x paper-content
-            if self.paper_id:
-                up = self.id_drop(self.id_to_h(self.paper_emb(p_idx)))
-                reprs += [up, ua * up]
-        scal = torch.stack(scal_parts, dim=-1)
-        if self.n_struct > 0:
-            scal = torch.cat([scal, struct], dim=-1)
-        scal = self.scalar_bn(scal)
-        feat = torch.cat(reprs + [scal], dim=-1)
-        return self.decoder(feat).squeeze(-1)
 
 
 def main():
@@ -512,7 +289,8 @@ def main():
                        use_conn_sim=args.conn_sim, use_prop=args.prop > 0, id_emb=args.id_emb,
                        num_authors=raw.num_authors, num_papers=raw.num_papers,
                        paper_id=args.paper_id).to(device)
-        opt = torch.optim.Adam(_param_groups(model, args), lr=args.lr, weight_decay=args.wd)
+        id_wd = args.id_wd if args.id_wd is not None else args.wd
+        opt = torch.optim.Adam(cnsgnn_param_groups(model, args.wd, id_wd), lr=args.lr)
         sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=args.epochs)
         best = (-1.0, None)
         for ep in range(args.epochs):
@@ -537,24 +315,11 @@ def main():
               f"test_auc={ranking_metrics(tst_y, tst_s)['roc_auc']:.4f}", flush=True)
         sel_list.append(sel_s); tst_list.append(tst_s)
 
-    def _rank(x):                                     # rank-normalize to [0,1]
-        r = np.empty(len(x)); r[np.argsort(x)] = np.arange(len(x))
-        return r / max(len(x) - 1, 1)
-
-    def _agg(arrs, method):
-        if method == "mean":
-            return np.mean(arrs, axis=0)
-        if method == "rank":
-            return np.mean([_rank(a) for a in arrs], axis=0)
-        if method == "logit":                         # mean of logits (clip for stability)
-            z = [np.log(np.clip(a, 1e-6, 1 - 1e-6) / (1 - np.clip(a, 1e-6, 1 - 1e-6))) for a in arrs]
-            return np.mean(z, axis=0)
-        raise ValueError(method)
-
     print(f"\n--- ENSEMBLE({len(args.ens_seeds)}) aggregation comparison ---", flush=True)
     best_agg = (-1.0, None, None)
     for method in ("mean", "rank", "logit"):
-        se = _agg(sel_list, method); te = _agg(tst_list, method)
+        se = agg_scores(sel_list, method)
+        te = agg_scores(tst_list, method)
         thr_e = _best_macro_f1_threshold(sel_y, se).threshold      # threshold tuned on SELECT (honest)
         mf1 = macro(tst_y, te, thr_e)
         auc = ranking_metrics(tst_y, te)["roc_auc"]
@@ -565,7 +330,7 @@ def main():
     # also report self-tuned (oracle) threshold for the winning agg, for reference
     thr_o = _best_macro_f1_threshold(tst_y, ens).threshold
     print(f"BEST agg={best_agg[1]} select-tuned_mF1={best_agg[0]:.4f} oracle_mF1={macro(tst_y, ens, thr_o):.4f}", flush=True)
-    em = _agg(tst_list, "mean")
+    em = agg_scores(tst_list, "mean")
     print(f"score sharpness (mean-agg): frac in [0.4,0.6]={np.mean((em>0.4)&(em<0.6)):.3f} "
           f"(blend={np.mean((tst_blend>0.4)&(tst_blend<0.6)):.3f})", flush=True)
 

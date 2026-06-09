@@ -14,6 +14,7 @@ pip install -r requirements.txt
 
 python -m src.data                 # sanity-check data loading
 python run.py hgnn --epochs 200    # train the HGNN
+python run.py cnsgnn --coauthor --ens-seeds 0 1 2 --name v14_cnsgnn_coauthor  # champion CNS-GNN
 python run.py ensemble --models hgnn graph_heuristic feature_sim popularity lightgcn
 ```
 
