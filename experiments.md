@@ -876,3 +876,33 @@ The diverse 11-model pool ties the same-arch base ensemble (**0.9471**); AUC nud
 base+prop3 but macro-F1 does not move. All configs are citation+coauthor instance models, so their
 errors are highly correlated -- diversity adds no independent signal. Confirms there is no held-out
 evidence that a larger/diverse ensemble beats v14 on the board. v14 (0.95595) stays the champion.
+
+## Day 6 2026-06-09: R-HGNN cross-relation fusion (plan rhgnn_cross-relation_fusion)
+
+Paper-grounded GNN-architecture lever (R-HGNN, `2105.11122`, in repo): the CNS-GNN pooled the
+citation and coauthor instance channels INDEPENDENTLY (shared query) and concatenated them, with no
+cross-relation interaction. Added `--rel-fusion` to `CNSGNN`: relation-specific queries (`rel_q`) +
+a relation-embedding-guided semantic-attention fusion across channels (`rel_emb`, `sem_w1/sem_w2`),
+appended as one extra repr. Absent channels are masked out of the fusion softmax -> the sharp
+empty->0 boundary is preserved (so the model can learn, per pair, to trust the coauthor channel
+when citation is empty -- the invisible-positive rescue made cross-relational).
+
+Honest 3-way held-out (select-tuned ens):
+| config | 3-seed | 5-seed (denoised) | sharpness | auc |
+|---|---|---|---|---|
+| base (v14, citation+coauthor) | 0.9471 | 0.9471 | 0.020 | 0.9861 |
+| rel-fusion + mha/temp | 0.9470 | -- | 0.019 | 0.9862 |
+| **rel-fusion (v14-style, no mha)** | 0.9473 | **0.9471** | 0.020 | 0.9861 |
+| base5 + relfusion5 pooled (logit) | -- | **0.9473** | 0.020 | **0.9862** |
+
+Verdict: rel-fusion is held-out-**NEUTRAL on its own** -- 5-seed denoised = 0.9471, exactly the base
+plateau (the 3-seed 0.9473 was favorable-seed noise); mha/temp does not help it. Sharpness and AUC
+unchanged. This confirms the two channels were already near-optimally combined by concatenation; the
+learned cross-relation fusion neither helps nor hurts. The ONE positive: rel-fusion is architecturally
+DISTINCT enough from the base that a cross-architecture pool (base5 + relfusion5, 10 models, logit-agg)
+reaches **0.9473** vs 0.9471 for either alone -- the first diverse-ensemble gain that didn't wash out
+(cf. base+prop3+h192 which stayed flat). Still only +0.0002, at the noise floor. `--rel-fusion` mirrored
+into `predict_cnsgnn.py` and kept as a documented, defensible GNN-dominant architecture upgrade for the
+report; not auto-submitted (held-out tie + the v15/v16 precedent that held-out ties land at/below v14
+on the board). v14 (0.95595) remains the GNN-dominant champion; v17 (7-seed denoised v14) is built and
+ready as a calibration fallback.

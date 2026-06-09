@@ -217,6 +217,8 @@ def main():
                     help="how to aggregate the seed ensemble before thresholding")
     ap.add_argument("--heads", type=int, default=1, help="attention heads over connectors (v15)")
     ap.add_argument("--learn-temp", action="store_true", help="learned attention temperature (v15)")
+    ap.add_argument("--rel-fusion", action="store_true",
+                    help="R-HGNN-style cross-relation fusion of the citation/coauthor channels (v18)")
     ap.add_argument("--id-emb", type=int, default=0,
                     help="collaborative-filtering author ID embedding dim (0=off) (v16)")
     ap.add_argument("--paper-id", action="store_true", help="also embed papers (rejected; cold-start)")
@@ -243,6 +245,7 @@ def main():
         config.set_seed(s)
         modelA = CNSGNN(raw.feat_dim, args.hidden, args.dropout, n_struct=len(FEATS),
                         use_coauthor=args.coauthor, heads=args.heads, learn_temp=args.learn_temp,
+                        rel_fusion=args.rel_fusion,
                         id_emb=args.id_emb, num_authors=raw.num_authors, num_papers=raw.num_papers,
                         paper_id=args.paper_id).to(device)
         (bm, be, bfrac), _ = train_loop(hA, modelA, srcA, yA, args.max_epochs, args.lr, args.wd,
@@ -264,6 +267,7 @@ def main():
         config.set_seed(sd)
         model = CNSGNN(raw.feat_dim, args.hidden, args.dropout, n_struct=len(FEATS),
                        use_coauthor=args.coauthor, heads=args.heads, learn_temp=args.learn_temp,
+                       rel_fusion=args.rel_fusion,
                        id_emb=args.id_emb, num_authors=raw.num_authors, num_papers=raw.num_papers,
                        paper_id=args.paper_id).to(device)
         _, pred = train_loop(hB, model, srcB, yB, Estar, args.lr, args.wd, args.batch, device,

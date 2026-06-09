@@ -163,7 +163,7 @@ class CNSGNN(nn.Module):
     scalars. ``use_coauthor`` is kept for back-compat (== n_extra>=1)."""
 
     def __init__(self, feat_dim, hidden, dropout, n_struct=0, use_coauthor=False, n_extra=None,
-                 heads=1, learn_temp=False, use_conn_sim=False, use_prop=False,
+                 heads=1, learn_temp=False, use_conn_sim=False, use_prop=False, rel_fusion=False,
                  id_emb=0, num_authors=0, num_papers=0, paper_id=False):
         super().__init__()
         if n_extra is None:
@@ -181,6 +181,17 @@ class CNSGNN(nn.Module):
         if use_prop:
             self.prop_embed = nn.Linear(feat_dim, hidden)
         self.q_lin = nn.Linear(2 * hidden, hidden)     # attention query from (paper, author)
+        # R-HGNN-style cross-relation fusion: instead of pooling each channel with a SHARED query
+        # and concatenating, give each relation (citation, coauthor, ...) its own query and fuse the
+        # per-channel reprs with relation-embedding-guided semantic attention. Empty channels are
+        # masked out of the fusion -> the sharp empty->0 boundary is preserved.
+        self.rel_fusion = rel_fusion
+        n_rel = 1 + n_extra                            # citation + extra channels (coauthor, ...)
+        if rel_fusion:
+            self.rel_q = nn.ModuleList([nn.Linear(2 * hidden, hidden) for _ in range(n_rel)])
+            self.rel_emb = nn.Parameter(torch.randn(n_rel, hidden) * 0.1)
+            self.sem_w1 = nn.Linear(hidden, hidden)
+            self.sem_w2 = nn.Linear(hidden, 1, bias=False)
         # per-connector content similarity to (p, a) as an extra value bias (per-instance, safe)
         self.use_conn_sim = use_conn_sim
         if use_conn_sim:
@@ -208,6 +219,8 @@ class CNSGNN(nn.Module):
         n_scal = 3 + n_struct + 2 * n_extra            # citation[3] + struct + 2 per extra channel
         self.scalar_bn = nn.BatchNorm1d(n_scal)
         n_repr = 5 + n_extra + n_id_repr               # zp,za,zp*za,|zp-za|,cite_repr + extra + id
+        if rel_fusion:
+            n_repr += 1                                # + cross-relation fused repr
         self.decoder = nn.Sequential(
             nn.Linear(n_repr * hidden + n_scal, hidden), nn.ReLU(), nn.Dropout(dropout),
             nn.Linear(hidden, 1))
@@ -244,22 +257,35 @@ class CNSGNN(nn.Module):
                 extra = [(co_feat, co_deg, co_mask, co_frac)]
         zp = F.normalize(self.proj(p_feat), dim=-1)
         za = F.normalize(self.proj(a_prof), dim=-1)
-        q = self.q_lin(torch.cat([zp, za], dim=-1))              # (B,h)
+        qcat = torch.cat([zp, za], dim=-1)
+        q = self.q_lin(qcat)                                     # (B,h) shared query
+        chan_query = lambda idx: self.rel_q[idx](qcat) if self.rel_fusion else q
         val = self.proj(ov_feat) + self.deg_embed(ov_deg)        # citation connectors (B,K,h)
         if self.use_conn_sim:
             val = val + self._sims(ov_feat, p_feat, a_prof)
         if self.use_prop and prop_ov is not None:                # multi-hop structural context
             val = val + self.prop_embed(prop_ov)
-        o_repr, has = self._attend(val, q, ov_mask)
+        o_repr, has = self._attend(val, chan_query(0), ov_mask)
         scal_parts = [torch.log1p(count), ra_sum, has.squeeze(-1).float()]
         reprs = [zp, za, zp * za, (zp - za).abs(), o_repr]
+        chan_reprs = [o_repr]; chan_has = [has]                  # per-relation pooled reprs + presence
         for i, (ef, ed, em, efrac) in enumerate(extra):
             e_val = self.proj(ef) + self.extra_deg_embed[i](ed)
             if self.use_conn_sim:
                 e_val = e_val + self._sims(ef, p_feat, a_prof)
-            e_repr, has_e = self._attend(e_val, q, em)
+            e_repr, has_e = self._attend(e_val, chan_query(i + 1), em)
             reprs.append(e_repr)
+            chan_reprs.append(e_repr); chan_has.append(has_e)
             scal_parts += [efrac, has_e.squeeze(-1).float()]
+        if self.rel_fusion:                                      # cross-relation semantic-attention fuse
+            stack = torch.stack(chan_reprs, dim=1)               # (B,R,h)
+            hmask = torch.cat(chan_has, dim=1)                   # (B,R) bool presence per relation
+            s = self.sem_w2(torch.tanh(self.sem_w1(stack) + self.rel_emb.unsqueeze(0))).squeeze(-1)  # (B,R)
+            s = s.masked_fill(~hmask, float("-inf"))             # absent relation -> 0 weight (sharp)
+            anyh = hmask.any(dim=1, keepdim=True)                # (B,1)
+            w = torch.softmax(s, dim=1)
+            w = torch.where(anyh, w, torch.zeros_like(w))        # all-empty pair -> zero fused repr
+            reprs.append((w.unsqueeze(-1) * stack).sum(1))       # (B,h) fused
         if self.id_emb > 0:                                      # collaborative-filtering terms
             ua = self.id_drop(self.id_to_h(self.author_emb(a_idx)))
             reprs += [ua, ua * zp]                               # author bias + author x paper-content
@@ -297,6 +323,9 @@ def main():
                     help="extra structural baselines to append as decoder scalars (e.g. metapath_aa)")
     ap.add_argument("--prop", type=int, default=0,
                     help="LightGCN propagation layers for citation-connector structural embedding (0=off)")
+    ap.add_argument("--rel-fusion", action="store_true",
+                    help="R-HGNN-style cross-relation fusion: relation-specific queries + relation-emb "
+                         "guided semantic attention across citation/coauthor channels (sharp-preserving)")
     ap.add_argument("--dump", type=str, default=None,
                     help="save per-seed select/test score arrays + labels to logs/<dump>.npz for "
                          "cross-config ensemble analysis")
@@ -512,8 +541,8 @@ def main():
         config.set_seed(sd)
         model = CNSGNN(raw.feat_dim, args.hidden, args.dropout, n_struct=n_struct,
                        n_extra=len(channels), heads=args.heads, learn_temp=args.learn_temp,
-                       use_conn_sim=args.conn_sim, use_prop=args.prop > 0, id_emb=args.id_emb,
-                       num_authors=raw.num_authors, num_papers=raw.num_papers,
+                       use_conn_sim=args.conn_sim, use_prop=args.prop > 0, rel_fusion=args.rel_fusion,
+                       id_emb=args.id_emb, num_authors=raw.num_authors, num_papers=raw.num_papers,
                        paper_id=args.paper_id).to(device)
         opt = torch.optim.Adam(_param_groups(model, args), lr=args.lr, weight_decay=args.wd)
         sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=args.epochs)
