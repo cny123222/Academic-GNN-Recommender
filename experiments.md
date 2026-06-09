@@ -977,3 +977,14 @@ Trying to squeeze more out of v19 without a new channel:
 Both confirm the long-standing pattern: model/feature knobs are flat at the ~0.9517 ceiling; only a new
 orthogonal sharp channel moves the metric. No micro-tune reliably beats v19's 0.96142 board score, so a
 denoise/re-tune submission is ~coin-flip EV. v19 (0.96142) remains the GNN-dominant champion.
+
+### 2-hop social channel REJECTED -> v19-blind slice is genuinely unrecoverable
+Last untested orthogonal lever: a 2-hop SOCIAL signal (a's coauthor's-coauthor who cites p), independent
+of citation behaviour so it could be nonzero where the CF channels are zero. `tools/diag_twohop_social.py`
+on the TEST invisible subset: full-subset AUC 0.536 with only **0.5% nonzero** (top-2% 0.204), and on the
+v19-blind slice (invisible AND no co-citing-author AND no 1-hop coauthor; 48,781 pairs, base pos 0.0209)
+it is **exactly ZERO** (nonzero 0.000, AUC 0.502) -- same as item-CF. Conclusion: the slice v19 misses has
+NO citation overlap, NO co-citing author, and NO 1-/2-hop social tie; the only residual signal is raw
+content similarity (top-5% prec 0.223, blurs the boundary -> rejected). **The remaining invisible positives
+are genuinely unrecoverable by any sharp graph/CF/social channel. v19 (0.96142) is the practical ceiling
+of this CNS-GNN family and stays the GNN-dominant champion (#1, board top was 0.95831).**
