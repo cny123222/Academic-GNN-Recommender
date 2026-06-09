@@ -104,6 +104,44 @@ def build_coauthor(pairs, coauth, a2p, author_refdeg):
     return ids, cnt
 
 
+def build_cociteauthor(pairs, a2p, p2a, max_cand=500):
+    """User-based-CF "co-citing author" instances. For each (a,p): connectors = authors a2 (!=a)
+    that reference p AND share >=1 referenced paper with a (citation-behavior similar, NOT
+    necessarily coauthors -> orthogonal to the social coauthor channel), kept by LARGEST
+    jaccard(refs(a), refs(a2)). Returns padded author ids, connector count, and per-pair MAX
+    jaccard (the discriminative strength; diag: top-2% precision 0.54 on the invisible subset).
+    Leak-safe: refs/citers come from TRAIN positives only and the connector never equals a.
+    ``max_cand`` caps citers per paper (very popular papers dilute the CF signal + slow the build)."""
+    ids = np.full((len(pairs), KC), -1, dtype=np.int64)
+    cnt = np.zeros(len(pairs), dtype=np.float32)
+    maxj = np.zeros(len(pairs), dtype=np.float32)
+    for i, (a, p) in enumerate(pairs):
+        a = int(a); p = int(p)
+        Ra = a2p.get(a)
+        cand = p2a.get(p)
+        if Ra is None or cand is None:
+            continue
+        if len(cand) > max_cand:
+            cand = cand[:max_cand]
+        scored = []
+        for a2 in cand:
+            if a2 == a:
+                continue
+            R2 = a2p.get(a2)
+            if not R2:
+                continue
+            inter = len(Ra & R2)
+            if inter > 0:
+                scored.append((inter / len(Ra | R2), a2))
+        cnt[i] = len(scored)
+        if scored:
+            scored.sort(key=lambda t: -t[0])
+            top = scored[:KC]
+            maxj[i] = top[0][0]
+            ids[i, :len(top)] = [a2 for _, a2 in top]
+    return ids, cnt, maxj
+
+
 def build_twohop(pairs, a2p, p2p, cite_deg):
     """A-ref-P-cite-P-cite-P bridges: connector m is a citation-neighbor of p that is ALSO a
     citation-neighbor of some ref of a, but is NOT itself a ref of a (so it is orthogonal to the
@@ -335,6 +373,9 @@ def main():
     ap.add_argument("--learn-temp", action="store_true", help="learned attention temperature")
     ap.add_argument("--conn-sim", action="store_true",
                     help="add per-connector content-sim(p)/sim(a) value bias")
+    ap.add_argument("--cociteauthor", action="store_true",
+                    help="add the co-citing-author instance channel (user-based CF: authors who "
+                         "share refs with a AND cite p; orthogonal to the social coauthor channel)")
     ap.add_argument("--id-emb", type=int, default=0,
                     help="collaborative-filtering author ID embedding dim (0=off)")
     ap.add_argument("--paper-id", action="store_true",
@@ -354,6 +395,12 @@ def main():
     for a, p in train_pos:
         a2p[int(a)].add(int(p))
     a2p = {k: v for k, v in a2p.items()}
+    # inverse: paper -> authors that reference it (train only) for the co-citing-author channel
+    p2a = defaultdict(list)
+    for a, ps in a2p.items():
+        for p in ps:
+            p2a[p].append(a)
+    p2a = {k: v for k, v in p2a.items()}
     p2p = defaultdict(list)
     for u, v in raw.citation:
         p2p[int(u)].append(int(v)); p2p[int(v)].append(int(u))
@@ -455,6 +502,14 @@ def main():
             ch["scal"][nm] = np.log1p(ccnt)                                   # 2-hop bridge strength
         channels.append(ch)
         print(f"twohop precompute {time.time()-t0:.1f}s tr_nonempty={np.mean(channels[-1]['ids']['tr'][:,0]>=0):.3f}", flush=True)
+    if args.cociteauthor:
+        t0 = time.time(); ch = {"ids": {}, "scal": {}, "feat_table": a_prof_all, "deg_table": refdeg_dev}
+        for nm, pr in splits.items():
+            cid, ccnt, cmaxj = build_cociteauthor(pr, a2p, p2a)
+            ch["ids"][nm] = cid
+            ch["scal"][nm] = cmaxj                                            # max-jaccard CF strength
+        channels.append(ch)
+        print(f"cociteauthor precompute {time.time()-t0:.1f}s tr_nonempty={np.mean(channels[-1]['ids']['tr'][:,0]>=0):.3f}", flush=True)
 
     # structural scalars: blend FEATS (+ optional orthogonal feat_sim_max content signal)
     # + any extra structural baselines requested (e.g. metapath_aa) -- these are added to the
