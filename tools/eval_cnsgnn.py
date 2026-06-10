@@ -380,6 +380,13 @@ def main():
                     help="max citers scanned per paper for the co-citing-author channel; the first "
                          "N citers are kept (arbitrary order), so raising it recovers the best "
                          "co-citers for popular papers that the diagnostic (uncapped) saw")
+    ap.add_argument("--hard-neg-frac", type=float, default=0.0,
+                    help="fraction of TRAINING negatives drawn from the author's coauthor/citation "
+                         "neighbourhood (sample_hard) to sharpen the boundary; sel/tst stay random "
+                         "(board-matched). 0 = current all-random behaviour")
+    ap.add_argument("--focal-gamma", type=float, default=0.0,
+                    help="focal-loss gamma on the BCE: (1-p_t)^gamma down-weights easy pairs, "
+                         "focusing gradient on the decision boundary. 0 = plain BCE")
     ap.add_argument("--id-emb", type=int, default=0,
                     help="collaborative-filtering author ID embedding dim (0=off)")
     ap.add_argument("--paper-id", action="store_true",
@@ -468,7 +475,15 @@ def main():
 
     sampler = NegativeSampler(raw, raw.train_refs, seed=cfg.seed)
     sel_neg = sampler.sample_random(sel_pos[:, 0]); tst_neg = sampler.sample_random(tst_pos[:, 0])
-    anchor = np.repeat(train_pos[:, 0], args.neg_ratio); tr_neg = sampler.sample_random(anchor)
+    anchor = np.repeat(train_pos[:, 0], args.neg_ratio)
+    if args.hard_neg_frac > 0:                              # mix structurally-hard training negatives
+        nh = int(round(len(anchor) * args.hard_neg_frac))
+        perm = np.random.default_rng(cfg.seed).permutation(len(anchor))
+        hard_a, rand_a = anchor[perm[:nh]], anchor[perm[nh:]]
+        tr_neg = np.concatenate([sampler.sample_hard(hard_a), sampler.sample_random(rand_a)])
+        print(f"train negatives: {nh} hard + {len(rand_a)} random (hard_frac={args.hard_neg_frac})", flush=True)
+    else:
+        tr_neg = sampler.sample_random(anchor)
     tr_pairs = np.concatenate([train_pos, tr_neg]); tr_y = np.r_[np.ones(len(train_pos)), np.zeros(len(tr_neg))].astype(np.float32)
     sel_pairs = np.concatenate([sel_pos, sel_neg]); sel_y = np.r_[np.ones(len(sel_pos)), np.zeros(len(sel_neg))]
     tst_pairs = np.concatenate([tst_pos, tst_neg]); tst_y = np.r_[np.ones(len(tst_pos)), np.zeros(len(tst_neg))]
@@ -614,7 +629,13 @@ def main():
                 opt.zero_grad()
                 a_, kw_ = gather(bi, tr)
                 logit = model(*a_, **kw_)
-                loss = F.binary_cross_entropy_with_logits(logit, tr_yt[bi])
+                if args.focal_gamma > 0:                             # focus gradient on the boundary
+                    yb = tr_yt[bi]
+                    bce = F.binary_cross_entropy_with_logits(logit, yb, reduction="none")
+                    pt = torch.exp(-bce)                             # p_t = prob of the true class
+                    loss = ((1.0 - pt) ** args.focal_gamma * bce).mean()
+                else:
+                    loss = F.binary_cross_entropy_with_logits(logit, tr_yt[bi])
                 loss.backward(); torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0); opt.step()
             sched.step()
             ss = predict(model, sel, len(sel_pairs))

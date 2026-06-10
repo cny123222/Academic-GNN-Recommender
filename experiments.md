@@ -988,3 +988,26 @@ NO citation overlap, NO co-citing author, and NO 1-/2-hop social tie; the only r
 content similarity (top-5% prec 0.223, blurs the boundary -> rejected). **The remaining invisible positives
 are genuinely unrecoverable by any sharp graph/CF/social channel. v19 (0.96142) is the practical ceiling
 of this CNS-GNN family and stays the GNN-dominant champion (#1, board top was 0.95831).**
+
+### Day 7 (2026-06-10): boundary-sharpening axis (training negatives + loss) -> both REJECTED
+New angle, untouched until now and grounded in the rec literature (LightGCN/BPR, SGL): instead of
+rescuing invisibles (exhausted), sharpen the decision boundary on the VISIBLE pairs via training
+negatives and the loss. Held-out eval/threshold stay on RANDOM negatives (board-matched), so the A/B is
+honest. Knobs added to `eval_cnsgnn.py`: `--hard-neg-frac` (mix `sample_hard` neighbourhood negatives
+into TRAINING only) and `--focal-gamma` (focal BCE).
+
+- **Hard-negative training -> LARGE REGRESSION.** hard_frac 0.25 -> held-out ens 0.9408 (-0.011),
+  0.5 -> 0.9295 (-0.022); sharpness BLURRED (0.037, 0.040 vs base 0.021). Mechanism: hard negatives are
+  structurally close, so the instance channels FIRE on them (tr_nonempty jumps 0.255->0.386->0.517),
+  destroying the "empty connectors -> sharp low score" property that drives v19, and the board uses
+  random negatives so the discrimination is misdirected. Confirms the long-standing `src/splits.py`
+  caution that hard negatives mislead here. Rejected.
+- **Focal loss -> tiny gain WITH blur (non-transfer pattern).** gamma 1 and 2 both give held-out ens
+  0.9521 (+0.0004 over 0.9517) but progressively blur the boundary (frac in [0.4,0.6] = 0.037 @ g1,
+  0.053 @ g2, vs base 0.021) because focal pulls easy-pair scores toward 0.5. +0.0004 is below the
+  +0.0010 accept bar AND comes with blur -- the exact v15/v16 signature (held-out lift + blur) that
+  did NOT transfer to the board (both landed -0.0002/-0.0003). Not worth a submission. Rejected.
+
+Both confirm v19's edge IS its sharp boundary; levers that blur it trade away the thing that transfers.
+**No boundary/loss knob beats v19 cleanly. v19 (0.96142) remains the GNN-dominant champion (#1).** No
+submission spent today.
