@@ -1011,3 +1011,19 @@ into TRAINING only) and `--focal-gamma` (focal BCE).
 Both confirm v19's edge IS its sharp boundary; levers that blur it trade away the thing that transfers.
 **No boundary/loss knob beats v19 cleanly. v19 (0.96142) remains the GNN-dominant champion (#1).** No
 submission spent today.
+
+### Day 7 cont.: two more orthogonal-signal channels diagnosed and REJECTED
+Continuing the hunt for a 4th sharp channel (using the v19-predictive bar: top-2% precision > 0.5 on the
+FULL invisible subset, and any nonzero coverage on the v19-blind slice):
+- **content-similar citer** (`tools/diag_content_citer.py`): citer a2 of p weighted by cosine of content
+  profiles. Full invisible AUC 0.734 / top-2% 0.393 (below bar); on the v19-blind slice **AUC 0.442
+  (BELOW random)** -- it only scores the pairs v19 already catches and ANTI-correlates on the truly-blind
+  ones. Rejected.
+- **coauthor-graph CF** (`tools/diag_coauthor_citer.py`): citer a2 of p weighted by jaccard of coauthor
+  sets ("same-community would-be collaborators"). Full invisible AUC 0.536 with only **0.5% nonzero**
+  (coauthor graph too sparse), zero on the blind slice. Rejected.
+Reference-overlap (the v19 channel) was special precisely because references are DENSE; content is
+non-discriminative on hard pairs and the coauthor graph is too sparse. Orthogonal-signal space for the
+invisible/blind positives is now exhaustively mapped: ref-jaccard (WIN, v19), item-CF (redundant), 2-hop
+social (sparse), content-citer (anti-correlated), coauthor-CF (sparse). **v19 (0.96142) is the genuine
+ceiling of this CNS-GNN family; recommend finalizing rather than spending more submissions on coin-flips.**
