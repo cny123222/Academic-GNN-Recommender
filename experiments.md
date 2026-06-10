@@ -1027,3 +1027,16 @@ non-discriminative on hard pairs and the coauthor graph is too sparse. Orthogona
 invisible/blind positives is now exhaustively mapped: ref-jaccard (WIN, v19), item-CF (redundant), 2-hop
 social (sparse), content-citer (anti-correlated), coauthor-CF (sparse). **v19 (0.96142) is the genuine
 ceiling of this CNS-GNN family; recommend finalizing rather than spending more submissions on coin-flips.**
+
+### Day 7 cont.: transductive self-training / graph augmentation -> FLAT (rejected)
+A different mechanism to break the invisible-positive ceiling without a new signal (`tools/eval_selftrain.py`,
+grounded in semi-supervised graph learning): round-1 v19 predicts the eval pairs; its high-confidence
+positives are added back as pseudo-reference edges to densify a2p/p2a, then channels are rebuilt and the
+model re-predicts. Honest held-out A/B (pseudo-labels from model scores only; true labels used solely to
+measure). Baseline reproduced v19 (0.9513, sharp 0.020). Pseudo-labels were excellent -- thresh 0.95 -> 46,750
+edges @ 99.65% true precision (an 8.6% denser graph); thresh 0.99 -> 37,989 @ 99.83%. Result: TEST macro-F1
+0.9514 (+0.0001) / 0.9511 (-0.0002), sharpness unchanged. FLAT. Reason: the confident pseudo-edges are the
+ALREADY-VISIBLE pairs, so densification reinforces what the model already knows but does NOT create connectors
+for the truly-invisible targets (invisible precisely because nothing in a's neighbourhood -- including these new
+refs -- bridges to p). Even a near-perfect, denser graph cannot manufacture signal that isn't there. Rejected.
+**v19 (0.96142) confirmed as the ceiling from the graph-augmentation angle too.**
