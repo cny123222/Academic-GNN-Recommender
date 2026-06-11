@@ -290,7 +290,8 @@ class CNSGNN(nn.Module):
 
     def forward(self, p_feat, a_prof, ov_feat, ov_deg, ov_mask, count, ra_sum, struct=None,
                 co_feat=None, co_deg=None, co_mask=None, co_frac=None, extra=None,
-                a_idx=None, p_idx=None, prop_ov=None, return_feat=False, conn_drop=0.0):
+                a_idx=None, p_idx=None, prop_ov=None, return_feat=False, conn_drop=0.0,
+                view=None):
         # back-compat: a single (co_*) channel maps to one extra channel
         if extra is None:
             extra = []
@@ -300,6 +301,10 @@ class CNSGNN(nn.Module):
             ov_mask = ov_mask & (torch.rand_like(ov_mask, dtype=torch.float) >= conn_drop)
             extra = [(ef, ed, em & (torch.rand_like(em, dtype=torch.float) >= conn_drop), efr)
                      for (ef, ed, em, efr) in extra]
+        if view == "schema":                                     # HeCo view-mask: local citation view only
+            extra = [(ef, ed, torch.zeros_like(em), efr) for (ef, ed, em, efr) in extra]
+        elif view == "metapath":                                 # HeCo view-mask: high-order author-CF view
+            ov_mask = torch.zeros_like(ov_mask)
         zp = F.normalize(self.proj(p_feat), dim=-1)
         za = F.normalize(self.proj(a_prof), dim=-1)
         qcat = torch.cat([zp, za], dim=-1)
@@ -400,6 +405,10 @@ def main():
     ap.add_argument("--ssl-weight", type=float, default=0.0,
                     help="SGL-style auxiliary InfoNCE weight: contrast two connector-dropout views of "
                          "each pair (mitigates degree bias / long-tail; arXiv:2010.10783). 0 = off")
+    ap.add_argument("--ssl-mode", choices=["dropout", "crossview"], default="dropout",
+                    help="dropout = two random connector-dropout views (v20). crossview = HeCo-style "
+                         "cross-view co-contrast (arXiv:2105.09111): a local citation-only 'schema' view "
+                         "vs a high-order author-CF 'meta-path' view, contrasted via the view-mask")
     ap.add_argument("--ssl-temp", type=float, default=0.2, help="InfoNCE temperature for --ssl-weight")
     ap.add_argument("--ssl-drop", type=float, default=0.3,
                     help="connector dropout rate used to build the two contrastive views")
@@ -646,7 +655,11 @@ def main():
                 bi = perm[i:i + args.batch]
                 opt.zero_grad()
                 a_, kw_ = gather(bi, tr)
-                if args.ssl_weight > 0:                              # SGL: two connector-dropout views
+                if args.ssl_weight > 0 and args.ssl_mode == "crossview":  # HeCo cross-view co-contrast
+                    logit = model(*a_, **kw_)
+                    _, f1 = model(*a_, **kw_, return_feat=True, view="schema")
+                    _, f2 = model(*a_, **kw_, return_feat=True, view="metapath")
+                elif args.ssl_weight > 0:                            # SGL: two connector-dropout views
                     logit, f1 = model(*a_, **kw_, return_feat=True, conn_drop=args.ssl_drop)
                     _, f2 = model(*a_, **kw_, return_feat=True, conn_drop=args.ssl_drop)
                 else:
