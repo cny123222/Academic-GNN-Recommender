@@ -262,6 +262,9 @@ class CNSGNN(nn.Module):
         self.decoder = nn.Sequential(
             nn.Linear(n_repr * hidden + n_scal, hidden), nn.ReLU(), nn.Dropout(dropout),
             nn.Linear(hidden, 1))
+        # SGL-style projection head for the auxiliary contrastive task (arXiv:2010.10783)
+        self.ssl_proj = nn.Sequential(nn.Linear(n_repr * hidden + n_scal, hidden), nn.ReLU(),
+                                      nn.Linear(hidden, 64))
 
     def _attend(self, val, q, mask):
         B, K, h = val.shape
@@ -287,12 +290,16 @@ class CNSGNN(nn.Module):
 
     def forward(self, p_feat, a_prof, ov_feat, ov_deg, ov_mask, count, ra_sum, struct=None,
                 co_feat=None, co_deg=None, co_mask=None, co_frac=None, extra=None,
-                a_idx=None, p_idx=None, prop_ov=None):
+                a_idx=None, p_idx=None, prop_ov=None, return_feat=False, conn_drop=0.0):
         # back-compat: a single (co_*) channel maps to one extra channel
         if extra is None:
             extra = []
             if co_feat is not None:
                 extra = [(co_feat, co_deg, co_mask, co_frac)]
+        if conn_drop > 0.0:                                      # SGL view: randomly drop connectors
+            ov_mask = ov_mask & (torch.rand_like(ov_mask, dtype=torch.float) >= conn_drop)
+            extra = [(ef, ed, em & (torch.rand_like(em, dtype=torch.float) >= conn_drop), efr)
+                     for (ef, ed, em, efr) in extra]
         zp = F.normalize(self.proj(p_feat), dim=-1)
         za = F.normalize(self.proj(a_prof), dim=-1)
         qcat = torch.cat([zp, za], dim=-1)
@@ -335,7 +342,10 @@ class CNSGNN(nn.Module):
             scal = torch.cat([scal, struct], dim=-1)
         scal = self.scalar_bn(scal)
         feat = torch.cat(reprs + [scal], dim=-1)
-        return self.decoder(feat).squeeze(-1)
+        logit = self.decoder(feat).squeeze(-1)
+        if return_feat:
+            return logit, feat
+        return logit
 
 
 def main():
@@ -387,6 +397,14 @@ def main():
     ap.add_argument("--focal-gamma", type=float, default=0.0,
                     help="focal-loss gamma on the BCE: (1-p_t)^gamma down-weights easy pairs, "
                          "focusing gradient on the decision boundary. 0 = plain BCE")
+    ap.add_argument("--ssl-weight", type=float, default=0.0,
+                    help="SGL-style auxiliary InfoNCE weight: contrast two connector-dropout views of "
+                         "each pair (mitigates degree bias / long-tail; arXiv:2010.10783). 0 = off")
+    ap.add_argument("--ssl-temp", type=float, default=0.2, help="InfoNCE temperature for --ssl-weight")
+    ap.add_argument("--ssl-drop", type=float, default=0.3,
+                    help="connector dropout rate used to build the two contrastive views")
+    ap.add_argument("--ssl-bs", type=int, default=4096,
+                    help="sub-batch size for the O(n^2) InfoNCE similarity matrix")
     ap.add_argument("--id-emb", type=int, default=0,
                     help="collaborative-filtering author ID embedding dim (0=off)")
     ap.add_argument("--paper-id", action="store_true",
@@ -628,7 +646,11 @@ def main():
                 bi = perm[i:i + args.batch]
                 opt.zero_grad()
                 a_, kw_ = gather(bi, tr)
-                logit = model(*a_, **kw_)
+                if args.ssl_weight > 0:                              # SGL: two connector-dropout views
+                    logit, f1 = model(*a_, **kw_, return_feat=True, conn_drop=args.ssl_drop)
+                    _, f2 = model(*a_, **kw_, return_feat=True, conn_drop=args.ssl_drop)
+                else:
+                    logit = model(*a_, **kw_)
                 if args.focal_gamma > 0:                             # focus gradient on the boundary
                     yb = tr_yt[bi]
                     bce = F.binary_cross_entropy_with_logits(logit, yb, reduction="none")
@@ -636,6 +658,15 @@ def main():
                     loss = ((1.0 - pt) ** args.focal_gamma * bce).mean()
                 else:
                     loss = F.binary_cross_entropy_with_logits(logit, tr_yt[bi])
+                if args.ssl_weight > 0:                              # InfoNCE on a capped sub-batch
+                    m = min(args.ssl_bs, f1.shape[0])
+                    idx = torch.randperm(f1.shape[0], device=device)[:m]
+                    z1 = F.normalize(model.ssl_proj(f1[idx]), dim=-1)
+                    z2 = F.normalize(model.ssl_proj(f2[idx]), dim=-1)
+                    sim = (z1 @ z2.t()) / args.ssl_temp
+                    tgt = torch.arange(m, device=device)
+                    ssl = 0.5 * (F.cross_entropy(sim, tgt) + F.cross_entropy(sim.t(), tgt))
+                    loss = loss + args.ssl_weight * ssl
                 loss.backward(); torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0); opt.step()
             sched.step()
             ss = predict(model, sel, len(sel_pairs))
