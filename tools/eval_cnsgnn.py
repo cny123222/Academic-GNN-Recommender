@@ -202,13 +202,20 @@ class CNSGNN(nn.Module):
 
     def __init__(self, feat_dim, hidden, dropout, n_struct=0, use_coauthor=False, n_extra=None,
                  heads=1, learn_temp=False, use_conn_sim=False, use_prop=False, rel_fusion=False,
-                 id_emb=0, num_authors=0, num_papers=0, paper_id=False):
+                 id_emb=0, num_authors=0, num_papers=0, paper_id=False, magnn_enc=False):
         super().__init__()
         if n_extra is None:
             n_extra = 1 if use_coauthor else 0
         self.n_extra = n_extra
         assert hidden % heads == 0, "hidden must be divisible by heads"
         self.heads = heads
+        # MAGNN intra-metapath instance encoder (arXiv:2002.01680): encode the FULL instance
+        # (p -> connector -> a) via RotatE-style relational rotation, not just the connector. One
+        # 2-relation rotation per channel; zero-init angles => identity (== mean encoder) at start.
+        self.magnn_enc = magnn_enc
+        if magnn_enc:
+            assert hidden % 2 == 0, "magnn rotation needs even hidden"
+            self.rot_angles = nn.Parameter(torch.zeros(1 + n_extra, 2, hidden // 2))
         self.proj = nn.Linear(feat_dim, hidden)        # shared paper/author-profile content proj
         self.deg_embed = nn.Linear(2, hidden)          # citation connector degree -> value bias
         self.extra_deg_embed = nn.ModuleList([nn.Linear(2, hidden) for _ in range(n_extra)])
@@ -281,6 +288,21 @@ class CNSGNN(nn.Module):
         out = (w.unsqueeze(-1) * vh).sum(1).reshape(B, h)        # (B,h)
         return self.drop(out), has
 
+    def _cmul(self, x, ang):
+        """Element-wise complex multiply of x by a unit-modulus rotation r=(cos,sin) (RotatE)."""
+        half = x.shape[-1] // 2
+        xr, xi = x[..., :half], x[..., half:]
+        c, s = torch.cos(ang), torch.sin(ang)
+        return torch.cat([xr * c - xi * s, xr * s + xi * c], dim=-1)
+
+    def _rot_encode(self, q_proj, p_proj, a_proj, ridx):
+        """MAGNN relational-rotation encoding of instance (p -> connector -> a) per connector."""
+        r1, r2 = self.rot_angles[ridx, 0], self.rot_angles[ridx, 1]
+        o0 = p_proj.unsqueeze(1)                                  # (B,1,h)
+        o1 = q_proj + self._cmul(o0, r1)                         # (B,K,h)
+        o2 = a_proj.unsqueeze(1) + self._cmul(o1, r2)            # (B,K,h)
+        return o2 / 3.0
+
     def _sims(self, feat, p_feat, a_prof):
         """cosine of each connector's raw content to (p, a-profile) -> (B,K,2) value bias."""
         fn = F.normalize(feat, dim=-1)
@@ -310,7 +332,12 @@ class CNSGNN(nn.Module):
         qcat = torch.cat([zp, za], dim=-1)
         q = self.q_lin(qcat)                                     # (B,h) shared query
         chan_query = lambda idx: self.rel_q[idx](qcat) if self.rel_fusion else q
-        val = self.proj(ov_feat) + self.deg_embed(ov_deg)        # citation connectors (B,K,h)
+        pp = self.proj(p_feat) if self.magnn_enc else None       # unnormalized endpoint projections
+        pa = self.proj(a_prof) if self.magnn_enc else None
+        if self.magnn_enc:                                       # MAGNN full-instance encoding
+            val = self._rot_encode(self.proj(ov_feat), pp, pa, 0) + self.deg_embed(ov_deg)
+        else:
+            val = self.proj(ov_feat) + self.deg_embed(ov_deg)    # citation connectors (B,K,h)
         if self.use_conn_sim:
             val = val + self._sims(ov_feat, p_feat, a_prof)
         if self.use_prop and prop_ov is not None:                # multi-hop structural context
@@ -320,7 +347,10 @@ class CNSGNN(nn.Module):
         reprs = [zp, za, zp * za, (zp - za).abs(), o_repr]
         chan_reprs = [o_repr]; chan_has = [has]                  # per-relation pooled reprs + presence
         for i, (ef, ed, em, efrac) in enumerate(extra):
-            e_val = self.proj(ef) + self.extra_deg_embed[i](ed)
+            if self.magnn_enc:                                   # MAGNN full-instance encoding
+                e_val = self._rot_encode(self.proj(ef), pp, pa, i + 1) + self.extra_deg_embed[i](ed)
+            else:
+                e_val = self.proj(ef) + self.extra_deg_embed[i](ed)
             if self.use_conn_sim:
                 e_val = e_val + self._sims(ef, p_feat, a_prof)
             e_repr, has_e = self._attend(e_val, chan_query(i + 1), em)
@@ -379,6 +409,10 @@ def main():
     ap.add_argument("--rel-fusion", action="store_true",
                     help="R-HGNN-style cross-relation fusion: relation-specific queries + relation-emb "
                          "guided semantic attention across citation/coauthor channels (sharp-preserving)")
+    ap.add_argument("--magnn-enc", action="store_true",
+                    help="MAGNN intra-metapath instance encoder (arXiv:2002.01680): encode the full "
+                         "(p->connector->a) instance via RotatE-style relational rotation instead of "
+                         "just the connector feature (zero-init angles == mean encoder at start)")
     ap.add_argument("--dump", type=str, default=None,
                     help="save per-seed select/test score arrays + labels to logs/<dump>.npz for "
                          "cross-config ensemble analysis")
@@ -644,7 +678,7 @@ def main():
                        n_extra=len(channels), heads=args.heads, learn_temp=args.learn_temp,
                        use_conn_sim=args.conn_sim, use_prop=args.prop > 0, rel_fusion=args.rel_fusion,
                        id_emb=args.id_emb, num_authors=raw.num_authors, num_papers=raw.num_papers,
-                       paper_id=args.paper_id).to(device)
+                       paper_id=args.paper_id, magnn_enc=args.magnn_enc).to(device)
         opt = torch.optim.Adam(_param_groups(model, args), lr=args.lr, weight_decay=args.wd)
         sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=args.epochs)
         best = (-1.0, None)

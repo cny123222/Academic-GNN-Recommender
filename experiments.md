@@ -1077,3 +1077,21 @@ InfoNCE on the two view-masked pair embeddings. Main BCE still uses the full (un
   that separates us from #1 was already proven unrecoverable by any sharp graph/CF/social/content channel.
 - Conclusion: crossview is the cleanest, strongest held-out config (kept in-code as the documented Path-2 win),
   but the marginal board upside means a pool submission is a coin-flip near v20's 0.96151, not a path past #1.
+
+### Day 8 cont.: HP/epoch sweep + MAGNN instance encoder -> BOTH flat (model is at its ceiling)
+Per directive ("first try HP/epoch tuning to climb the board, else go to papers"). All A/Bs honest held-out on
+the crossview config (base 0.9525).
+- **HP sweep (3-seed):** neg-ratio 3 -> 0.9524, neg-ratio 4 -> 0.9523, ssl-weight 1.0 -> 0.9518, dropout 0.4 ->
+  0.9520. Only neg-ratio 3 was marginally up; its **7-seed confirm = 0.9525 (sharp 0.023) = identical to
+  crossview 0.9525**, i.e. no real gain and slightly less sharp. Epochs are already auto-selected (Phase-A
+  best-epoch tracking picks ~10-11), so raw epoch count is not a free lever. HP space is flat at the ceiling.
+- **MAGNN intra-metapath instance encoder (arXiv:2002.01680, `--magnn-enc`):** encode the FULL
+  (p->connector->a) instance via RotatE-style relational rotation (`o_i = h_{t_i} + o_{i-1} (x) r_i`,
+  zero-init angles == mean encoder) instead of just the connector feature. 3-seed held-out **0.9520 vs
+  crossview 0.9522 (-0.0002, sharp 0.020)** -- flat/slightly worse. Adds encoder capacity but no signal, so
+  it cannot help: the bottleneck is the structurally-invisible positives (a SIGNAL gap), not encoding power.
+  Kept in-code as a documented, defensible MAGNN-faithful architecture option.
+- **Verdict:** the CNS-GNN family is board-capped ~0.9615-0.9616 (held-out ceiling ~0.9525-0.9526). New signal
+  channels (exhausted Days 6-7), SSL regularizers (Day 8, weak transfer), HP tuning, and a stronger
+  paper-grounded instance encoder all converge to the same ceiling. v20 (0.96151) is the GNN-dominant champion;
+  board #1 0.96221 appears to require a signal/model class outside this sharp-meta-path-instance family.
