@@ -1061,3 +1061,19 @@ preserves the sharp boundary that transfers. Knobs in `eval_cnsgnn.py` + mirrore
   with the channel being saturated. New best, but still **-0.0007 behind board #1 (0.96221)**.
 Next: Path 2 -- a stronger, structurally-meaningful cross-view co-contrast (2105.09111 / 2303.00995) instead
 of random dropout, to try to stack a larger sharp gain. Submissions today (2026-06-11): v20 (1/5).
+
+### Day 8 cont.: Path 2 -- HeCo cross-view co-contrast -> best held-out yet (0.9526) but transfer-capped
+Replaced v20's random connector-dropout views with a HeCo "view-mask" cross-view contrast (arXiv:2105.09111,
+`--ssl-mode crossview`): a LOCAL "schema" view (citation-overlap channel only, author channels masked) vs a
+HIGH-ORDER "meta-path" view (coauthor + co-citing-author author-CF channels, citation masked), contrasted by
+InfoNCE on the two view-masked pair embeddings. Main BCE still uses the full (unmasked) forward.
+- **7-seed honest held-out:** crossview **0.9525** (rank) / 0.9524 (logit), sharp 0.020 -- a hair above v20's
+  dropout 0.9523, still sharp-preserving. Per-objective decorrelation is real: pooling the THREE configs
+  (base `cociteauth7` + dropout `sslw5_7` + crossview `crossview7`, 21 seeds, mean-agg) hits **0.9526, sharp
+  0.021, AUC 0.9892** -- the best held-out of the whole project (+0.0008 over the no-SSL baseline).
+- **BUT the held-out -> board transfer has collapsed to ~0.1x:** v19->v20 was +0.0005 held-out for only
+  +0.00009 board. At that ratio the 0.9526 pool maps to board ~0.9615-0.9616, well short of board #1 0.96221
+  (we trail by 0.0007). The CNS-GNN family is board-capped around 0.9615-0.9616; the invisible-positive slice
+  that separates us from #1 was already proven unrecoverable by any sharp graph/CF/social/content channel.
+- Conclusion: crossview is the cleanest, strongest held-out config (kept in-code as the documented Path-2 win),
+  but the marginal board upside means a pool submission is a coin-flip near v20's 0.96151, not a path past #1.
