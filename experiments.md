@@ -1040,3 +1040,24 @@ ALREADY-VISIBLE pairs, so densification reinforces what the model already knows 
 for the truly-invisible targets (invisible precisely because nothing in a's neighbourhood -- including these new
 refs -- bridges to p). Even a near-perfect, denser graph cannot manufacture signal that isn't there. Rejected.
 **v19 (0.96142) confirmed as the ceiling from the graph-augmentation angle too.**
+
+### Day 8 (2026-06-11): v20 SUBMITTED -> public 0.96151 (NEW best; SGL contrastive aux loss) 🏆
+Board #1 moved to 0.96221 overnight; v19 = 0.96142. Two paths pursued (small v19 tweak + papers).
+The winning lever is a **SGL-style auxiliary InfoNCE loss** (arXiv:2010.10783) added to the CNS-GNN:
+each training step does two forward passes with random connector-dropout (`--ssl-drop 0.3`) to make two
+views of every pair, then an InfoNCE/NT-Xent loss (`--ssl-temp 0.2`, sub-batch 4096) pulls a pair's two
+views together. It is a representation REGULARIZER (degree/long-tail debias), not a new signal, so it
+preserves the sharp boundary that transfers. Knobs in `eval_cnsgnn.py` + mirrored into `predict_cnsgnn.py`.
+
+- **7-seed honest held-out A/B (denoised):** baseline `cociteauth7` 0.9518 (sharp 0.021) vs **SSL w=0.5
+  0.9523 (sharp 0.020), +0.0005** -- the FIRST sharp-preserving held-out gain since the co-citing-author
+  channel (every prior lever either tied or blurred). w=0.1 gave 0.9519, so w=0.5 is the operating point.
+- **Cross-objective ensemble check** (`combine_ens.py` over base7/sslw5_7/focal7): pooled best = 0.9524,
+  only +0.0001 over SSL alone (within noise) AND focal dragged sharpness to 0.026. So the clean single SSL
+  config was shipped, not the pool.
+- **v20 build:** `predict_cnsgnn.py --coauthor --cociteauthor --ssl-weight 0.5 --ens-seeds 0..6 --ens-agg
+  logit`. Phase-A val 0.9545 (epoch 11, pos-rate 0.4971). Agrees with v19 on 99.0% of test pairs (~20k flips).
+- **Public LB = 0.96151** (+0.00009 vs v19). The held-out +0.0005 transferred but only weakly -- consistent
+  with the channel being saturated. New best, but still **-0.0007 behind board #1 (0.96221)**.
+Next: Path 2 -- a stronger, structurally-meaningful cross-view co-contrast (2105.09111 / 2303.00995) instead
+of random dropout, to try to stack a larger sharp gain. Submissions today (2026-06-11): v20 (1/5).

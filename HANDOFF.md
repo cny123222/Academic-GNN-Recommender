@@ -32,10 +32,18 @@ final Kaggle evaluation. The proposal is already done in `proposal/`.
 ## 2. Current status
 
 ✅ Full modular pipeline built and runs end-to-end.
-✅ **BEST public score = 0.96142 (v19 CNS-GNN + co-citing-author channel, GNN-DOMINANT) — #1, BEATS
-the board top 0.95831 by +0.0031.** LB progression: v13 0.95472 -> v14 0.95595 -> **v19 0.96142**.
-Team name on Kaggle: `01_ChenNuoYan_ChenShiJie`. Build:
-`python tools/predict_cnsgnn.py --coauthor --cociteauthor --ens-seeds 0 1 2 --name v19_cnsgnn_cociteauthor`.
+✅ **BEST public score = 0.96151 (v20 CNS-GNN = v19 + SGL contrastive aux loss, GNN-DOMINANT).**
+LB progression: v13 0.95472 -> v14 0.95595 -> v19 0.96142 -> **v20 0.96151**. Board #1 is now
+0.96221 (we trail by 0.0007). Team name on Kaggle: `01_ChenNuoYan_ChenShiJie`. Build:
+`python tools/predict_cnsgnn.py --coauthor --cociteauthor --ssl-weight 0.5 --ens-seeds 0 1 2 3 4 5 6 --ens-agg logit --name v20_cnsgnn`.
+   - Day 8 (2026-06-11): v20 adds an **SGL-style auxiliary InfoNCE loss** (arXiv:2010.10783):
+     contrast two connector-dropout views of each pair (`--ssl-weight 0.5`), a sharp-preserving
+     regularizer against degree/long-tail bias. 7-seed honest held-out **0.9523 vs v19 0.9518
+     (+0.0005), sharpness preserved (0.020)** — first sharp-preserving gain since the co-citing-author
+     channel. A cross-objective ensemble (base+ssl+focal) added only +0.0001 (noise) and focal
+     re-introduced blur, so the clean single SSL config was shipped. Public **0.96151** (+0.00009 vs
+     v19): the held-out gain transferred but only weakly. Agrees with v19 on 99.0% of test pairs.
+     Still short of board #1 0.96221 -> Path 2 (stronger cross-view co-contrast) is the next lever.
    - Day 6 (2026-06-09): v19 adds a THIRD instance channel — **co-citing-author** (user-based-CF /
      R-HGNN inspired): connectors = other authors who reference `p` AND share >=1 reference with `a`,
      weighted by max Jaccard of their reference sets, attended by the same head as citation/coauthor.
