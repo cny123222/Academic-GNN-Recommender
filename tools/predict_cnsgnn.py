@@ -183,7 +183,7 @@ def _param_groups(model, wd, id_wd):
 
 
 def train_loop(h, model, src_tr, y_tr, epochs, lr, wd, batch, device, src_val=None, y_val=None,
-               id_wd=None, ssl_weight=0.0, ssl_temp=0.2, ssl_drop=0.3, ssl_bs=4096):
+               id_wd=None, ssl_weight=0.0, ssl_temp=0.2, ssl_drop=0.3, ssl_bs=4096, ssl_mode="dropout"):
     opt = torch.optim.Adam(_param_groups(model, wd, wd if id_wd is None else id_wd), lr=lr)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=epochs)
     yt = torch.tensor(y_tr, device=device); n = src_tr["n"]
@@ -203,13 +203,28 @@ def train_loop(h, model, src_tr, y_tr, epochs, lr, wd, batch, device, src_val=No
         for i in range(0, n, batch):
             bi = perm[i:i + batch]; opt.zero_grad()
             a_, kw_ = h.gather(src_tr, bi)
-            if ssl_weight > 0:                                  # SGL: two connector-dropout views
+            if ssl_weight > 0 and ssl_mode == "meta":           # HGCL meta-network cross-view contrast
+                logit, zm, zo, mvalid = model(*a_, **kw_, return_meta=True)
+            elif ssl_weight > 0 and ssl_mode == "crossview":    # HeCo cross-view co-contrast
+                logit = model(*a_, **kw_)
+                _, f1 = model(*a_, **kw_, return_feat=True, view="schema")
+                _, f2 = model(*a_, **kw_, return_feat=True, view="metapath")
+            elif ssl_weight > 0:                                # SGL: two connector-dropout views
                 logit, f1 = model(*a_, **kw_, return_feat=True, conn_drop=ssl_drop)
                 _, f2 = model(*a_, **kw_, return_feat=True, conn_drop=ssl_drop)
             else:
                 logit = model(*a_, **kw_)
             loss = F.binary_cross_entropy_with_logits(logit, yt[bi])
-            if ssl_weight > 0:                                  # InfoNCE on a capped sub-batch
+            if ssl_weight > 0 and ssl_mode == "meta":           # align meta-mapped aux with cite view
+                vidx = mvalid.nonzero(as_tuple=True)[0]
+                if vidx.numel() > 1:
+                    m = min(ssl_bs, vidx.numel())
+                    pick = vidx[torch.randperm(vidx.numel(), device=device)[:m]]
+                    sim = (zm[pick] @ zo[pick].t()) / ssl_temp
+                    tgt = torch.arange(m, device=device)
+                    ssl = 0.5 * (F.cross_entropy(sim, tgt) + F.cross_entropy(sim.t(), tgt))
+                    loss = loss + ssl_weight * ssl
+            elif ssl_weight > 0:                                # InfoNCE on a capped sub-batch
                 m = min(ssl_bs, f1.shape[0])
                 idx = torch.randperm(f1.shape[0], device=device)[:m]
                 z1 = F.normalize(model.ssl_proj(f1[idx]), dim=-1)
@@ -263,6 +278,10 @@ def main():
                     help="connector dropout rate used to build the two contrastive views")
     ap.add_argument("--ssl-bs", type=int, default=4096,
                     help="sub-batch size for the O(n^2) InfoNCE similarity matrix")
+    ap.add_argument("--ssl-mode", choices=["dropout", "crossview", "meta"], default="dropout",
+                    help="auxiliary SSL objective: dropout (SGL, v20), crossview (HeCo), meta (HGCL)")
+    ap.add_argument("--save-seed-scores", type=str, default=None,
+                    help="npz path to dump per-seed TEST scores + bfrac/estar (for cross-config pooling)")
     ap.add_argument("--name", type=str, default="v13_cnsgnn")
     args = ap.parse_args()
 
@@ -288,11 +307,11 @@ def main():
                         use_coauthor=args.coauthor, n_extra=n_extra, heads=args.heads,
                         learn_temp=args.learn_temp, rel_fusion=args.rel_fusion,
                         id_emb=args.id_emb, num_authors=raw.num_authors, num_papers=raw.num_papers,
-                        paper_id=args.paper_id).to(device)
+                        paper_id=args.paper_id, meta_ssl=(args.ssl_mode == "meta")).to(device)
         (bm, be, bfrac), _ = train_loop(hA, modelA, srcA, yA, args.max_epochs, args.lr, args.wd,
                                         args.batch, device, srcV, val_y, id_wd=args.id_wd,
                                         ssl_weight=args.ssl_weight, ssl_temp=args.ssl_temp,
-                                        ssl_drop=args.ssl_drop, ssl_bs=args.ssl_bs)
+                                        ssl_drop=args.ssl_drop, ssl_bs=args.ssl_bs, ssl_mode=args.ssl_mode)
         epochs_sel.append(be + 1); fracs_sel.append(bfrac); mf1s.append(bm)
         print(f"Phase A split {s}: val_mF1={bm:.4f} @ epoch={be} (train {be+1}) pos_rate={bfrac:.4f}", flush=True)
     Estar = int(np.median(epochs_sel)); bfrac = float(np.median(fracs_sel))
@@ -312,12 +331,16 @@ def main():
                        use_coauthor=args.coauthor, n_extra=n_extra, heads=args.heads,
                        learn_temp=args.learn_temp, rel_fusion=args.rel_fusion,
                        id_emb=args.id_emb, num_authors=raw.num_authors, num_papers=raw.num_papers,
-                       paper_id=args.paper_id).to(device)
+                       paper_id=args.paper_id, meta_ssl=(args.ssl_mode == "meta")).to(device)
         _, pred = train_loop(hB, model, srcB, yB, Estar, args.lr, args.wd, args.batch, device,
                              id_wd=args.id_wd, ssl_weight=args.ssl_weight, ssl_temp=args.ssl_temp,
-                             ssl_drop=args.ssl_drop, ssl_bs=args.ssl_bs)
+                             ssl_drop=args.ssl_drop, ssl_bs=args.ssl_bs, ssl_mode=args.ssl_mode)
         seed_scores.append(pred(srcT))
         print(f"  seed {sd} done", flush=True)
+    if args.save_seed_scores:
+        np.savez(args.save_seed_scores, seed_scores=np.stack(seed_scores),
+                 bfrac=np.float64(bfrac), estar=np.int64(Estar))
+        print(f"saved {len(seed_scores)} seed test-scores -> {args.save_seed_scores}", flush=True)
     ens = _agg_scores(seed_scores, args.ens_agg)
 
     thr = threshold_for_pos_rate(ens, bfrac)

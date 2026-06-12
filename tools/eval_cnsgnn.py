@@ -283,16 +283,6 @@ class CNSGNN(nn.Module):
                                           nn.Linear(hidden, 2 * hidden * meta_k))
             self.meta_act = nn.PReLU()
             self.meta_proj = nn.Linear(hidden, 64)
-        # HGCL cross-view meta-network (arXiv:2303.00995): per-pair meta-knowledge generates a
-        # personalized low-rank transform that maps the author-CF (auxiliary) view into the citation
-        # (interaction) view; an InfoNCE then aligns the transformed aux view with the citation view.
-        self.meta_ssl = meta_ssl
-        if meta_ssl:
-            self.meta_k = 8
-            self.meta_gen = nn.Sequential(nn.Linear(3 * hidden, hidden), nn.PReLU(),
-                                          nn.Linear(hidden, 2 * hidden * self.meta_k))
-            self.meta_act = nn.PReLU()
-            self.meta_proj = nn.Linear(hidden, 64)
 
     def _attend(self, val, q, mask):
         B, K, h = val.shape
