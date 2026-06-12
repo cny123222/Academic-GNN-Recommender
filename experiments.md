@@ -1095,3 +1095,10 @@ the crossview config (base 0.9525).
   channels (exhausted Days 6-7), SSL regularizers (Day 8, weak transfer), HP tuning, and a stronger
   paper-grounded instance encoder all converge to the same ceiling. v20 (0.96151) is the GNN-dominant champion;
   board #1 0.96221 appears to require a signal/model class outside this sharp-meta-path-instance family.
+| 2026-06-12 10:35 | baseline:popularity | seed=0_tune=f1 | 0.7321 | 0.7811 | 0.7761 | 1.7918 | 0.5899 |  | baseline |
+
+### Auto-screen batch 1 (2026-06-12): crossview + architecture knobs
+Honest 3-way held-out, 3-seed ens, `--batch 2048 --ssl-bs 2048`. See `outputs/auto_candidates_20260612_batch1.md`.
+| 2026-06-12 | cnsgnn | crossview+rel-fusion ens3 | 0.9482 | 0.9879 | | | | | auto-screen-2026-06-12-batch1; sharp=0.019; agg=mean |
+| 2026-06-12 | cnsgnn | crossview+learn-temp ens3 | 0.9488 | 0.9881 | | | | | auto-screen-2026-06-12-batch1; sharp=0.020; agg=mean; **best batch1** |
+| 2026-06-12 | cnsgnn | crossview+heads4 ens3 | 0.9482 | 0.9881 | | | | | auto-screen-2026-06-12-batch1; sharp=0.021; agg=logit |

@@ -183,7 +183,8 @@ def _param_groups(model, wd, id_wd):
 
 
 def train_loop(h, model, src_tr, y_tr, epochs, lr, wd, batch, device, src_val=None, y_val=None,
-               id_wd=None, ssl_weight=0.0, ssl_temp=0.2, ssl_drop=0.3, ssl_bs=4096):
+               id_wd=None, ssl_weight=0.0, ssl_mode="dropout", ssl_temp=0.2, ssl_drop=0.3,
+               ssl_bs=4096):
     opt = torch.optim.Adam(_param_groups(model, wd, wd if id_wd is None else id_wd), lr=lr)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=epochs)
     yt = torch.tensor(y_tr, device=device); n = src_tr["n"]
@@ -203,7 +204,11 @@ def train_loop(h, model, src_tr, y_tr, epochs, lr, wd, batch, device, src_val=No
         for i in range(0, n, batch):
             bi = perm[i:i + batch]; opt.zero_grad()
             a_, kw_ = h.gather(src_tr, bi)
-            if ssl_weight > 0:                                  # SGL: two connector-dropout views
+            if ssl_weight > 0 and ssl_mode == "crossview":      # HeCo cross-view co-contrast
+                logit = model(*a_, **kw_)
+                _, f1 = model(*a_, **kw_, return_feat=True, view="schema")
+                _, f2 = model(*a_, **kw_, return_feat=True, view="metapath")
+            elif ssl_weight > 0:                                # SGL: two connector-dropout views
                 logit, f1 = model(*a_, **kw_, return_feat=True, conn_drop=ssl_drop)
                 _, f2 = model(*a_, **kw_, return_feat=True, conn_drop=ssl_drop)
             else:
@@ -258,6 +263,9 @@ def main():
     ap.add_argument("--ssl-weight", type=float, default=0.0,
                     help="SGL-style auxiliary InfoNCE weight: contrast two connector-dropout views "
                          "(sharp-preserving regularizer; arXiv:2010.10783). 0 = off (v20 uses 0.5)")
+    ap.add_argument("--ssl-mode", choices=["dropout", "crossview"], default="dropout",
+                    help="dropout = two random connector-dropout views (v20). crossview = HeCo-style "
+                         "cross-view co-contrast (arXiv:2105.09111)")
     ap.add_argument("--ssl-temp", type=float, default=0.2, help="InfoNCE temperature for --ssl-weight")
     ap.add_argument("--ssl-drop", type=float, default=0.3,
                     help="connector dropout rate used to build the two contrastive views")
@@ -291,8 +299,9 @@ def main():
                         paper_id=args.paper_id).to(device)
         (bm, be, bfrac), _ = train_loop(hA, modelA, srcA, yA, args.max_epochs, args.lr, args.wd,
                                         args.batch, device, srcV, val_y, id_wd=args.id_wd,
-                                        ssl_weight=args.ssl_weight, ssl_temp=args.ssl_temp,
-                                        ssl_drop=args.ssl_drop, ssl_bs=args.ssl_bs)
+                                        ssl_weight=args.ssl_weight, ssl_mode=args.ssl_mode,
+                                        ssl_temp=args.ssl_temp, ssl_drop=args.ssl_drop,
+                                        ssl_bs=args.ssl_bs)
         epochs_sel.append(be + 1); fracs_sel.append(bfrac); mf1s.append(bm)
         print(f"Phase A split {s}: val_mF1={bm:.4f} @ epoch={be} (train {be+1}) pos_rate={bfrac:.4f}", flush=True)
     Estar = int(np.median(epochs_sel)); bfrac = float(np.median(fracs_sel))
@@ -314,7 +323,8 @@ def main():
                        id_emb=args.id_emb, num_authors=raw.num_authors, num_papers=raw.num_papers,
                        paper_id=args.paper_id).to(device)
         _, pred = train_loop(hB, model, srcB, yB, Estar, args.lr, args.wd, args.batch, device,
-                             id_wd=args.id_wd, ssl_weight=args.ssl_weight, ssl_temp=args.ssl_temp,
+                             id_wd=args.id_wd, ssl_weight=args.ssl_weight,
+                             ssl_mode=args.ssl_mode, ssl_temp=args.ssl_temp,
                              ssl_drop=args.ssl_drop, ssl_bs=args.ssl_bs)
         seed_scores.append(pred(srcT))
         print(f"  seed {sd} done", flush=True)
