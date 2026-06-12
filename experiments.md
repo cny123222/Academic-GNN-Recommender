@@ -1126,3 +1126,31 @@ pos-rate 0.4950. Sharp 0.011, changes only 0.228% of labels vs v20 (score corr 0
   (r~0.998), so each added view buys less; diversity is a real but saturating lever. Closing 0.0018+
   realistically needs a signal/model class outside the sharp meta-path-instance CNS-GNN family.
 - v21 is the new GNN-dominant champion to feature in the report.
+
+### Day 9 cont. (v22 campaign): weighted pool search + two NEW decorrelation axes
+Phase 0 (free): `combine_ens.py` gained `--search` (config-level coordinate-ascent weights, tuned on
+SELECT only) and `--greedy` (forward selection). Over all 18 existing same-split dumps the weighted
+pool tops out at TEST 0.9526-0.9527 = the v21 equal-weight pool: members are too correlated for
+weighting to help. Confirms the lever is NEW decorrelated members, not weights.
+
+New members built (honest 3-way dumps, same split):
+- **concat-fusion MAGNN** (`eval_fusion_holdout.py --dump`, h256/hd8): alone 0.9438/0.9440 (5+5 seeds)
+  but pooled with the v21 four -> **0.9539 (+0.0012, the largest pool lift so far)** -- full-graph
+  message passing is genuinely decorrelated from the meta-path-instance family.
+- **negative-sample bagging** (`--neg-seed`, NEW knob in eval/predict_cnsgnn: TRAINING negatives drawn
+  from a different RNG stream; sel/tst negatives untouched): cv_bag3/drop_bag3/meta_bag3/cv_bag3b
+  alone ~0.946-0.948, but each adds pool diversity. v21-four + cv_bag + drop_bag = **0.9544**.
+- citonly3 (citation-channel-only data view) 0.9288 alone, marginal in pool; LightGCN/BPR
+  (`eval_lightgcn_holdout.py`, d128 L3) 0.9120 alone, weight-search drops it to 0 -> both rejected.
+- Best mixed pool {v21 four + fusion5 + fusion5b + citonly3 + cv_bag3 (+drop_bag3 +meta_bag3)} =
+  **held-out 0.9554-0.9561** (greedy winner {crossview7, drop_bag3, fusion5, meta3, fusion5b} 0.9561).
+
+### Day 9 cont.: v22 SUBMITTED -> public 0.95915 (REGRESSION -0.0027 vs v21) -- transfer-bonus lesson
+v22 = full-data build of the 0.9561 greedy winner ({cv, meta, dropbag, magnn x2(10 seeds)} equal
+config-mean, `build_v22_pool.py`; MAGNN full build needed PYTORCH_CUDA_ALLOC_CONF=expandable_segments).
+Held-out +0.0034 did NOT transfer: **the ~1:1 pool-transfer rule only holds when members share the
+same held-out->public transfer BONUS.** CNS family carries ~+0.009 public bonus (0.9527 -> 0.96187);
+MAGNN transfers faithfully with NO bonus (v12: held-out 0.9443 -> public 0.944). v22 gave MAGNN 40%
+weight, dragging the pool toward the no-bonus level: 0.95915 sits almost exactly on the weighted
+interpolation. Negative result logged; MAGNN stays a held-out-only diversifier (report material), NOT
+a board member. Submissions today: v21, v22 (2/5).
