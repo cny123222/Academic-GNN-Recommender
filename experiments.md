@@ -1106,3 +1106,9 @@ Honest 3-way held-out, 3-seed ens, `--batch 2048 --ssl-bs 2048`. See `outputs/au
 ### Auto-screen batch 2 (2026-06-12)
 | 2026-06-12 | cnsgnn | crossview+ssl-w0.3 ens3 | 0.9478 | | | | | | auto-screen-2026-06-12-batch2; sharp=0.020 |
 | 2026-06-12 | cnsgnn | crossview+relfusion+learntemp ens3 | 0.9317 | | | | | | auto-screen-2026-06-12-batch2; sharp=0.031 |
+| 2026-06-12 | cnsgnn | cv_pure ens3 | 0.9317 | | | | | | auto-screen-overnight-2026-06-12; sharp=0.031 |
+| 2026-06-12 | cnsgnn | cv_sslw07 ens3 | 0.9317 | | | | | | auto-screen-overnight-2026-06-12; sharp=0.031 |
+| 2026-06-12 | cnsgnn | cv_negratio3 ens3 | 0.9317 | | | | | | auto-screen-overnight-2026-06-12; sharp=0.031 |
+| 2026-06-12 | cnsgnn | cv_ssltemp015 ens3 | 0.9317 | | | | | | auto-screen-overnight-2026-06-12; sharp=0.031 |
+| 2026-06-12 | cnsgnn | cv_crossview7_dump ens3 | 0.9317 | | | | | | auto-screen-overnight-2026-06-12; sharp=0.031 |
+| 2026-06-12 | cnsgnn | cv_sslw5_dump ens3 | 0.9317 | | | | | | auto-screen-overnight-2026-06-12; sharp=0.031 |
