@@ -202,7 +202,8 @@ class CNSGNN(nn.Module):
 
     def __init__(self, feat_dim, hidden, dropout, n_struct=0, use_coauthor=False, n_extra=None,
                  heads=1, learn_temp=False, use_conn_sim=False, use_prop=False, rel_fusion=False,
-                 id_emb=0, num_authors=0, num_papers=0, paper_id=False, magnn_enc=False):
+                 id_emb=0, num_authors=0, num_papers=0, paper_id=False, magnn_enc=False,
+                 meta_ssl=False, meta_k=8):
         super().__init__()
         if n_extra is None:
             n_extra = 1 if use_coauthor else 0
@@ -272,6 +273,26 @@ class CNSGNN(nn.Module):
         # SGL-style projection head for the auxiliary contrastive task (arXiv:2010.10783)
         self.ssl_proj = nn.Sequential(nn.Linear(n_repr * hidden + n_scal, hidden), nn.ReLU(),
                                       nn.Linear(hidden, 64))
+        # HGCL cross-view meta-network (arXiv:2303.00995): per-pair meta-knowledge
+        # [citation-view, author-CF-view, query] -> personalized low-rank transform (h->k->h) that
+        # maps the auxiliary author-CF view into the citation view, aligned by InfoNCE. Contrast-only.
+        self.meta_ssl = meta_ssl
+        self.meta_k = meta_k
+        if meta_ssl:
+            self.meta_gen = nn.Sequential(nn.Linear(3 * hidden, hidden), nn.PReLU(),
+                                          nn.Linear(hidden, 2 * hidden * meta_k))
+            self.meta_act = nn.PReLU()
+            self.meta_proj = nn.Linear(hidden, 64)
+        # HGCL cross-view meta-network (arXiv:2303.00995): per-pair meta-knowledge generates a
+        # personalized low-rank transform that maps the author-CF (auxiliary) view into the citation
+        # (interaction) view; an InfoNCE then aligns the transformed aux view with the citation view.
+        self.meta_ssl = meta_ssl
+        if meta_ssl:
+            self.meta_k = 8
+            self.meta_gen = nn.Sequential(nn.Linear(3 * hidden, hidden), nn.PReLU(),
+                                          nn.Linear(hidden, 2 * hidden * self.meta_k))
+            self.meta_act = nn.PReLU()
+            self.meta_proj = nn.Linear(hidden, 64)
 
     def _attend(self, val, q, mask):
         B, K, h = val.shape
@@ -313,7 +334,7 @@ class CNSGNN(nn.Module):
     def forward(self, p_feat, a_prof, ov_feat, ov_deg, ov_mask, count, ra_sum, struct=None,
                 co_feat=None, co_deg=None, co_mask=None, co_frac=None, extra=None,
                 a_idx=None, p_idx=None, prop_ov=None, return_feat=False, conn_drop=0.0,
-                view=None):
+                view=None, return_meta=False):
         # back-compat: a single (co_*) channel maps to one extra channel
         if extra is None:
             extra = []
@@ -378,6 +399,21 @@ class CNSGNN(nn.Module):
         scal = self.scalar_bn(scal)
         feat = torch.cat(reprs + [scal], dim=-1)
         logit = self.decoder(feat).squeeze(-1)
+        if return_meta:                                          # HGCL meta-network cross-view contrast
+            B, h, k = o_repr.shape[0], o_repr.shape[-1], self.meta_k
+            e_aux = sum(chan_reprs[1:]) if len(chan_reprs) > 1 else torch.zeros_like(o_repr)
+            if len(chan_has) > 1:
+                has_aux = torch.cat(chan_has[1:], dim=1).any(dim=1)
+            else:
+                has_aux = torch.zeros_like(has.squeeze(-1))
+            valid = has.squeeze(-1) & has_aux                    # both views present -> meaningful pair
+            g = self.meta_gen(torch.cat([o_repr, e_aux, q], dim=-1))
+            w1 = g[:, :h * k].reshape(B, h, k); w2 = g[:, h * k:].reshape(B, k, h)
+            v1 = self.meta_act(torch.bmm(e_aux.unsqueeze(1), w1))    # (B,1,k)
+            e_meta = self.meta_act(torch.bmm(v1, w2).squeeze(1))    # (B,h) personalized aux->cite
+            z_meta = F.normalize(self.meta_proj(e_meta), dim=-1)
+            z_o = F.normalize(self.meta_proj(o_repr), dim=-1)
+            return logit, z_meta, z_o, valid
         if return_feat:
             return logit, feat
         return logit
@@ -439,10 +475,12 @@ def main():
     ap.add_argument("--ssl-weight", type=float, default=0.0,
                     help="SGL-style auxiliary InfoNCE weight: contrast two connector-dropout views of "
                          "each pair (mitigates degree bias / long-tail; arXiv:2010.10783). 0 = off")
-    ap.add_argument("--ssl-mode", choices=["dropout", "crossview"], default="dropout",
+    ap.add_argument("--ssl-mode", choices=["dropout", "crossview", "meta"], default="dropout",
                     help="dropout = two random connector-dropout views (v20). crossview = HeCo-style "
                          "cross-view co-contrast (arXiv:2105.09111): a local citation-only 'schema' view "
-                         "vs a high-order author-CF 'meta-path' view, contrasted via the view-mask")
+                         "vs a high-order author-CF 'meta-path' view, contrasted via the view-mask. "
+                         "meta = HGCL meta-network (arXiv:2303.00995): per-pair personalized low-rank "
+                         "transform maps the author-CF view into the citation view, aligned by InfoNCE")
     ap.add_argument("--ssl-temp", type=float, default=0.2, help="InfoNCE temperature for --ssl-weight")
     ap.add_argument("--ssl-drop", type=float, default=0.3,
                     help="connector dropout rate used to build the two contrastive views")
@@ -678,7 +716,8 @@ def main():
                        n_extra=len(channels), heads=args.heads, learn_temp=args.learn_temp,
                        use_conn_sim=args.conn_sim, use_prop=args.prop > 0, rel_fusion=args.rel_fusion,
                        id_emb=args.id_emb, num_authors=raw.num_authors, num_papers=raw.num_papers,
-                       paper_id=args.paper_id, magnn_enc=args.magnn_enc).to(device)
+                       paper_id=args.paper_id, magnn_enc=args.magnn_enc,
+                       meta_ssl=(args.ssl_mode == "meta")).to(device)
         opt = torch.optim.Adam(_param_groups(model, args), lr=args.lr, weight_decay=args.wd)
         sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=args.epochs)
         best = (-1.0, None)
@@ -689,7 +728,9 @@ def main():
                 bi = perm[i:i + args.batch]
                 opt.zero_grad()
                 a_, kw_ = gather(bi, tr)
-                if args.ssl_weight > 0 and args.ssl_mode == "crossview":  # HeCo cross-view co-contrast
+                if args.ssl_weight > 0 and args.ssl_mode == "meta":  # HGCL meta-network cross-view contrast
+                    logit, zm, zo, mvalid = model(*a_, **kw_, return_meta=True)
+                elif args.ssl_weight > 0 and args.ssl_mode == "crossview":  # HeCo cross-view co-contrast
                     logit = model(*a_, **kw_)
                     _, f1 = model(*a_, **kw_, return_feat=True, view="schema")
                     _, f2 = model(*a_, **kw_, return_feat=True, view="metapath")
@@ -705,7 +746,16 @@ def main():
                     loss = ((1.0 - pt) ** args.focal_gamma * bce).mean()
                 else:
                     loss = F.binary_cross_entropy_with_logits(logit, tr_yt[bi])
-                if args.ssl_weight > 0:                              # InfoNCE on a capped sub-batch
+                if args.ssl_weight > 0 and args.ssl_mode == "meta":  # align meta-mapped aux with cite view
+                    vidx = mvalid.nonzero(as_tuple=True)[0]
+                    if vidx.numel() > 1:
+                        m = min(args.ssl_bs, vidx.numel())
+                        pick = vidx[torch.randperm(vidx.numel(), device=device)[:m]]
+                        sim = (zm[pick] @ zo[pick].t()) / args.ssl_temp
+                        tgt = torch.arange(m, device=device)
+                        ssl = 0.5 * (F.cross_entropy(sim, tgt) + F.cross_entropy(sim.t(), tgt))
+                        loss = loss + args.ssl_weight * ssl
+                elif args.ssl_weight > 0:                            # InfoNCE on a capped sub-batch
                     m = min(args.ssl_bs, f1.shape[0])
                     idx = torch.randperm(f1.shape[0], device=device)[:m]
                     z1 = F.normalize(model.ssl_proj(f1[idx]), dim=-1)

@@ -1095,3 +1095,22 @@ the crossview config (base 0.9525).
   channels (exhausted Days 6-7), SSL regularizers (Day 8, weak transfer), HP tuning, and a stronger
   paper-grounded instance encoder all converge to the same ceiling. v20 (0.96151) is the GNN-dominant champion;
   board #1 0.96221 appears to require a signal/model class outside this sharp-meta-path-instance family.
+
+### Day 9: HGCL meta-network cross-view contrast (`--ssl-mode meta`, arXiv:2303.00995)
+Per directive ("several people passed us -- go back to the papers and modify the model"). Implemented HGCL's
+per-pair **meta-network** idea: for each (a,p) pair we build a meta-knowledge vector `M=[cite_view, aux_view,
+query]` and use an MLP to generate a *personalized* low-rank transform that maps the author-CF auxiliary view
+into the citation interaction view, aligned to the cite view by InfoNCE. This is a learned, pair-conditioned
+cross-view transfer (vs HeCo's fixed view-masking).
+- **3-seed honest held-out: TEST_mF1 = 0.9507 / 0.9508 / 0.9499; ens(logit) 0.9510, sharp 0.020.** Standalone
+  this is BELOW crossview (0.9525) and below the 0.9522 bar, so no 7-seed meta denoise as a solo config.
+- **BUT meta is decorrelated and adds pool value.** `combine_ens` over the honest dumps:
+  - crossview7 alone 0.9525, sslw5_7 (dropout v20) 0.9523, base5 0.9471, meta3 0.9510, cociteauth7 0.9518.
+  - **Best pool = {crossview7 + sslw5_7 + base5 + meta3} = 0.9527 (mean-agg, sharp 0.021), n=22** -- the best
+    honest held-out of the whole project (+0.0001 over the prior 0.9526 pool, +0.0002 over crossview alone).
+    Adding cociteauth7 pulls it back to 0.9524 (correlated), so it is excluded.
+- **Bug fixed:** the meta InfoNCE block reused the name `sel` for its sub-batch index tensor, clobbering the
+  outer select-set `to_dev` tuple and crashing `predict` with "too many values to unpack" (renamed to `pick`).
+- **Verdict:** meta is a genuine, paper-grounded diversifier that lifts the held-out pool ceiling to 0.9527.
+  But the held-out->board transfer is still ~0.1x, so the realistic board landing remains ~0.9615-0.9616
+  (a coin-flip near v20's 0.96151), not a clear path past #1 0.96221.
