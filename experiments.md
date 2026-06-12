@@ -1171,5 +1171,11 @@ held-out 0.9544 (sharp ~0.024). **Two fixes/lessons:**
 Identical v23 pool scores thresholded to pos-rate 0.50 instead of 0.4950 (0.50% of labels flipped):
 0.96144 vs 0.96209 (-0.00065). The Phase-A median pos-rate calibration is good; the optimum is at or
 below 0.495 (slope ~ -0.13 mF1 per unit pos-rate toward 0.50). If probing further, go DOWN (e.g.
-0.490), not up. Submissions today: 4/5 used (v21, v22, v23, v23b); v23 = champion, gap to #1
-(0.96371) = 0.00162.
+0.490), not up.
+
+### Day 9 cont.: v23c probe -> 0.96201; calibration curve COMPLETE, threshold axis exhausted
+f(0.490)=0.96201, f(0.495)=0.96209, f(0.500)=0.96144 -> optimum at ~0.4925-0.495, i.e. the Phase-A
+median pos-rate IS the optimum. **No more threshold probes needed; the residual gap to #1 is pure
+ranking quality.** Submissions today: 5/5 (v21, v22, v23, v23b, v23c); v23 = champion 0.96209, gap
+to #1 (0.96371) = 0.00162. Overnight (`logs/v24_build.sh`): extending the four 3-seed full-data pool
+members to 7 seeds + a new meta_bag (neg-seed 300) member for a v24 pool candidate tomorrow.
