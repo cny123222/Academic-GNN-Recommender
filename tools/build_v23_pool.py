@@ -40,9 +40,13 @@ def main():
         fracs.append(float(d["bfrac"]))
         print(f"{tag}: {seeds.shape[0]} seeds, bfrac={float(d['bfrac']):.4f}", flush=True)
 
-    members["v20drop"] = np.load("outputs/scores/v20_cnsgnn.npy")   # dropout ensemble (prob)
+    # v20 was saved as a LOGIT-mean ensemble (range +-10); sigmoid it back to the probability
+    # scale so it does not dominate the equal-weight mean (the held-out pool analysis that this
+    # build mirrors was done entirely on probabilities).
+    v20 = np.load("outputs/scores/v20_cnsgnn.npy")
+    members["v20drop"] = 1.0 / (1.0 + np.exp(-v20))
     fracs.append(0.4971)                              # v20 build pos_rate
-    print("v20drop: ensemble, bfrac=0.4971", flush=True)
+    print("v20drop: ensemble (logit->prob), bfrac=0.4971", flush=True)
 
     lens = {k: len(v) for k, v in members.items()}
     assert len(set(lens.values())) == 1, f"length mismatch: {lens}"

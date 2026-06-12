@@ -1154,3 +1154,22 @@ MAGNN transfers faithfully with NO bonus (v12: held-out 0.9443 -> public 0.944).
 weight, dragging the pool toward the no-bonus level: 0.95915 sits almost exactly on the weighted
 interpolation. Negative result logged; MAGNN stays a held-out-only diversifier (report material), NOT
 a board member. Submissions today: v21, v22 (2/5).
+
+### Day 9 cont.: v23 SUBMITTED -> public 0.96209 (NEW BEST, +0.00022 vs v21) 🏆
+v23 = CNS-only pool {base + crossview + meta + cv_bag(neg-seed 100) + drop_bag(neg-seed 200) +
+v20-dropout}, all built with the v21-validated Phase-A/B protocol (`build_v23_pool.py`); honest
+held-out 0.9544 (sharp ~0.024). **Two fixes/lessons:**
+- **v21 latent bug found & fixed:** `outputs/scores/v20_cnsgnn.npy` is a LOGIT-mean (range +-13)
+  while the other pool members are probabilities (0-1) -- in v21's equal-weight mean the v20 member
+  dominated everything (v21 vs v20 label agreement 99.77%!). v23 sigmoids it back to prob scale;
+  label flips vs v21 went from 0.05% (bugged scale) to 0.41% (real diversity expressed).
+- **Transfer reality-check:** held-out +0.0017 -> board +0.00022 (~0.13x), NOT the 1:1 of the v21
+  legend. Same-family diversity transfers weakly; v21's +0.00036 was apparently mostly the (tiny)
+  perturbation it added to v20. The CNS family is board-capped ~0.9621 by pooling alone.
+
+### Day 9 cont.: v23b calibration probe -> public 0.96144 (pos-rate 0.50 is WORSE than 0.4950)
+Identical v23 pool scores thresholded to pos-rate 0.50 instead of 0.4950 (0.50% of labels flipped):
+0.96144 vs 0.96209 (-0.00065). The Phase-A median pos-rate calibration is good; the optimum is at or
+below 0.495 (slope ~ -0.13 mF1 per unit pos-rate toward 0.50). If probing further, go DOWN (e.g.
+0.490), not up. Submissions today: 4/5 used (v21, v22, v23, v23b); v23 = champion, gap to #1
+(0.96371) = 0.00162.
