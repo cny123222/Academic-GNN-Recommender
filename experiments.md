@@ -1102,3 +1102,7 @@ Honest 3-way held-out, 3-seed ens, `--batch 2048 --ssl-bs 2048`. See `outputs/au
 | 2026-06-12 | cnsgnn | crossview+rel-fusion ens3 | 0.9482 | 0.9879 | | | | | auto-screen-2026-06-12-batch1; sharp=0.019; agg=mean |
 | 2026-06-12 | cnsgnn | crossview+learn-temp ens3 | 0.9488 | 0.9881 | | | | | auto-screen-2026-06-12-batch1; sharp=0.020; agg=mean; **best batch1** |
 | 2026-06-12 | cnsgnn | crossview+heads4 ens3 | 0.9482 | 0.9881 | | | | | auto-screen-2026-06-12-batch1; sharp=0.021; agg=logit |
+
+### Auto-screen batch 2 (2026-06-12)
+| 2026-06-12 | cnsgnn | crossview+ssl-w0.3 ens3 | 0.9478 | | | | | | auto-screen-2026-06-12-batch2; sharp=0.020 |
+| 2026-06-12 | cnsgnn | crossview+relfusion+learntemp ens3 | 0.9317 | | | | | | auto-screen-2026-06-12-batch2; sharp=0.031 |
