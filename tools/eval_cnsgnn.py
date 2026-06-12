@@ -482,7 +482,18 @@ def main():
                     help="also add a paper ID embedding (warm via zero-init for cold papers)")
     ap.add_argument("--id-wd", type=float, default=None,
                     help="weight decay for the ID embeddings (defaults to --wd)")
+    ap.add_argument("--k-overlap", type=int, default=None,
+                    help="override the citation-connector cap K (default 24); a different data view "
+                         "for pool diversity (smaller K = only the most informative connectors)")
+    ap.add_argument("--neg-seed", type=int, default=None,
+                    help="separate RNG seed for the TRAINING negatives only (bagging member for the "
+                         "diverse pool); select/test negatives are untouched so dumps stay comparable")
     args = ap.parse_args()
+
+    if args.k_overlap is not None:
+        global K
+        K = args.k_overlap
+        print(f"connector cap K overridden -> {K}", flush=True)
 
     cfg = config.Config(seed=0); config.set_seed(0)
     device = cfg.resolved_device()
@@ -564,6 +575,9 @@ def main():
 
     sampler = NegativeSampler(raw, raw.train_refs, seed=cfg.seed)
     sel_neg = sampler.sample_random(sel_pos[:, 0]); tst_neg = sampler.sample_random(tst_pos[:, 0])
+    if args.neg_seed is not None:                       # bagging: resample TRAINING negatives only
+        sampler = NegativeSampler(raw, raw.train_refs, seed=args.neg_seed)
+        print(f"training negatives resampled with neg_seed={args.neg_seed}", flush=True)
     anchor = np.repeat(train_pos[:, 0], args.neg_ratio)
     if args.hard_neg_frac > 0:                              # mix structurally-hard training negatives
         nh = int(round(len(anchor) * args.hard_neg_frac))

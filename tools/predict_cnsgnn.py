@@ -54,12 +54,15 @@ class Harness:
     """Holds the precomputed graph + feature pipeline for one set of support refs."""
 
     def __init__(self, raw, sup_refs, device, neg_ratio, seed, use_coauthor=False,
-                 use_cociteauthor=False, id_emb=0):
+                 use_cociteauthor=False, id_emb=0, neg_seed=None):
         self.raw = raw; self.device = device; self.neg_ratio = neg_ratio
         self.use_coauthor = use_coauthor
         self.use_cociteauthor = use_cociteauthor
         self.id_emb = id_emb
         self.sampler = NegativeSampler(raw, raw.train_refs, seed=seed)
+        # bagging member: TRAINING negatives drawn from a separate stream (val negs untouched)
+        self.tr_sampler = (NegativeSampler(raw, raw.train_refs, seed=neg_seed)
+                           if neg_seed is not None else self.sampler)
         a2p = defaultdict(set)
         for a, p in sup_refs:
             a2p[int(a)].add(int(p))
@@ -153,7 +156,7 @@ class Harness:
 
     def make_train(self, sup_refs):
         anchor = np.repeat(sup_refs[:, 0], self.neg_ratio)
-        neg = self.sampler.sample_random(anchor)
+        neg = self.tr_sampler.sample_random(anchor)
         pairs = np.concatenate([sup_refs, neg])
         y = np.r_[np.ones(len(sup_refs)), np.zeros(len(neg))].astype(np.float32)
         return pairs, y
@@ -282,6 +285,9 @@ def main():
                     help="auxiliary SSL objective: dropout (SGL, v20), crossview (HeCo), meta (HGCL)")
     ap.add_argument("--save-seed-scores", type=str, default=None,
                     help="npz path to dump per-seed TEST scores + bfrac/estar (for cross-config pooling)")
+    ap.add_argument("--neg-seed", type=int, default=None,
+                    help="separate RNG seed for the TRAINING negatives (bagging member for the "
+                         "diverse pool); val negatives keep the default stream")
     ap.add_argument("--name", type=str, default="v13_cnsgnn")
     args = ap.parse_args()
 
@@ -296,7 +302,7 @@ def main():
     for s in range(args.select_splits):
         sup, val = per_author_split(raw.train_refs, frac_val=0.1, seed=s)
         hA = Harness(raw, sup, device, args.neg_ratio, cfg.seed + s, use_coauthor=args.coauthor,
-                     use_cociteauthor=args.cociteauthor, id_emb=args.id_emb)
+                     use_cociteauthor=args.cociteauthor, id_emb=args.id_emb, neg_seed=args.neg_seed)
         tr_pairs, tr_y = hA.make_train(sup); hA.fit_norm(tr_pairs)
         val_neg = hA.sampler.sample_random(val[:, 0])
         val_pairs = np.concatenate([val, val_neg]); val_y = np.r_[np.ones(len(val)), np.zeros(len(val_neg))]
@@ -320,7 +326,7 @@ def main():
 
     # ---- Phase B: refit on ALL refs for Estar epochs, predict test, threshold to bfrac ----
     hB = Harness(raw, raw.train_refs, device, args.neg_ratio, cfg.seed, use_coauthor=args.coauthor,
-                 use_cociteauthor=args.cociteauthor, id_emb=args.id_emb)
+                 use_cociteauthor=args.cociteauthor, id_emb=args.id_emb, neg_seed=args.neg_seed)
     tr_pairs_b, tr_y_b = hB.make_train(raw.train_refs); hB.fit_norm(tr_pairs_b)
     srcB, yB = hB.pack(tr_pairs_b), tr_y_b
     srcT = hB.pack(test_pairs)

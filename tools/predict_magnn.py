@@ -68,6 +68,10 @@ def main():
     ap.add_argument("--frac", type=float, default=0.48)
     ap.add_argument("--name", type=str, default="magnn_gnn")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--ens-seeds", type=int, nargs="+", default=None,
+                    help="train one model per seed and average probabilities (overrides --seed)")
+    ap.add_argument("--save-seed-scores", type=str, default=None,
+                    help="save per-seed test probabilities to this npz (build_v22_pool.py member)")
     args = ap.parse_args()
 
     cfg = config.Config(seed=args.seed)
@@ -103,43 +107,56 @@ def main():
         te_ft = torch.as_tensor(norm(fmat(test_pairs)), dtype=torch.float, device=device)
         extra_dim = len(FEATS)
 
-    model = MetapathGNN(
-        num_authors=raw.num_authors, num_papers=raw.num_papers,
-        paper_in_dim=raw.feat_dim, hidden=args.hidden, out_dim=args.hidden,
-        author_in_dim=256, cite_hops=args.cite_hops, heads=args.heads,
-        dropout=args.dropout, use_degree=True, use_coauthor=args.coauthor,
-        l2_normalize=args.l2norm, author_feat_init=_author_feat_init(raw, train_pos),
-        extra_feat_dim=extra_dim, feat_residual=residual,
-        feat_init_weights=INIT_W if residual else None,
-    ).to(device)
-
-    opt = torch.optim.Adam(model.parameters(), lr=args.lr, weight_decay=args.wd)
-    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=args.epochs)
     tr_edge = _edge(train_pairs, device)
     tr_yt = torch.as_tensor(train_y, dtype=torch.float, device=device)
+    seeds = args.ens_seeds if args.ens_seeds is not None else [args.seed]
+    author_feat = _author_feat_init(raw, train_pos)
 
-    print(f"training {args.epochs} epochs on FULL graph (train_pairs={len(train_pairs)}, "
-          f"coauthor={args.coauthor}, fusion={args.fusion})")
-    for ep in range(args.epochs):
-        model.train(); opt.zero_grad()
-        z = model.encode(data)
-        loss = F.binary_cross_entropy_with_logits(model.score(z, tr_edge, extra_feat=tr_ft), tr_yt)
-        loss.backward()
-        torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-        opt.step(); sched.step()
-        if ep % 25 == 0 or ep == args.epochs - 1:
-            print(f"  ep {ep:03d} loss={loss.item():.4f}")
+    seed_scores = []
+    for sd in seeds:
+        config.set_seed(sd)
+        model = MetapathGNN(
+            num_authors=raw.num_authors, num_papers=raw.num_papers,
+            paper_in_dim=raw.feat_dim, hidden=args.hidden, out_dim=args.hidden,
+            author_in_dim=256, cite_hops=args.cite_hops, heads=args.heads,
+            dropout=args.dropout, use_degree=True, use_coauthor=args.coauthor,
+            l2_normalize=args.l2norm, author_feat_init=author_feat,
+            extra_feat_dim=extra_dim, feat_residual=residual,
+            feat_init_weights=INIT_W if residual else None,
+        ).to(device)
 
-    model.eval()
-    with torch.no_grad():
-        z = model.encode(data)
-        scores = np.zeros(len(test_pairs))
-        bs = 200000
-        for i in range(0, len(test_pairs), bs):
-            pe = _edge(test_pairs[i:i + bs], device)
-            ef = te_ft[i:i + bs] if te_ft is not None else None
-            scores[i:i + bs] = torch.sigmoid(model.score(z, pe, extra_feat=ef)).cpu().numpy()
+        opt = torch.optim.Adam(model.parameters(), lr=args.lr, weight_decay=args.wd)
+        sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=args.epochs)
 
+        print(f"seed {sd}: training {args.epochs} epochs on FULL graph (train_pairs={len(train_pairs)}, "
+              f"coauthor={args.coauthor}, fusion={args.fusion})", flush=True)
+        for ep in range(args.epochs):
+            model.train(); opt.zero_grad()
+            z = model.encode(data)
+            loss = F.binary_cross_entropy_with_logits(model.score(z, tr_edge, extra_feat=tr_ft), tr_yt)
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+            opt.step(); sched.step()
+            if ep % 50 == 0 or ep == args.epochs - 1:
+                print(f"  ep {ep:03d} loss={loss.item():.4f}", flush=True)
+
+        model.eval()
+        with torch.no_grad():
+            z = model.encode(data)
+            sc = np.zeros(len(test_pairs))
+            bs = 200000
+            for i in range(0, len(test_pairs), bs):
+                pe = _edge(test_pairs[i:i + bs], device)
+                ef = te_ft[i:i + bs] if te_ft is not None else None
+                sc[i:i + bs] = torch.sigmoid(model.score(z, pe, extra_feat=ef)).cpu().numpy()
+        seed_scores.append(sc)
+        del model
+        torch.cuda.empty_cache()
+
+    scores = np.mean(seed_scores, axis=0)
+    if args.save_seed_scores:
+        np.savez(args.save_seed_scores, seed_scores=np.stack(seed_scores), bfrac=args.frac)
+        print(f"saved {len(seed_scores)} seed scores -> {args.save_seed_scores}", flush=True)
     thr = threshold_for_pos_rate(scores, args.frac)
     pred = (scores >= thr).astype(np.int64)
     save_scores(args.name, scores)

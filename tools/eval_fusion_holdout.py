@@ -94,6 +94,9 @@ def main():
     ap.add_argument("--ssl-tau", type=float, default=0.2)
     # NodeDup cold-start augmentation (0 -> off): twin authors with 1..tau refs
     ap.add_argument("--nodedup-tau", type=int, default=0)
+    ap.add_argument("--dump", type=str, default=None,
+                    help="save per-seed select/test probabilities to logs/<dump>.npz "
+                         "(combine_ens.py-compatible; same split as eval_cnsgnn dumps)")
     args = ap.parse_args()
 
     cfg = config.Config(seed=args.split_seed)
@@ -143,6 +146,7 @@ def main():
     sel_edge = _edge(sel_pairs, device); tst_edge = _edge(tst_pairs, device)
 
     ens_tst = np.zeros(len(tst_pairs))
+    sel_list, tst_list = [], []
     for sd in args.ens_seeds:
         config.set_seed(sd)
         model = MetapathGNN(
@@ -174,7 +178,12 @@ def main():
         print(f"  seed {sd}: select_mF1={best[0]:.4f} TEST_mF1={macro(tst_y, tst_s, thr):.4f} "
               f"test_auc={ranking_metrics(tst_y, tst_s)['roc_auc']:.4f}")
         ens_tst += tst_s
+        sel_list.append(sel_s.copy()); tst_list.append(tst_s.copy())
     ens_tst /= len(args.ens_seeds)
+    if args.dump:
+        np.savez(f"logs/{args.dump}.npz", sel=np.stack(sel_list), tst=np.stack(tst_list),
+                 sel_y=sel_y, tst_y=tst_y)
+        print(f"dumped {len(sel_list)} seeds -> logs/{args.dump}.npz")
     # ensemble: pick threshold on test's own best (upper bound) AND via blend-thr proxy
     thr_e = _best_macro_f1_threshold(tst_y, ens_tst).threshold
     print(f"\nENSEMBLE({len(args.ens_seeds)}) TEST_mF1(best-thr)={macro(tst_y, ens_tst, thr_e):.4f} "
