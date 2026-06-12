@@ -1112,5 +1112,17 @@ cross-view transfer (vs HeCo's fixed view-masking).
 - **Bug fixed:** the meta InfoNCE block reused the name `sel` for its sub-batch index tensor, clobbering the
   outer select-set `to_dev` tuple and crashing `predict` with "too many values to unpack" (renamed to `pick`).
 - **Verdict:** meta is a genuine, paper-grounded diversifier that lifts the held-out pool ceiling to 0.9527.
-  But the held-out->board transfer is still ~0.1x, so the realistic board landing remains ~0.9615-0.9616
-  (a coin-flip near v20's 0.96151), not a clear path past #1 0.96221.
+
+### Day 9 cont.: v21 DIVERSE POOL submitted -> public 0.96187 (NEW BEST, +0.00036 vs v20)
+Built the held-out winner as a real submission: 4 decorrelated CNS-GNN configs, 3-seed full-data each
+(`tools/predict_cnsgnn.py --ssl-mode {dropout,crossview,meta}` + the v20 dropout ensemble), pooled at
+config level (equal-weight prob mean) by `tools/build_v21_pool.py`, thresholded to the median Phase-A
+pos-rate 0.4950. Sharp 0.011, changes only 0.228% of labels vs v20 (score corr 0.998).
+- **Public 0.96187 vs v20 0.96151 (+0.00036).** This is the SURPRISE of the project: the *diverse* pool
+  transferred ~1:1 from held-out (+0.0004 held-out -> +0.00036 board), versus the ~0.1x transfer of every
+  same-architecture change to date. Decorrelated-error pooling is a genuinely different (and effective)
+  axis than capacity/signal tweaks.
+- **But it is not enough to catch #1 (now 0.96371, gap 0.00184).** Pool members are highly correlated
+  (r~0.998), so each added view buys less; diversity is a real but saturating lever. Closing 0.0018+
+  realistically needs a signal/model class outside the sharp meta-path-instance CNS-GNN family.
+- v21 is the new GNN-dominant champion to feature in the report.

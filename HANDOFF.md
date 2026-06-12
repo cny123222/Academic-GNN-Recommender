@@ -32,10 +32,22 @@ final Kaggle evaluation. The proposal is already done in `proposal/`.
 ## 2. Current status
 
 ✅ Full modular pipeline built and runs end-to-end.
-✅ **BEST public score = 0.96151 (v20 CNS-GNN = v19 + SGL contrastive aux loss, GNN-DOMINANT).**
-LB progression: v13 0.95472 -> v14 0.95595 -> v19 0.96142 -> **v20 0.96151**. Board #1 is now
-0.96221 (we trail by 0.0007). Team name on Kaggle: `01_ChenNuoYan_ChenShiJie`. Build:
-`python tools/predict_cnsgnn.py --coauthor --cociteauthor --ssl-weight 0.5 --ens-seeds 0 1 2 3 4 5 6 --ens-agg logit --name v20_cnsgnn`.
+✅ **BEST public score = 0.96187 (v21 = DIVERSE 4-config pool, GNN-DOMINANT).**
+LB progression: v13 0.95472 -> v14 0.95595 -> v19 0.96142 -> v20 0.96151 -> **v21 0.96187**. Board #1
+is now 0.96371 (we trail by 0.00184; ~4 groups ahead). Team: `01_ChenNuoYan_ChenShiJie`.
+   - Day 9 (2026-06-12): **v21 = equal-weight pool of 4 decorrelated CNS-GNN configs**:
+     base (no SSL) + crossview (HeCo cross-view, arXiv:2105.09111) + meta (HGCL meta-network,
+     arXiv:2303.00995) + v20-dropout (SGL). Each new config = 3-seed Phase-A/B full-data build
+     (`tools/predict_cnsgnn.py --ssl-mode {dropout,crossview,meta}`); pooled by
+     `tools/build_v21_pool.py` (config-level prob mean, threshold to median pos-rate 0.4950).
+     Honest held-out **0.9527 (sharp 0.011)** — project best, found via `combine_ens` (meta alone
+     is only 0.9510 but is DECORRELATED and lifts the pool). Public **0.96187 (+0.00036 vs v20)**.
+     KEY FINDING: a *diverse* pool transferred ~1:1 (held-out +0.0004 -> board +0.00036), MUCH
+     better than the ~0.1x ratio of same-architecture tweaks. Diversity is a real lever; but each
+     extra member gives diminishing returns, so the 0.00184 gap to #1 likely needs a new
+     signal/model class, not more pooling. Rebuild: run the 3 builds in `logs/pool_build.sh`
+     (saves `logs/pool_{base,cv,meta}.npz`) then `python tools/build_v21_pool.py`.
+   - Day 8 (2026-06-11): v20 (prior champion 0.96151): `python tools/predict_cnsgnn.py --coauthor --cociteauthor --ssl-weight 0.5 --ens-seeds 0 1 2 3 4 5 6 --ens-agg logit --name v20_cnsgnn`.
    - Day 8 (2026-06-11): v20 adds an **SGL-style auxiliary InfoNCE loss** (arXiv:2010.10783):
      contrast two connector-dropout views of each pair (`--ssl-weight 0.5`), a sharp-preserving
      regularizer against degree/long-tail bias. 7-seed honest held-out **0.9523 vs v19 0.9518
