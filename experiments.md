@@ -1351,3 +1351,9 @@ semknn-family pool (sem10+sem20) = 0.9529 (mutually decorrelated). Deployed --se
 0.9994 (differs on ~1200/2.047M labels), sharp 0.019, pos_rate 0.4952. Conservative low-risk candidate:
 keeps the v23 base, lets the cold-start member flip only the rescued disconnected pairs. Awaiting
 submission approval.
+
+**SUBMITTED v25 -> board 0.96216 (NEW BEST, +0.00007 vs v23 0.96209).** First positive board
+transfer of the campaign. At 1/7 weight the cold-start (semantic-kNN) axis moves the board net-positive
+with zero negative transfer -- confirms the axis is real and **up-weightable**. Gap to top (0.96390)
+now ~0.0017. Next play: deploy more semknn members (K=10, multi-K) / up-weight the cold-start axis in
+the pool to amplify the confirmed signal.
