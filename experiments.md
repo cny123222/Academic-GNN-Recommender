@@ -1261,3 +1261,38 @@ restructuring, or more pool members -- all confirmed empirically. Code for all f
 Honest assessment: closing the gap needs a fundamentally different model class (historically MAGNN-style
 full-graph GNNs underperformed at 0.944) or information we do not have. Submissions today: 0/5 (refused
 to spend a submission on noise-level / regression-risk changes).
+
+### Day 11 evidence-driven: WHERE do the errors live? + connectivity-gated content -- NEGATIVE
+First did a real error-structure diagnostic instead of more blind tickets (`tools/diag_error_buckets.py`,
+champion cv_ref held-out, thr=0.0389):
+| bucket | n | pos_rate | AUC | err% | share of all errors |
+|---|---|---|---|---|---|
+| CONNECTED (>=1 connector) | 84883 (62%) | 0.78 | 0.9779 | 5.97% | **77.4%** |
+| DISCONNECTED (empty every channel) | 51701 (38%) | 0.04 | 0.9289 | 2.87% | 22.6% |
+| connected, conn in [1] | 10962 | 0.21 | 0.9345 | 9.6% | -- |
+| connected, conn in [2,3] | 10801 | **0.51** | 0.9445 | **12.6%** | -- |
+| connected, conn in [4,7] | 12667 | 0.78 | 0.9507 | 9.4% | -- |
+| connected, conn in [8+] | 50453 | 0.96 | 0.9541 | 2.9% | -- |
+**Finding:** the residual gap is the THIN-EVIDENCE connected region (1-3 connectors, ~near-50% pos rate);
+high-connector pairs are nearly solved. Disconnected positives are a small, mostly-unrecoverable tail.
+
+Hypothesis: content similarity could disambiguate thin-evidence pairs; the historical global `--featsim`
+failure was only because content lifts the 97% disconnected negatives. So built a CONNECTIVITY-GATED
+content scalar (`--featsim-gated`: feat_sim_max masked to 0 on disconnected pairs). Champion + gated
+content, 3 seeds vs cv_ref 0.9522:
+| config | single (3-seed) | conn[1] AUC | conn[2,3] AUC/err | sharp | pool-on-v23 |
+|---|---|---|---|---|---|
+| cv_ref | 0.9525 | 0.9345 | 0.9445 / 12.6% | 0.020 | 0.9544 |
+| cv_fsgated | **0.9413** | **0.8975** | **0.9268 / 15.2%** | 0.040 | 0.9543 |
+**Decisively negative (-0.011, and WORSE on the targeted region).** Mechanism proven: content similarity
+is ANTI-correlated with truth in the connected region -- topically-similar-but-unreferenced papers are
+exactly the hard negatives, so content raises their scores and blurs the boundary (sharp 0.02->0.04).
+This is the definitive reason content was always weight-0, and it is harmful even gated.
+
+**Day 11 conclusion (evidence-backed ceiling):** (1) all raw data is already used -- only citation graph,
+author refs, coauthor graph, 512-d paper features exist (no years/venues/titles). (2) The residual errors
+are genuinely-ambiguous thin-evidence pairs where the structural signal is already near-fully extracted
+(AUC 0.944 on a pos=0.51 bucket) and the ONLY unused signal (content) is actively misleading there.
+(3) Capacity/HP/channels/fusion/scalars/pool/threshold all exhausted across Days 1-11. The +0.0018 gap to
+#1 most likely reflects information we do not have (e.g. raw text behind the 512-d features). Code kept
+behind `--featsim-gated`. Submissions today: 0/5.

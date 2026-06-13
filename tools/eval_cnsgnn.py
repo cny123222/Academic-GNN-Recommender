@@ -509,6 +509,11 @@ def main():
                     help="add the co-citation instance channel (papers citing both p and a's refs)")
     ap.add_argument("--featsim", action="store_true",
                     help="append feat_sim_max (max content sim to a's refs) to the struct scalars")
+    ap.add_argument("--featsim-gated", action="store_true",
+                    help="append a CONNECTIVITY-GATED content scalar = feat_sim_max masked to 0 on "
+                         "disconnected pairs (empty connector set on every channel). Targets the hard "
+                         "thin-evidence connected region (1-3 connectors) without lifting the 97%% "
+                         "disconnected negatives that sank the global --featsim. Needs --struct-scalars.")
     ap.add_argument("--extra-feats", nargs="*", default=[],
                     help="extra structural baselines to append as decoder scalars (e.g. metapath_aa)")
     ap.add_argument("--prop", type=int, default=0,
@@ -745,6 +750,30 @@ def main():
     trf = fmat(tr_pairs); lo = trf.min(0); hi = trf.max(0); rng = np.where(hi > lo, hi - lo, 1.0)
     nrm = lambda m: np.clip((m - lo) / rng, 0, 1)
     tr_sf = nrm(trf); sel_sf = nrm(fmat(sel_pairs)); tst_sf = nrm(fmat(tst_pairs))
+    if args.featsim_gated:
+        # connectivity-gated content scalar: feat_sim_max, min-max normed on train, ZEROED on
+        # disconnected pairs so it can only disambiguate the connected (thin-evidence) region.
+        fsm = BASELINES["feat_sim_max"]().fit(raw, train_pos)
+        ovc = {"tr": tr_cnt, "sel": sel_cnt, "tst": tst_cnt}
+
+        def _conn_mask(nm):
+            m = ovc[nm] > 0
+            for ch in channels:
+                m = m | (ch["ids"][nm][:, 0] >= 0)
+            return m.astype(np.float64)
+
+        fs_tr = np.asarray(fsm.score(tr_pairs), dtype=np.float64)
+        fmin = float(fs_tr.min()); fmax = float(fs_tr.max())
+        frng = (fmax - fmin) if fmax > fmin else 1.0
+
+        def _gated(pr, nm):
+            fs = np.clip((np.asarray(fsm.score(pr), dtype=np.float64) - fmin) / frng, 0, 1)
+            return (fs * _conn_mask(nm))[:, None]
+
+        tr_sf = np.hstack([tr_sf, _gated(tr_pairs, "tr")])
+        sel_sf = np.hstack([sel_sf, _gated(sel_pairs, "sel")])
+        tst_sf = np.hstack([tst_sf, _gated(tst_pairs, "tst")])
+        print(f"featsim-gated: +1 content scalar, connected frac tr={_conn_mask('tr').mean():.3f}", flush=True)
     # reference blend uses ONLY the 3 FEATS with INIT_W (independent of scalar set)
     bl = blendmat(tr_pairs); blo = bl.min(0); bhi = bl.max(0); brng = np.where(bhi > blo, bhi - blo, 1.0)
     bnrm = lambda m: np.clip((blendmat(m) - blo) / brng, 0, 1)
