@@ -142,6 +142,46 @@ def build_cociteauthor(pairs, a2p, p2a, max_cand=500):
     return ids, cnt, maxj
 
 
+def build_corefpaper(pairs, a2p, p2a, max_cand=500):
+    """Paper co-reference HYPERGRAPH instances (EFBH / CHCLA group co-occurrence). Hyperedge =
+    an author, members = the papers they reference; two papers "co-occur" when some author
+    references both. For (a,p): connectors = papers q in refs(a) (q != p) that co-occur with p,
+    i.e. some author a2 (referencing p) ALSO references q, kept by LARGEST co-reference count
+    (#such authors). This captures reading-list CLIQUE structure -- "p sits in the same group of
+    papers as q, and a already reads q" -- an error geometry the single citation-EDGE overlap
+    channel misses (co-reference is not a citation edge). Leak-safe: refs/co-refs are TRAIN-only,
+    the connector never equals the target p. Same per-pair cost as build_cociteauthor (Ra & R2
+    over the capped citers of p), so the build stays fast; naturally empty -> low score (sharp).
+    """
+    ids = np.full((len(pairs), KC), -1, dtype=np.int64)
+    cnt = np.zeros(len(pairs), dtype=np.float32)
+    strg = np.zeros(len(pairs), dtype=np.float32)             # log1p(max co-reference count)
+    for i, (a, p) in enumerate(pairs):
+        a = int(a); p = int(p)
+        Ra = a2p.get(a)
+        cand = p2a.get(p)                                     # authors referencing p (hyperedge p)
+        if Ra is None or cand is None:
+            continue
+        if len(cand) > max_cand:
+            cand = cand[:max_cand]
+        coref = defaultdict(int)
+        for a2 in cand:
+            if a2 == a:
+                continue
+            R2 = a2p.get(a2)
+            if not R2:
+                continue
+            for q in (Ra & R2):                               # papers a and a2 both reference
+                if q != p:
+                    coref[q] += 1                             # one more author co-references q with p
+        cnt[i] = len(coref)
+        if coref:
+            top = sorted(coref.items(), key=lambda t: -t[1])[:KC]
+            strg[i] = float(np.log1p(top[0][1]))
+            ids[i, :len(top)] = [q for q, _ in top]
+    return ids, cnt, strg
+
+
 def build_twohop(pairs, a2p, p2p, cite_deg):
     """A-ref-P-cite-P-cite-P bridges: connector m is a citation-neighbor of p that is ALSO a
     citation-neighbor of some ref of a, but is NOT itself a ref of a (so it is orthogonal to the
@@ -203,7 +243,7 @@ class CNSGNN(nn.Module):
     def __init__(self, feat_dim, hidden, dropout, n_struct=0, use_coauthor=False, n_extra=None,
                  heads=1, learn_temp=False, use_conn_sim=False, use_prop=False, rel_fusion=False,
                  id_emb=0, num_authors=0, num_papers=0, paper_id=False, magnn_enc=False,
-                 meta_ssl=False, meta_k=8):
+                 meta_ssl=False, meta_k=8, rel_attn_bias=False):
         super().__init__()
         if n_extra is None:
             n_extra = 1 if use_coauthor else 0
@@ -238,6 +278,14 @@ class CNSGNN(nn.Module):
             self.rel_emb = nn.Parameter(torch.randn(n_rel, hidden) * 0.1)
             self.sem_w1 = nn.Linear(hidden, hidden)
             self.sem_w2 = nn.Linear(hidden, 1, bias=False)
+        # HINormer-style relation-typed attention (arXiv:2302.11329): give each channel its own
+        # learnable query OFFSET so the within-channel connector attention is relation-aware (the
+        # offset interacts multiplicatively with connector values, so it is NOT a softmax no-op).
+        # Zero-init -> starts identical to the shared query (safe). Only used when not rel_fusion
+        # (which already has per-relation queries via rel_q).
+        self.rel_attn_bias = rel_attn_bias and not rel_fusion
+        if self.rel_attn_bias:
+            self.rel_qbias = nn.Parameter(torch.zeros(n_rel, hidden))
         # per-connector content similarity to (p, a) as an extra value bias (per-instance, safe)
         self.use_conn_sim = use_conn_sim
         if use_conn_sim:
@@ -342,7 +390,12 @@ class CNSGNN(nn.Module):
         za = F.normalize(self.proj(a_prof), dim=-1)
         qcat = torch.cat([zp, za], dim=-1)
         q = self.q_lin(qcat)                                     # (B,h) shared query
-        chan_query = lambda idx: self.rel_q[idx](qcat) if self.rel_fusion else q
+        if self.rel_fusion:
+            chan_query = lambda idx: self.rel_q[idx](qcat)
+        elif self.rel_attn_bias:
+            chan_query = lambda idx: q + self.rel_qbias[idx]     # relation-typed query offset
+        else:
+            chan_query = lambda idx: q
         pp = self.proj(p_feat) if self.magnn_enc else None       # unnormalized endpoint projections
         pa = self.proj(a_prof) if self.magnn_enc else None
         if self.magnn_enc:                                       # MAGNN full-instance encoding
@@ -435,6 +488,10 @@ def main():
     ap.add_argument("--rel-fusion", action="store_true",
                     help="R-HGNN-style cross-relation fusion: relation-specific queries + relation-emb "
                          "guided semantic attention across citation/coauthor channels (sharp-preserving)")
+    ap.add_argument("--rel-attn-bias", action="store_true",
+                    help="HINormer-style relation-typed attention (arXiv:2302.11329): per-channel "
+                         "learnable query offset so connector attention is relation-aware. Zero-init "
+                         "(== shared query at start). Ignored when --rel-fusion is set.")
     ap.add_argument("--magnn-enc", action="store_true",
                     help="MAGNN intra-metapath instance encoder (arXiv:2002.01680): encode the full "
                          "(p->connector->a) instance via RotatE-style relational rotation instead of "
@@ -444,6 +501,11 @@ def main():
                          "cross-config ensemble analysis")
     ap.add_argument("--twohop", action="store_true",
                     help="add the 2-hop citation-bridge instance channel (rescues zero-overlap pairs)")
+    ap.add_argument("--hypergraph", action="store_true",
+                    help="add the paper co-reference HYPERGRAPH instance channel (EFBH/CHCLA group "
+                         "co-occurrence): connectors = papers q in refs(a) co-referenced with p by "
+                         "some author. Captures reading-list clique geometry the citation-edge overlap "
+                         "channel misses; naturally sharp (empty co-occurrence -> low score).")
     ap.add_argument("--heads", type=int, default=1, help="attention heads over connectors")
     ap.add_argument("--learn-temp", action="store_true", help="learned attention temperature")
     ap.add_argument("--conn-sim", action="store_true",
@@ -632,6 +694,14 @@ def main():
             ch["scal"][nm] = cmaxj                                            # max-jaccard CF strength
         channels.append(ch)
         print(f"cociteauthor precompute {time.time()-t0:.1f}s tr_nonempty={np.mean(channels[-1]['ids']['tr'][:,0]>=0):.3f}", flush=True)
+    if args.hypergraph:
+        t0 = time.time(); ch = {"ids": {}, "scal": {}, "feat_table": pf_dev, "deg_table": cite_deg_dev}
+        for nm, pr in splits.items():
+            cid, ccnt, cstr = build_corefpaper(pr, a2p, p2a, max_cand=args.cocite_cap)
+            ch["ids"][nm] = cid
+            ch["scal"][nm] = cstr                                             # log1p max co-reference count
+        channels.append(ch)
+        print(f"hypergraph precompute {time.time()-t0:.1f}s tr_nonempty={np.mean(channels[-1]['ids']['tr'][:,0]>=0):.3f}", flush=True)
 
     # structural scalars: blend FEATS (+ optional orthogonal feat_sim_max content signal)
     # + any extra structural baselines requested (e.g. metapath_aa) -- these are added to the
@@ -721,7 +791,7 @@ def main():
                        use_conn_sim=args.conn_sim, use_prop=args.prop > 0, rel_fusion=args.rel_fusion,
                        id_emb=args.id_emb, num_authors=raw.num_authors, num_papers=raw.num_papers,
                        paper_id=args.paper_id, magnn_enc=args.magnn_enc,
-                       meta_ssl=(args.ssl_mode == "meta")).to(device)
+                       meta_ssl=(args.ssl_mode == "meta"), rel_attn_bias=args.rel_attn_bias).to(device)
         opt = torch.optim.Adam(_param_groups(model, args), lr=args.lr, weight_decay=args.wd)
         sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=args.epochs)
         best = (-1.0, None)

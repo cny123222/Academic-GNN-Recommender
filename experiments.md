@@ -1179,3 +1179,27 @@ median pos-rate IS the optimum. **No more threshold probes needed; the residual 
 ranking quality.** Submissions today: 5/5 (v21, v22, v23, v23b, v23c); v23 = champion 0.96209, gap
 to #1 (0.96371) = 0.00162. Overnight (`logs/v24_build.sh`): extending the four 3-seed full-data pool
 members to 7 seeds + a new meta_bag (neg-seed 300) member for a v24 pool candidate tomorrow.
+
+## Day 10 (2026-06-13): in-model structural-signal experiments (literature-driven)
+
+### Stage A: v24 pool (7-seed denoise + meta_bag) -- NOT submitted (no held-out gain)
+`build_v24_pool.py` = v23 composition with each member extended 3->7 seeds + a meta_bag member.
+Held-out estimate (`combine_ens` over the matching dumps) = **0.9543 ~= v23's 0.9544** (extra seeds
+only denoise, no new signal). v24-vs-v23 score corr = **1.0000**, label agreement **99.84%** -> an
+equivalent model. Decision: below the +0.0005 gate, **not submitted**; submissions saved for in-model
+changes. File kept as backup at `outputs/submissions/v24_cnsgnn_bag7_pool.csv`.
+
+### Stage B: two P1 "quick win" in-model signals -- BOTH FAIL the held-out gate
+Honest 3-way held-out, base config `--coauthor --cociteauthor`, 3 seeds, ensemble (mean/rank/logit):
+| config | held-out mF1 | sharp | verdict |
+|---|---|---|---|
+| ab_base (reference) | 0.9471 | 0.022 | -- |
+| ab_relbias (HINormer rel-typed attention, `--rel-attn-bias`) | 0.9470 | 0.022 | **inert** (Δ≈0) |
+| ab_struct (reference, +3 struct scalars to decoder) | 0.9517 | 0.021 | -- |
+| ab_bet (+ `betweenness_gap` scalar, `--extra-feats`) | 0.9506 | 0.019 | **hurts** (−0.0011) |
+- **Relation-type attention bias** (per-channel learnable query offset, zero-init) is redundant with
+  the existing per-channel concat in `reprs[]` -> no lift. Code kept (`--rel-attn-bias`).
+- **Betweenness-gap scalar** (approx. betweenness via networkx k=512 sampled BFS, cached; gap =
+  `Bc(p) − mean(Bc(refs(a)))`) actively adds decoder noise -> −0.0011. `BetweennessGapBaseline`
+  registered in `src/baselines.py` but NOT used in the champion. Both literature "quick wins" do NOT
+  transfer; gate (+0.0010, sharp≤0.021) not cleared. Submissions today so far: 0/5.

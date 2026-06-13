@@ -464,6 +464,64 @@ class FeatureSimMaxBaseline(Baseline):
         return out
 
 
+class BetweennessGapBaseline(Baseline):
+    """Betweenness-centrality gap between paper p and the author's reference portfolio.
+
+    Shibata et al. (2012) found the betweenness-centrality *asymmetry* between the
+    citing and cited paper is a consistently strong citation-link feature, not
+    captured by overlap/degree. Here, per (author a, paper p):
+
+        score(a, p) = Bc(p) - mean(Bc(r) for r in refs(a))
+
+    where Bc is an approximate betweenness centrality on the undirected citation
+    graph (networkx k-source sampling -- exact Brandes is too slow at ~80k nodes).
+    The author term is a per-author constant (bias), so the scalar orders papers by
+    how much more "bridging" the target is than the author's typical reference --
+    a tie-breaker among connected pairs orthogonal to citation degree/overlap.
+
+    Cached to outputs/scores/ keyed by (num_papers, num_citation_edges, k) so repeated
+    held-out A/B runs do not recompute the ~minute-scale betweenness.
+    """
+
+    name = "betweenness_gap"
+    k_sources = 512           # sampled BFS sources for approximate betweenness (proxy; ~80k nodes)
+    seed = 0
+
+    def fit(self, raw: RawData, train_pos: np.ndarray) -> "BetweennessGapBaseline":
+        import os
+        from . import config
+
+        P = raw.num_papers
+        cit = np.asarray(raw.citation)
+        cache = config.SCORE_DIR / f"betweenness_p{P}_e{len(cit)}_k{self.k_sources}.npy"
+        if cache.exists():
+            self.bc = np.load(cache)
+        else:
+            import networkx as nx
+
+            G = nx.Graph()
+            G.add_nodes_from(range(P))
+            G.add_edges_from(cit.tolist())
+            k = min(self.k_sources, P)
+            bc_dict = nx.betweenness_centrality(G, k=k, normalized=True, seed=self.seed)
+            self.bc = np.array([bc_dict.get(i, 0.0) for i in range(P)], dtype=np.float64)
+            os.makedirs(config.SCORE_DIR, exist_ok=True)
+            np.save(cache, self.bc)
+
+        # per-author mean betweenness of their referenced papers (the portfolio bias)
+        refs = _group_targets(train_pos, raw.num_authors)
+        self.author_bias = np.zeros(raw.num_authors, dtype=np.float64)
+        for a, ps in refs.items():
+            if len(ps):
+                self.author_bias[a] = float(self.bc[ps].mean())
+        return self
+
+    def score(self, pairs: np.ndarray) -> np.ndarray:
+        a = pairs[:, 0].astype(np.int64)
+        p = pairs[:, 1].astype(np.int64)
+        return self.bc[p] - self.author_bias[a]
+
+
 BASELINES: dict[str, type[Baseline]] = {
     PopularityBaseline.name: PopularityBaseline,
     FeatureSimilarityBaseline.name: FeatureSimilarityBaseline,
@@ -482,4 +540,5 @@ BASELINES: dict[str, type[Baseline]] = {
     MetapathCoauthorBaseline.name: MetapathCoauthorBaseline,
     PreferentialAttachmentBaseline.name: PreferentialAttachmentBaseline,
     FeatureSimMaxBaseline.name: FeatureSimMaxBaseline,
+    BetweennessGapBaseline.name: BetweennessGapBaseline,
 }
