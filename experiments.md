@@ -1203,3 +1203,36 @@ Honest 3-way held-out, base config `--coauthor --cociteauthor`, 3 seeds, ensembl
   `Bc(p) − mean(Bc(refs(a)))`) actively adds decoder noise -> −0.0011. `BetweennessGapBaseline`
   registered in `src/baselines.py` but NOT used in the champion. Both literature "quick wins" do NOT
   transfer; gate (+0.0010, sharp≤0.021) not cleared. Submissions today so far: 0/5.
+
+### Stage C: paper co-reference HYPERGRAPH channel (`--hypergraph`, build_corefpaper) -- real but redundant
+New instance channel (EFBH/CHCLA group co-occurrence): connectors = papers q in refs(a) co-referenced
+with p by some author (co-reference != citation edge; reading-list clique geometry). Coverage
+tr_nonempty=0.493, builds in ~111s, sharp-preserving. Honest 3-way held-out, 3 seeds:
+| config | held-out | AUC | sharp | vs its reference |
+|---|---|---|---|---|
+| ab_base (no ssl, no struct) | 0.9471 | 0.9875 | 0.022 | -- |
+| ab_hyper (+ hypergraph) | **0.9483** | 0.9879 | 0.021 | **+0.0012** (passes base gate) |
+| ab_struct (+ 3 struct scalars) | 0.9517 | 0.9887 | 0.021 | -- |
+| ab_hyper_struct (struct + hyper) | 0.9512 | 0.9886 | 0.023 | −0.0005 |
+| cv_ref (CHAMPION: crossview + struct) | **0.9522** | 0.9889 | 0.020 | -- |
+| cv_hyper_struct (champion + hyper) | 0.9516 | 0.9884 | 0.020 | −0.0006 |
+| cv_hyper_ns (crossview + hyper, NO struct) | 0.9482 | 0.9881 | 0.020 | far below champion |
+**Verdict:** the hypergraph is a genuine new signal but it is REDUNDANT in the deployment regime:
+- It only lifts a WEAK no-struct base (+0.0012); the 3 struct scalars (+0.0046) already encode the
+  same overlap geometry, so with struct (or struct+crossview = the champion) the channel is −0.0005
+  to −0.0006. `predict_cnsgnn` always uses struct scalars, so the deployed model gets the negative.
+- As a SEPARATE pool member it decorrelates from a single model (struct+hyper pool 0.9526, AUC +0.0008)
+  but adds NOTHING to the saturated 7-member v23 pool: v23+ab_hyper=0.9540, +ab_hyper_struct=0.9543,
+  +cv_hyper_ns=0.9543 (all ~= v23's 0.9544, AUC pinned at 0.9901). Greedy forward selection does pick
+  ab_hyper_struct 2nd and reaches TEST 0.9547 (+0.0003 over equal-weight) but that is within noise and
+  SELECT-overfit at ~0.13x transfer => ~+0.00004 board.
+
+### Day 10 conclusion: CNS pool is at its ceiling; literature ammo does not transfer
+All three literature-driven in-model levers (HINormer rel-attn-bias, Shibata betweenness-gap, EFBH/CHCLA
+co-reference hypergraph) FAIL to beat the v23 champion (held-out 0.9544 / board 0.96209). The 3 struct
+scalars + crossview/HGCL SSL + neg-bag pool already saturate the achievable held-out AUC (0.9901). The
++0.0018 board gap to #1 (now 0.96390) corresponds to ~+0.0018 held-out -- larger than the entire pool
+diversity bought (+0.003 over single) -- so it needs a fundamentally STRONGER single model, not pooling
+or side-scalars. Code for all three kept (`--rel-attn-bias`, `betweenness_gap`, `--hypergraph`/`--no-struct`).
+No submission made (nothing cleared the gate). Next genuine lever = an architecture change to the
+single-model ranking (e.g. HetTree-style hierarchical channel fusion), not another pool/scalar.
