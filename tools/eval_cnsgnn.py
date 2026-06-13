@@ -243,7 +243,7 @@ class CNSGNN(nn.Module):
     def __init__(self, feat_dim, hidden, dropout, n_struct=0, use_coauthor=False, n_extra=None,
                  heads=1, learn_temp=False, use_conn_sim=False, use_prop=False, rel_fusion=False,
                  id_emb=0, num_authors=0, num_papers=0, paper_id=False, magnn_enc=False,
-                 meta_ssl=False, meta_k=8, rel_attn_bias=False):
+                 meta_ssl=False, meta_k=8, rel_attn_bias=False, hettree=False):
         super().__init__()
         if n_extra is None:
             n_extra = 1 if use_coauthor else 0
@@ -286,6 +286,18 @@ class CNSGNN(nn.Module):
         self.rel_attn_bias = rel_attn_bias and not rel_fusion
         if self.rel_attn_bias:
             self.rel_qbias = nn.Parameter(torch.zeros(n_rel, hidden))
+        # HetTree-style 2-level semantic-tree fusion (arXiv:2402.13496) over the per-channel pooled
+        # reprs, exploiting the meta-path PREFIX hierarchy instead of flat sibling attention:
+        #   group "cite"   = {citation channel 0}
+        #   group "social" = {coauthor, cociteauthor, ... channels 1..n_extra}
+        # fuse members within a group (semantic attention), then fuse the two group reprs across the
+        # root (subtree attention). Absent members/groups are masked out -> empty pair stays sharp ~0.
+        self.hettree = hettree and (n_extra >= 1) and not rel_fusion
+        if self.hettree:
+            self.ht_emb = nn.Parameter(torch.randn(n_rel, hidden) * 0.1)   # per-channel (member) type emb
+            self.ht_gemb = nn.Parameter(torch.randn(2, hidden) * 0.1)      # per-group (cite, social) type emb
+            self.ht_w1 = nn.Linear(hidden, hidden)
+            self.ht_w2 = nn.Linear(hidden, 1, bias=False)
         # per-connector content similarity to (p, a) as an extra value bias (per-instance, safe)
         self.use_conn_sim = use_conn_sim
         if use_conn_sim:
@@ -315,6 +327,8 @@ class CNSGNN(nn.Module):
         n_repr = 5 + n_extra + n_id_repr               # zp,za,zp*za,|zp-za|,cite_repr + extra + id
         if rel_fusion:
             n_repr += 1                                # + cross-relation fused repr
+        if self.hettree:
+            n_repr += 1                                # + hierarchical semantic-tree root repr
         self.decoder = nn.Sequential(
             nn.Linear(n_repr * hidden + n_scal, hidden), nn.ReLU(), nn.Dropout(dropout),
             nn.Linear(hidden, 1))
@@ -430,6 +444,20 @@ class CNSGNN(nn.Module):
             w = torch.softmax(s, dim=1)
             w = torch.where(anyh, w, torch.zeros_like(w))        # all-empty pair -> zero fused repr
             reprs.append((w.unsqueeze(-1) * stack).sum(1))       # (B,h) fused
+        if self.hettree:                                         # 2-level semantic-tree fusion
+            def _fuse(reprs_list, has_list, type_emb):
+                stack = torch.stack(reprs_list, dim=1)           # (B,M,h)
+                hmask = torch.cat(has_list, dim=1)               # (B,M) bool presence
+                s = self.ht_w2(torch.tanh(self.ht_w1(stack) + type_emb.unsqueeze(0))).squeeze(-1)  # (B,M)
+                s = s.masked_fill(~hmask, float("-inf"))
+                anyh = hmask.any(dim=1, keepdim=True)
+                w = torch.softmax(s, dim=1)
+                w = torch.where(anyh, w, torch.zeros_like(w))    # absent group/member -> 0 weight (sharp)
+                return (w.unsqueeze(-1) * stack).sum(1), anyh    # (B,h),(B,1)
+            cite_repr, cite_has = chan_reprs[0], chan_has[0]      # singleton cite group (channel 0)
+            social_repr, social_has = _fuse(chan_reprs[1:], chan_has[1:], self.ht_emb[1:len(chan_reprs)])
+            root_repr, _ = _fuse([cite_repr, social_repr], [cite_has, social_has], self.ht_gemb)
+            reprs.append(root_repr)                              # (B,h) hierarchical root
         if self.id_emb > 0:                                      # collaborative-filtering terms
             ua = self.id_drop(self.id_to_h(self.author_emb(a_idx)))
             reprs += [ua, ua * zp]                               # author bias + author x paper-content
@@ -492,6 +520,10 @@ def main():
                     help="HINormer-style relation-typed attention (arXiv:2302.11329): per-channel "
                          "learnable query offset so connector attention is relation-aware. Zero-init "
                          "(== shared query at start). Ignored when --rel-fusion is set.")
+    ap.add_argument("--hettree", action="store_true",
+                    help="HetTree-style 2-level semantic-tree fusion (arXiv:2402.13496): fuse the "
+                         "citation channel vs the social channels (coauthor/cociteauthor) hierarchically "
+                         "(group-then-root semantic attention) instead of flat rel-fusion. Sharp-preserving.")
     ap.add_argument("--magnn-enc", action="store_true",
                     help="MAGNN intra-metapath instance encoder (arXiv:2002.01680): encode the full "
                          "(p->connector->a) instance via RotatE-style relational rotation instead of "
@@ -791,7 +823,8 @@ def main():
                        use_conn_sim=args.conn_sim, use_prop=args.prop > 0, rel_fusion=args.rel_fusion,
                        id_emb=args.id_emb, num_authors=raw.num_authors, num_papers=raw.num_papers,
                        paper_id=args.paper_id, magnn_enc=args.magnn_enc,
-                       meta_ssl=(args.ssl_mode == "meta"), rel_attn_bias=args.rel_attn_bias).to(device)
+                       meta_ssl=(args.ssl_mode == "meta"), rel_attn_bias=args.rel_attn_bias,
+                       hettree=args.hettree).to(device)
         opt = torch.optim.Adam(_param_groups(model, args), lr=args.lr, weight_decay=args.wd)
         sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=args.epochs)
         best = (-1.0, None)

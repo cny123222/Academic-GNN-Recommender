@@ -285,6 +285,8 @@ def main():
     ap.add_argument("--no-struct", action="store_true",
                     help="disable the 3 struct-scalar decoder features (n_struct=0); the hypergraph "
                          "channel only helped held-out without the struct scalars")
+    ap.add_argument("--hettree", action="store_true",
+                    help="HetTree-style 2-level semantic-tree channel fusion (cite vs social group)")
     ap.add_argument("--id-emb", type=int, default=0,
                     help="collaborative-filtering author ID embedding dim (0=off) (v16)")
     ap.add_argument("--paper-id", action="store_true", help="also embed papers (rejected; cold-start)")
@@ -331,7 +333,8 @@ def main():
                         use_coauthor=args.coauthor, n_extra=n_extra, heads=args.heads,
                         learn_temp=args.learn_temp, rel_fusion=args.rel_fusion,
                         id_emb=args.id_emb, num_authors=raw.num_authors, num_papers=raw.num_papers,
-                        paper_id=args.paper_id, meta_ssl=(args.ssl_mode == "meta")).to(device)
+                        paper_id=args.paper_id, meta_ssl=(args.ssl_mode == "meta"),
+                        hettree=args.hettree).to(device)
         (bm, be, bfrac), _ = train_loop(hA, modelA, srcA, yA, args.max_epochs, args.lr, args.wd,
                                         args.batch, device, srcV, val_y, id_wd=args.id_wd,
                                         ssl_weight=args.ssl_weight, ssl_temp=args.ssl_temp,
@@ -356,7 +359,8 @@ def main():
                        use_coauthor=args.coauthor, n_extra=n_extra, heads=args.heads,
                        learn_temp=args.learn_temp, rel_fusion=args.rel_fusion,
                        id_emb=args.id_emb, num_authors=raw.num_authors, num_papers=raw.num_papers,
-                       paper_id=args.paper_id, meta_ssl=(args.ssl_mode == "meta")).to(device)
+                       paper_id=args.paper_id, meta_ssl=(args.ssl_mode == "meta"),
+                       hettree=args.hettree).to(device)
         _, pred = train_loop(hB, model, srcB, yB, Estar, args.lr, args.wd, args.batch, device,
                              id_wd=args.id_wd, ssl_weight=args.ssl_weight, ssl_temp=args.ssl_temp,
                              ssl_drop=args.ssl_drop, ssl_bs=args.ssl_bs, ssl_mode=args.ssl_mode)

@@ -1236,3 +1236,28 @@ diversity bought (+0.003 over single) -- so it needs a fundamentally STRONGER si
 or side-scalars. Code for all three kept (`--rel-attn-bias`, `betweenness_gap`, `--hypergraph`/`--no-struct`).
 No submission made (nothing cleared the gate). Next genuine lever = an architecture change to the
 single-model ranking (e.g. HetTree-style hierarchical channel fusion), not another pool/scalar.
+
+### Day 10 stage HetTree: 2-level semantic-tree channel fusion (`--hettree`) -- INERT
+Per the architecture review's rank-1 idea (arXiv:2402.13496): replace flat rel-fusion with a
+hierarchical fuse -- citation channel group vs social group (coauthor + cociteauthor), group-then-root
+semantic attention, sharp-preserving. Tested on the CHAMPION config (crossview + struct + coauthor +
+cociteauthor), 3 seeds vs cv_ref 0.9522:
+| config | held-out | AUC | sharp |
+|---|---|---|---|
+| cv_ref (champion) | 0.9522 | 0.9889 | 0.020 |
+| cv_hettree (+ HetTree fusion) | **0.9521** | 0.9890 | 0.020 |
+−0.0001 (noise); as a pool member on v23: 0.9543 == 0.9544 (no lift). **Root cause (general):** the
+CNS decoder already concatenates EVERY per-channel pooled repr (`reprs=[zp,za,zp*za,|zp-za|,cite_repr,
+coauthor_repr,cociteauthor_repr,...]`), so any fusion variant (flat rel-fusion OR hierarchical HetTree)
+only ADDS one more derived combination of channels the decoder already sees in full -- nothing is
+aggregated away, so there is no expressive gain. This explains why rel-fusion, HetTree, and rel-attn-bias
+are all inert: **the 3-channel decoder is at its information ceiling.**
+
+### Day 10 FINAL: four literature in-model levers tested, all inert/negative -- model family at ceiling
+rel-attn-bias (≈0), betweenness-gap (−0.0011), co-reference hypergraph (−0.0006 in deployment regime),
+HetTree fusion (−0.0001). None beats the v23 champion (single 0.9522 / pool 0.9544 / board 0.96209).
+The +0.0018 board gap to #1 (0.96390) is NOT reachable by side-scalars, new channels, fusion
+restructuring, or more pool members -- all confirmed empirically. Code for all four kept behind flags.
+Honest assessment: closing the gap needs a fundamentally different model class (historically MAGNN-style
+full-graph GNNs underperformed at 0.944) or information we do not have. Submissions today: 0/5 (refused
+to spend a submission on noise-level / regression-risk changes).
