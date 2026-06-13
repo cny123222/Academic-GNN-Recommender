@@ -1395,3 +1395,14 @@ neg-seed-bagged: base/cv/cv_ext/meta/meta_ext/cvbag/cvbag_ext/dropbag/dropbag_ex
 both semknn cold-start members = 13 members / 43 seed-models, equal weight, ZERO new compute. vs v25:
 corr 1.0000, 3104 label flips (boundary reshuffle from added diversity), sharp 0.019 preserved, semknn
 axis 15% (matches v25's validated 14%). Submitted as v27 candidate.
+
+**SUBMITTED v27 -> board 0.96215 (FLAT, -0.00001 vs v25).** More bagging/seed diversity did NOT help:
+v23 already captured the bagging benefit; the extra v24 members are pure diminishing returns. HARD
+PLATEAU CONFIRMED at 0.9621-0.9622. Three same-day submissions (v25/v26/v27) all land within 0.00001:
+- v25 (cold-start axis @ 14%) = 0.96216  <- CHAMPION
+- v26 (cold-start @ 25%)       = 0.96215
+- v27 (13-member mega-ensemble)= 0.96215
+Every CNS-family lever is now saturated: ensemble size, bagging diversity, cold-start weight, content
+scalars. The 0.0017 gap to the leader (0.96390) is NOT reachable within this model family. Closing it
+requires a fundamentally different/stronger model (deeper backbone, different objective, or transductive
+test-feature use) -- uncertain payoff, long training. v25 stands as the banked best (0.96216).
