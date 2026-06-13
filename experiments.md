@@ -1374,3 +1374,13 @@ v25 (0.96216) remains champion; the semantic-kNN axis gain (+0.00007) is banked 
 K10/K20 corr 0.9997 means more K does not decorrelate. To find more signal need a *genuinely
 different* content signal (author-level semantic profile / different similarity), not more K-radius
 or more weight on the same axis.
+
+Day 11 P10: author-profile centroid (feature_sim baseline = mean USE embedding of refs, cos-sim to
+candidate). Diagnostic looked strong: standalone AUC 0.75 disconnected / 0.74 connected, separating
+pos/neg on BOTH cold-start and the thin-evidence connected region. BUT as a decoder scalar
+(--extra-feats feature_sim, 3 seeds) it is INERT: single-config 0.9521 vs champion 0.9522 (-0.0001),
+pool 0.9544 (no lift). ROOT CAUSE: the CNS-GNN already aggregates author reference-paper features
+internally (channel feat_table=a_prof_all), so the decoder effectively already "sees" the author
+profile; the explicit centroid scalar is redundant (standalone AUC 0.75 << model AUC 0.9887, no
+incremental info). Confirms the information-ceiling finding AGAIN: explicit content scalars the GNN
+can already compute internally add nothing. CHAMPION remains v25=0.96216.
