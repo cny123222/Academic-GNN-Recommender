@@ -1357,3 +1357,11 @@ transfer of the campaign. At 1/7 weight the cold-start (semantic-kNN) axis moves
 with zero negative transfer -- confirms the axis is real and **up-weightable**. Gap to top (0.96390)
 now ~0.0017. Next play: deploy more semknn members (K=10, multi-K) / up-weight the cold-start axis in
 the pool to amplify the confirmed signal.
+
+Day 11 P9: deployed --semknn 10 full-data (Phase-A val 0.9544 @ ep8) -> logs/pool_semknn10.npz.
+K10 vs K20 score corr=0.9997 (share same USE embedding base; K only changes neighbor radius).
+build_v26_pool.py: weight sweep on semknn20 shows flips scale ~linearly with cold-start weight share
+(w1=14%/1325 flips, w2=25%/2555, w3=33%/3531, w4=40%/4337), sharp pinned at 0.019 throughout.
+v26 = 6 v23 members + semknn10(w1) + semknn20(w1) = cold-start axis 25% share, 2352 flips vs v23,
+sharp 0.019. Measured 2x amplification of the board-confirmed cold-start axis (v25's first 1325 flips
+were net-positive). Bounded risk: only 0.11% labels differ from v23. Awaiting submission approval.
