@@ -1436,3 +1436,21 @@ gain is tiny: held-out pool was +0.0009 yet board only +0.00001. ROOT CAUSE: cv_
 held-out 0.9531 sharp 0.021) where the strong members dominate, instead of diluting them in a big pool.
 P14 running (combine the two winners into one config h256+heads4+ep80+lr1e-3, + adjacent points) to
 find the strongest members before building the optimal tight pool. v28=0.96217 is the banked best.
+
+Day 11/12 P15: **DECISIVE TRANSFER DIAGNOSTIC (tools/diag_transfer.py).** Tested why held-out gains
+don't transfer to board (held-out +0.0009 -> board +0.00001). Result REFUTES distribution-mismatch:
+- connectivity: held-out connected 0.621 vs board 0.581 (similar); ho positives 0.970 connected,
+  negatives 0.273.
+- score distribution NEARLY IDENTICAL: ho sharp[0.4,0.6]=0.0199 / board 0.0191; frac>0.5 0.425/0.426.
+- F1 sensitivity (held-out): flipping 1584 boundary-wrong->right = dF1 +0.0116 on the 136k held-out,
+  but that same 1584 = only 0.077% of the 2.05M board.
+ROOT CAUSE = SCALE x CORRELATION, not distribution. Board is 15x larger, so matching a held-out F1
+move needs ~15x more correct flips. But every variant we build is corr 0.9999 with the champion --
+they disagree on only ~1500-3000 board pairs and those are ~break-even. To close the +0.0017 gap we
+must NET-CORRECTLY flip ~3500 currently-wrong board pairs (0.17% of 2M). Boundary reshuffling within
+the CNS family cannot reach this. cv_combo (h256+ep80 stacked) was WORSE (0.9516-0.9519) -> tuning
+compounding is exhausted too. STRATEGIC PIVOT: stop chasing held-out / same-family ensembling. Need a
+model DECORRELATED-yet-accurate vs the champion, producing different+correct predictions on a LARGE
+population -- targeting the thin-evidence connected region (conn 1-3, 77% of errors) where the winnable
+board pairs concentrate. semknn rescued disconnected (~1325 pairs); the next axis must rescue
+thin-connected pairs at scale.
