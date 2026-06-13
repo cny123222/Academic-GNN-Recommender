@@ -1406,3 +1406,18 @@ Every CNS-family lever is now saturated: ensemble size, bagging diversity, cold-
 scalars. The 0.0017 gap to the leader (0.96390) is NOT reachable within this model family. Closing it
 requires a fundamentally different/stronger model (deeper backbone, different objective, or transductive
 test-feature use) -- uncertain payoff, long training. v25 stands as the banked best (0.96216).
+
+Day 11 P12: **CORRECTION -- core-hparam re-sweep ON THE CHAMPION config beats it.** Prior hparam
+sweeps (hidden/heads/wd) were all on the OLD 0.947-era config; never re-confirmed on the current
+crossview+cociteauthor champion. Re-swept now (3-seed held-out):
+- cv_ref (champion)                = 0.9522  auc 0.9889  sharp 0.020
+- cv_big  (hidden 256, heads 4)    = 0.9526  auc 0.9890  sharp 0.021   (+0.0004, sharper)
+- cv_deep (+2 LightGCN prop layers)= 0.9521  auc 0.9890  sharp 0.019   (flat, prop still inert)
+- cv_ep   (epochs 80, lr 1e-3)     = 0.9527  auc 0.9889  sharp 0.022   (+0.0005, sharpest; ties semknn)
+Both capacity (cv_big) and longer/slower training (cv_ep) give REAL held-out gains AND higher
+sharpness (board-transfer correlate). This is the first held-out lift beyond 0.9522 from tuning. The
+plateau was a tuning artifact, not a true ceiling. Next: pool cv_big+cv_ep+semknn, deploy the winners.
+Held-out pool stacking: cv_big+cv_ep=0.9528, +semknn=**0.9531** (+0.0009 vs champion; the 3 axes
+capacity/training/cold-start are decorrelated). Tight strong-member pool is sharper (0.021) than the
+saturated 40-member mega-pool (0.025=less confident) -> likely a bigger board transfer bonus. Deploying
+cv_ep + cv_big full-data for a board submission.
