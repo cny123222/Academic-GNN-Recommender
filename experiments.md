@@ -1365,3 +1365,12 @@ build_v26_pool.py: weight sweep on semknn20 shows flips scale ~linearly with col
 v26 = 6 v23 members + semknn10(w1) + semknn20(w1) = cold-start axis 25% share, 2352 flips vs v23,
 sharp 0.019. Measured 2x amplification of the board-confirmed cold-start axis (v25's first 1325 flips
 were net-positive). Bounded risk: only 0.11% labels differ from v23. Awaiting submission approval.
+
+**SUBMITTED v26 -> board 0.96215 (FLAT, -0.00001 vs v25 0.96216).** Up-weighting the cold-start
+axis from 14%->25% did NOT help: the marginal ~1000 flips (beyond v25's top 1325) are break-even
+(~50% hit rate), diluting the gain. CONCLUSION: cold-start weight is saturated at the v25 level --
+the high-confidence semantic rescues are net-positive but going deeper into the ranking is neutral.
+v25 (0.96216) remains champion; the semantic-kNN axis gain (+0.00007) is banked and extracted.
+K10/K20 corr 0.9997 means more K does not decorrelate. To find more signal need a *genuinely
+different* content signal (author-level semantic profile / different similarity), not more K-radius
+or more weight on the same axis.
