@@ -1179,3 +1179,22 @@ median pos-rate IS the optimum. **No more threshold probes needed; the residual 
 ranking quality.** Submissions today: 5/5 (v21, v22, v23, v23b, v23c); v23 = champion 0.96209, gap
 to #1 (0.96371) = 0.00162. Overnight (`logs/v24_build.sh`): extending the four 3-seed full-data pool
 members to 7 seeds + a new meta_bag (neg-seed 300) member for a v24 pool candidate tomorrow.
+
+### Auto-screen batch 1 (2026-06-12): crossview + architecture knobs
+Honest 3-way held-out, 3-seed ens, `--batch 2048 --ssl-bs 2048`. See `outputs/auto_candidates_20260612_batch1.md`.
+| 2026-06-12 | cnsgnn | crossview+rel-fusion ens3 | 0.9482 | 0.9879 | | | | | auto-screen-2026-06-12-batch1; sharp=0.019; agg=mean |
+| 2026-06-12 | cnsgnn | crossview+learn-temp ens3 | 0.9488 | 0.9881 | | | | | auto-screen-2026-06-12-batch1; sharp=0.020; agg=mean; **best batch1** |
+| 2026-06-12 | cnsgnn | crossview+heads4 ens3 | 0.9482 | 0.9881 | | | | | auto-screen-2026-06-12-batch1; sharp=0.021; agg=logit |
+
+### Auto-screen batch 2 (2026-06-12)
+| 2026-06-12 | cnsgnn | crossview+ssl-w0.3 ens3 | 0.9478 | | | | | | auto-screen-2026-06-12-batch2; sharp=0.020 |
+| 2026-06-12 | cnsgnn | crossview+relfusion+learntemp ens3 | 0.9317 | | | | | | auto-screen-2026-06-12-batch2; sharp=0.031 |
+
+### Auto-screen overnight (2026-06-12): 6 new configs
+See `outputs/auto_candidates_20260612_overnight.md` and `outputs/parameter_analysis_20260612.md`.
+| 2026-06-12 | cnsgnn | cv_pure ens3 | 0.9317 | | | | | | auto-screen-overnight-2026-06-12; sharp=0.031 |
+| 2026-06-12 | cnsgnn | cv_sslw07 ens3 | 0.9317 | | | | | | auto-screen-overnight-2026-06-12; sharp=0.031 |
+| 2026-06-12 | cnsgnn | cv_negratio3 ens3 | 0.9317 | | | | | | auto-screen-overnight-2026-06-12; sharp=0.031 |
+| 2026-06-12 | cnsgnn | cv_ssltemp015 ens3 | 0.9317 | | | | | | auto-screen-overnight-2026-06-12; sharp=0.031 |
+| 2026-06-12 | cnsgnn | cv_crossview7_dump ens3 | 0.9317 | | | | | | auto-screen-overnight-2026-06-12; sharp=0.031 |
+| 2026-06-12 | cnsgnn | cv_sslw5_dump ens3 | 0.9317 | | | | | | auto-screen-overnight-2026-06-12; sharp=0.031 |
