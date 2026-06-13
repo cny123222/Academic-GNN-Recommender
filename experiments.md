@@ -1296,3 +1296,25 @@ are genuinely-ambiguous thin-evidence pairs where the structural signal is alrea
 (3) Capacity/HP/channels/fusion/scalars/pool/threshold all exhausted across Days 1-11. The +0.0018 gap to
 #1 most likely reflects information we do not have (e.g. raw text behind the 512-d features). Code kept
 behind `--featsim-gated`. Submissions today: 0/5.
+
+### Day 11 stage P6: transductive self-training (`--self-train-frac`) -- null after de-leaking
+Idea (targets the thin-evidence region directly): add the top-FRAC most structurally-confident UNLABELED
+test_refs as pseudo-positive author->paper edges into a2p, densifying author profiles so thin pairs gain
+new connectors. Confidence = cheap structural blend (no GNN scoring of 2M pairs).
+**Leakage caught:** test_refs OVERLAPS train_refs (216,676 pairs) AND ~65%% of held-out sel/tst positives
+sit in the top-10%% most-confident test_refs, so the naive version adds held-out answers back -> inflated
+score. Fixed by excluding any (a,p) in sel_pos|tst_pos from the pseudo set.
+Clean single-seed (champion, seed 0): baseline cv_b0=0.9515 (sharp 0.021) vs cv_stclean (+23084 pseudo
+edges, 88916 held-out leaks excluded) = **0.9517 (sharp 0.017)**. +0.0002 = within single-seed noise;
+held-out connector buckets flat. The structural-blend pseudo-labels are weak (conf>=0.044) and the
+densification is indirect (adding p to a2p[a] rarely creates a *direct* connector for the held-out pair).
+Mildly sharper boundary is the only positive. Not worth a submission. Code kept behind `--self-train-frac`.
+
+### Day 11 OVERALL: ceiling confirmed across 6 distinct levers; submissions 0/5
+Day 11 added an evidence-driven diagnosis (errors = thin-evidence connected pairs) and tested two more
+levers: connectivity-gated content (-0.011, harmful) and transductive self-training (+0.0002, noise).
+Combined with Day 10's four (rel-attn-bias, betweenness, hypergraph, HetTree -- all inert/negative), SIX
+distinct GNN-dominated levers now fail to beat the v23 champion (single 0.9522 / pool 0.9544 / board
+0.96209). The residual errors are genuinely-ambiguous thin-evidence pairs whose only unused signal
+(content) is anti-correlated with truth. The +0.0018 board gap to #1 is not reachable with the data we
+have. v23 remains the deployed champion.

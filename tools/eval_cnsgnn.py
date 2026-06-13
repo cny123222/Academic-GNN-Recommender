@@ -514,6 +514,11 @@ def main():
                          "disconnected pairs (empty connector set on every channel). Targets the hard "
                          "thin-evidence connected region (1-3 connectors) without lifting the 97%% "
                          "disconnected negatives that sank the global --featsim. Needs --struct-scalars.")
+    ap.add_argument("--self-train-frac", type=float, default=0.0,
+                    help="transductive self-training: add the top-FRAC most structurally-confident "
+                         "(unlabeled) test_refs as PSEUDO-positive author->paper edges into a2p before "
+                         "building channels. Densifies author profiles to create new connectors for the "
+                         "thin-evidence region. Confidence = cheap structural blend (no GNN). 0 = off.")
     ap.add_argument("--extra-feats", nargs="*", default=[],
                     help="extra structural baselines to append as decoder scalars (e.g. metapath_aa)")
     ap.add_argument("--prop", type=int, default=0,
@@ -605,6 +610,33 @@ def main():
     for a, p in train_pos:
         a2p[int(a)].add(int(p))
     a2p = {k: v for k, v in a2p.items()}
+
+    if args.self_train_frac > 0:
+        # transductive self-training: add high-confidence (unlabeled) test_refs as pseudo-positive
+        # ref edges so authors get denser profiles -> new connectors for thin-evidence held-out pairs.
+        # Confidence from the cheap structural blend (no GNN); held-out tst positives stay disjoint
+        # because test_refs are the deploy set, never in train_refs.
+        bl_fit = {n: BASELINES[n]().fit(raw, train_pos) for n in FEATS}
+        tb = np.stack([np.asarray(bl_fit[n].score(train_pos), dtype=np.float64) for n in FEATS], axis=1)
+        blo = tb.min(0); bhi = tb.max(0); brng = np.where(bhi > blo, bhi - blo, 1.0)
+        tref = raw.test_refs
+        sb = np.stack([np.asarray(bl_fit[n].score(tref), dtype=np.float64) for n in FEATS], axis=1)
+        conf = (np.clip((sb - blo) / brng, 0, 1) * INIT_W).sum(1)
+        k = int(round(args.self_train_frac * len(tref)))
+        idx = np.argsort(-conf)[:k]
+        # CRITICAL: test_refs overlaps train_refs (incl. held-out sel/tst positives), so adding
+        # confident test_refs back would LEAK the held-out answers. Exclude any held-out pair.
+        heldout = set(map(tuple, np.concatenate([sel_pos, tst_pos]).tolist()))
+        added = leaked = 0
+        for a, p in tref[idx]:
+            a = int(a); p = int(p)
+            if (a, p) in heldout:
+                leaked += 1; continue
+            s = a2p.setdefault(a, set())
+            if p not in s:
+                s.add(p); added += 1
+        print(f"self-train: +{added} pseudo-ref edges from top {args.self_train_frac:.2%} test_refs "
+              f"(conf>={conf[idx].min():.4f}, n_test_refs={len(tref)}, held-out excluded={leaked})", flush=True)
     # inverse: paper -> authors that reference it (train only) for the co-citing-author channel
     p2a = defaultdict(list)
     for a, ps in a2p.items():
