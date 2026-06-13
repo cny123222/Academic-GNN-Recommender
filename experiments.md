@@ -1428,3 +1428,11 @@ Day 11 P13: deployed both winners full-data. cv_ep Phase-A epoch=15 (lower lr ne
 added members have real held-out gains (+0.0004/+0.0005) and are sharper, pulling the pool toward
 stronger predictions while keeping the proven base. Strongest held-out-backed candidate of the campaign.
 Awaiting submission approval.
+
+**SUBMITTED v28 -> board 0.96217 (NEW BEST, +0.00001 vs v25).** The tuned winners transferred but the
+gain is tiny: held-out pool was +0.0009 yet board only +0.00001. ROOT CAUSE: cv_ep/cv_big are only 2 of
+9 pool members (2/9 weight); their individual +0.0004/+0.0005 gets diluted and the pool stays corr
+0.9999 vs v25. INSIGHT: to capture the tuned gain, use a TIGHT sharp pool (cv_ep+cv_big+semknn only,
+held-out 0.9531 sharp 0.021) where the strong members dominate, instead of diluting them in a big pool.
+P14 running (combine the two winners into one config h256+heads4+ep80+lr1e-3, + adjacent points) to
+find the strongest members before building the optimal tight pool. v28=0.96217 is the banked best.
