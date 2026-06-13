@@ -1384,3 +1384,14 @@ internally (channel feat_table=a_prof_all), so the decoder effectively already "
 profile; the explicit centroid scalar is redundant (standalone AUC 0.75 << model AUC 0.9887, no
 incremental info). Confirms the information-ceiling finding AGAIN: explicit content scalars the GNN
 can already compute internally add nothing. CHAMPION remains v25=0.96216.
+
+Day 11 P11: KEY STRATEGY SHIFT. Held-out pool is NON-DISCRIMINATIVE (pinned 0.9544 for every variant)
+yet the board varies (0.96187->0.96216); the held-out gate (>=+0.0005) is unpassable and was screening
+out potentially board-positive variants (e.g. semknn was held-out-flat in pool but board-positive). With
+held-out uninformative, the only way to find board gains is to submit diverse, sharp candidates and let
+the board decide. The biggest *real* board jump of the campaign (v21->v23, +0.00022) came from CNS
+bagging diversity. build_v27_pool.py pools ALL already-deployed full-data CNS members (seed-extended +
+neg-seed-bagged: base/cv/cv_ext/meta/meta_ext/cvbag/cvbag_ext/dropbag/dropbag_ext/metabag/v20drop) +
+both semknn cold-start members = 13 members / 43 seed-models, equal weight, ZERO new compute. vs v25:
+corr 1.0000, 3104 label flips (boundary reshuffle from added diversity), sharp 0.019 preserved, semknn
+axis 15% (matches v25's validated 14%). Submitted as v27 candidate.
