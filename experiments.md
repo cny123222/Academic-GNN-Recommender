@@ -1421,3 +1421,10 @@ Held-out pool stacking: cv_big+cv_ep=0.9528, +semknn=**0.9531** (+0.0009 vs cham
 capacity/training/cold-start are decorrelated). Tight strong-member pool is sharper (0.021) than the
 saturated 40-member mega-pool (0.025=less confident) -> likely a bigger board transfer bonus. Deploying
 cv_ep + cv_big full-data for a board submission.
+
+Day 11 P13: deployed both winners full-data. cv_ep Phase-A epoch=15 (lower lr needs more), pos_rate
+0.4956 -> pool_cvep.npz. cv_big Phase-A epoch=10, pos_rate 0.4944 -> pool_cvbig.npz. build_v28_pool.py
+= v25's 7 members + cvep + cvbig (9 members). vs v25: corr 0.9999, 1584 flips, sharp 0.019. The two
+added members have real held-out gains (+0.0004/+0.0005) and are sharper, pulling the pool toward
+stronger predictions while keeping the proven base. Strongest held-out-backed candidate of the campaign.
+Awaiting submission approval.
