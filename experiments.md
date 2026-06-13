@@ -1343,3 +1343,11 @@ Champion + `--semknn 10`, vs champion cv_ref=0.9522:
 this is a sharp CNS-family member on a NEW (cold-start/content) decorrelation axis -- the v21 evidence is
 that such diversity can transfer to the board even when held-out pooling is flat. Next: K-tuning + deploy
 a semknn-enhanced pool for a board submission (needs approval).
+
+K-tuning: cv_sem20_3 = **0.9527** (3-seed, ungated) -- best single config, +0.0005 vs champion;
+semknn-family pool (sem10+sem20) = 0.9529 (mutually decorrelated). Deployed --semknn 20 full-data
+(Phase-A val_mF1 0.9546 @ ep8, pos_rate 0.4955) -> logs/pool_semknn20.npz. Built v25 (build_v25_pool.py)
+= v23's 6 members + semknn20 (7 equal-weight CNS members). vs v23: score corr 0.9999, label agreement
+0.9994 (differs on ~1200/2.047M labels), sharp 0.019, pos_rate 0.4952. Conservative low-risk candidate:
+keeps the v23 base, lets the cold-start member flip only the rescued disconnected pairs. Awaiting
+submission approval.
