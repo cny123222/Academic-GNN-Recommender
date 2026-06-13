@@ -182,6 +182,46 @@ def build_corefpaper(pairs, a2p, p2a, max_cand=500):
     return ids, cnt, strg
 
 
+def build_sem_nbr(paper_feature, Ksem, device, cold_deg=None, cite_deg=None):
+    """Top-Ksem semantic (USE-embedding cosine) neighbor paper ids for every paper, chunked on GPU.
+    If cold_deg/cite_deg given, only papers with cite_deg <= cold_deg keep neighbors (cold-start
+    rescue); well-connected papers get an empty (-1) row so they are unaffected."""
+    n = paper_feature.size(0)
+    Fn = torch.nn.functional.normalize(paper_feature.to(device), dim=1)
+    nbr = np.full((n, Ksem), -1, dtype=np.int64)
+    BS = 2048
+    for s in range(0, n, BS):
+        e = min(s + BS, n)
+        sims = Fn[s:e] @ Fn.t()
+        rows = torch.arange(e - s, device=device)
+        sims[rows, torch.arange(s, e, device=device)] = -2.0      # exclude self
+        nbr[s:e] = sims.topk(Ksem, dim=1).indices.cpu().numpy()
+    if cold_deg is not None and cite_deg is not None:
+        nbr[np.where(cite_deg > cold_deg)[0]] = -1
+    return nbr
+
+
+def build_semknn(pairs, a2p, sem_nbr, cite_deg):
+    """Semantic-kNN instance channel (content-as-structure cold-start rescue). For (a,p):
+    connectors = a's referenced papers q among p's top-Ksem USE-embedding neighbors, kept by
+    SMALLEST citation degree (most specific). Rescues disconnected pairs where citation/coauthor/
+    cociteauthor channels are empty (diag: 14.3%% of disconnected positives vs 0.5%% of disconnected
+    negatives gain such a connector -> ~29x enrichment). Returns padded ids + connector count."""
+    ids = np.full((len(pairs), K), -1, dtype=np.int64)
+    cnt = np.zeros(len(pairs), dtype=np.float32)
+    for i, (a, p) in enumerate(pairs):
+        a = int(a); p = int(p)
+        Ra = a2p.get(a)
+        if Ra is None:
+            continue
+        hit = [int(q) for q in sem_nbr[p] if q >= 0 and int(q) in Ra and int(q) != p]
+        cnt[i] = len(hit)
+        if hit:
+            hit.sort(key=lambda q: cite_deg[q])
+            ids[i, :min(len(hit), K)] = hit[:K]
+    return ids, cnt
+
+
 def build_twohop(pairs, a2p, p2p, cite_deg):
     """A-ref-P-cite-P-cite-P bridges: connector m is a citation-neighbor of p that is ALSO a
     citation-neighbor of some ref of a, but is NOT itself a ref of a (so it is orthogonal to the
@@ -514,6 +554,14 @@ def main():
                          "disconnected pairs (empty connector set on every channel). Targets the hard "
                          "thin-evidence connected region (1-3 connectors) without lifting the 97%% "
                          "disconnected negatives that sank the global --featsim. Needs --struct-scalars.")
+    ap.add_argument("--semknn", type=int, default=0,
+                    help="add a semantic-kNN instance channel: connectors = a's refs among p's top-N "
+                         "USE-embedding neighbors (content-as-structure cold-start rescue). N = this value "
+                         "(e.g. 10). 0 = off. Turns the provided USE features into graph edges the GNN "
+                         "propagates, rescuing disconnected pairs (diag: ~29x positive/negative enrichment).")
+    ap.add_argument("--semknn-cold-deg", type=int, default=0,
+                    help="if >0, only papers with citation-degree <= this get semantic neighbors "
+                         "(restrict the rescue to cold papers; avoids polluting well-connected pairs). 0 = all.")
     ap.add_argument("--self-train-frac", type=float, default=0.0,
                     help="transductive self-training: add the top-FRAC most structurally-confident "
                          "(unlabeled) test_refs as PSEUDO-positive author->paper edges into a2p before "
@@ -771,6 +819,18 @@ def main():
             ch["scal"][nm] = cstr                                             # log1p max co-reference count
         channels.append(ch)
         print(f"hypergraph precompute {time.time()-t0:.1f}s tr_nonempty={np.mean(channels[-1]['ids']['tr'][:,0]>=0):.3f}", flush=True)
+    if args.semknn > 0:
+        t0 = time.time()
+        cold = args.semknn_cold_deg if args.semknn_cold_deg > 0 else None
+        sem_nbr = build_sem_nbr(raw.paper_feature, args.semknn, device, cold_deg=cold, cite_deg=cite_deg)
+        ch = {"ids": {}, "scal": {}, "feat_table": pf_dev, "deg_table": cite_deg_dev}
+        for nm, pr in splits.items():
+            cid, ccnt = build_semknn(pr, a2p, sem_nbr, cite_deg)
+            ch["ids"][nm] = cid
+            ch["scal"][nm] = np.log1p(ccnt)                                   # semantic-kNN connector count
+        channels.append(ch)
+        print(f"semknn precompute {time.time()-t0:.1f}s Ksem={args.semknn} cold_deg={cold} "
+              f"tr_nonempty={np.mean(channels[-1]['ids']['tr'][:,0]>=0):.3f}", flush=True)
 
     # structural scalars: blend FEATS (+ optional orthogonal feat_sim_max content signal)
     # + any extra structural baselines requested (e.g. metapath_aa) -- these are added to the

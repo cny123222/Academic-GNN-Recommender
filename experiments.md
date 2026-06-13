@@ -1318,3 +1318,28 @@ distinct GNN-dominated levers now fail to beat the v23 champion (single 0.9522 /
 0.96209). The residual errors are genuinely-ambiguous thin-evidence pairs whose only unused signal
 (content) is anti-correlated with truth. The +0.0018 board gap to #1 is not reachable with the data we
 have. v23 remains the deployed champion.
+
+### Day 11 stage P7: semantic-kNN structure completion -- FIRST POSITIVE SINGLE-MODEL LEVER
+Deep-review of the spec + prior-year solutions revealed: (a) feature.pkl is 512-d **Universal Sentence
+Encoder** text embeddings (semantic content); (b) the spec emphasizes COLD-START; (c) this exact comp
+recurs yearly at SJTU (public solutions top ~0.948 in 2023 with RGCN/GAT) so #1 (0.96390) has no secret
+trick -- just tuning. 2025 cold-start SOTA (TAG-HGT, FS-GNN) points to **content-as-structure**: connect
+cold nodes to their top-k semantic neighbors so the GNN propagates over them. We had only ever used
+content as a decoder SCALAR (failed); never as graph STRUCTURE.
+
+Feasibility check (`diag_semknn_coverage.py`): of held-out DISCONNECTED positives, 14.3%% have a top-10
+USE-neighbor in the author's refs vs only 0.5%% of disconnected negatives -> **~29x enrichment** (highly
+discriminative for the cold-start region). Built `--semknn N`: instance channel whose connectors are a's
+refs among p's top-N USE neighbors (`build_sem_nbr` GPU kNN + `build_semknn`), wired into eval AND predict.
+
+Champion + `--semknn 10`, vs champion cv_ref=0.9522:
+| config | single (3-seed) | AUC | sharp | disc-bucket AUC | disc FN |
+|---|---|---|---|---|---|
+| cv_ref (champion) | 0.9522 | 0.9889 | 0.020 | 0.9289 | 1215 |
+| cv_sem10_3 | **0.9526** | 0.9889 | 0.020 | 0.9294 | 1159 |
+**+0.0004 standalone -- the BEST single config in the project** (beats crossview7 0.9525), sharp PRESERVED
+(0.020 -> should carry the +0.0077 board bonus), cold-start FN reduced 1215->1159. A single semknn seed
+(0.9523) already matched the 3-seed champion. Equal-weight pool stays 0.9544 (saturated, as expected), but
+this is a sharp CNS-family member on a NEW (cold-start/content) decorrelation axis -- the v21 evidence is
+that such diversity can transfer to the board even when held-out pooling is flat. Next: K-tuning + deploy
+a semknn-enhanced pool for a board submission (needs approval).

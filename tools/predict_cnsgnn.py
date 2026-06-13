@@ -29,7 +29,8 @@ from src.metrics import _best_macro_f1_threshold, thresholded_metrics, threshold
 from src.predict import write_submission, save_scores  # noqa: E402
 from src.splits import NegativeSampler  # noqa: E402
 from tools.eval_cnsgnn import (CNSGNN, build_overlap, build_coauthor,  # noqa: E402
-                               build_cociteauthor, build_corefpaper, K, KC)
+                               build_cociteauthor, build_corefpaper, build_sem_nbr,
+                               build_semknn, K, KC)
 from tools.eval_fusion_holdout import FEATS, INIT_W  # noqa: E402
 
 
@@ -54,11 +55,13 @@ class Harness:
     """Holds the precomputed graph + feature pipeline for one set of support refs."""
 
     def __init__(self, raw, sup_refs, device, neg_ratio, seed, use_coauthor=False,
-                 use_cociteauthor=False, id_emb=0, neg_seed=None, use_hypergraph=False):
+                 use_cociteauthor=False, id_emb=0, neg_seed=None, use_hypergraph=False,
+                 semknn=0, semknn_cold_deg=0):
         self.raw = raw; self.device = device; self.neg_ratio = neg_ratio
         self.use_coauthor = use_coauthor
         self.use_cociteauthor = use_cociteauthor
         self.use_hypergraph = use_hypergraph
+        self.semknn = semknn
         self.id_emb = id_emb
         self.sampler = NegativeSampler(raw, raw.train_refs, seed=seed)
         # bagging member: TRAINING negatives drawn from a separate stream (val negs untouched)
@@ -102,6 +105,12 @@ class Harness:
         for a, cs in self.coauth.items():
             self.n_coauthors[a] = len(cs)
         self.refdeg_dev = torch.tensor(self.author_refdeg, dtype=torch.float, device=device)
+        # semantic-kNN cold-start rescue channel (content-as-structure): top-Ksem USE neighbors
+        self.sem_nbr = None
+        if self.semknn > 0:
+            cold = semknn_cold_deg if semknn_cold_deg > 0 else None
+            self.sem_nbr = build_sem_nbr(raw.paper_feature, self.semknn, device,
+                                         cold_deg=cold, cite_deg=self.cite_deg)
 
     def fmat(self, pairs):
         return np.stack([np.asarray(self.fitted[n].score(pairs), dtype=np.float64) for n in FEATS], axis=1)
@@ -144,6 +153,12 @@ class Harness:
             cid, _, cstr = build_corefpaper(pairs, self.a2p, self.p2a)
             cidt = torch.as_tensor(cid, dtype=torch.long, device=self.device)
             frac = torch.as_tensor(cstr, dtype=torch.float, device=self.device)  # log1p max co-ref count
+            d["chans"].append({"id": cidt.clamp(min=0), "mask": cidt >= 0, "frac": frac,
+                               "feat": self.pf_dev, "deg": self.cite_deg_dev})
+        if self.semknn > 0:                                  # semantic-kNN cold-start rescue (paper-typed)
+            cid, ccnt = build_semknn(pairs, self.a2p, self.sem_nbr, self.cite_deg)
+            cidt = torch.as_tensor(cid, dtype=torch.long, device=self.device)
+            frac = torch.as_tensor(np.log1p(ccnt), dtype=torch.float, device=self.device)
             d["chans"].append({"id": cidt.clamp(min=0), "mask": cidt >= 0, "frac": frac,
                                "feat": self.pf_dev, "deg": self.cite_deg_dev})
         return d
@@ -282,6 +297,10 @@ def main():
                     help="add the co-citing-author (user-based CF) instance channel (v19)")
     ap.add_argument("--hypergraph", action="store_true",
                     help="add the paper co-reference HYPERGRAPH instance channel (group co-occurrence)")
+    ap.add_argument("--semknn", type=int, default=0,
+                    help="add the semantic-kNN cold-start rescue channel (top-N USE-embedding neighbors). 0=off")
+    ap.add_argument("--semknn-cold-deg", type=int, default=0,
+                    help="restrict semantic neighbors to papers with citation-degree <= this (0=all papers)")
     ap.add_argument("--no-struct", action="store_true",
                     help="disable the 3 struct-scalar decoder features (n_struct=0); the hypergraph "
                          "channel only helped held-out without the struct scalars")
@@ -313,7 +332,7 @@ def main():
     device = cfg.resolved_device(); print(f"device={device}", flush=True)
     raw = load_raw()
     test_pairs = raw.test_refs
-    n_extra = int(args.coauthor) + int(args.cociteauthor) + int(args.hypergraph)  # extra instance channels
+    n_extra = int(args.coauthor) + int(args.cociteauthor) + int(args.hypergraph) + int(args.semknn > 0)  # extra channels
     n_struct = 0 if args.no_struct else len(FEATS)
 
     # ---- Phase A: select epoch + positive-rate, median over N per-author 90/10 holdouts ----
@@ -322,7 +341,7 @@ def main():
         sup, val = per_author_split(raw.train_refs, frac_val=0.1, seed=s)
         hA = Harness(raw, sup, device, args.neg_ratio, cfg.seed + s, use_coauthor=args.coauthor,
                      use_cociteauthor=args.cociteauthor, id_emb=args.id_emb, neg_seed=args.neg_seed,
-                     use_hypergraph=args.hypergraph)
+                     use_hypergraph=args.hypergraph, semknn=args.semknn, semknn_cold_deg=args.semknn_cold_deg)
         tr_pairs, tr_y = hA.make_train(sup); hA.fit_norm(tr_pairs)
         val_neg = hA.sampler.sample_random(val[:, 0])
         val_pairs = np.concatenate([val, val_neg]); val_y = np.r_[np.ones(len(val)), np.zeros(len(val_neg))]
@@ -348,7 +367,7 @@ def main():
     # ---- Phase B: refit on ALL refs for Estar epochs, predict test, threshold to bfrac ----
     hB = Harness(raw, raw.train_refs, device, args.neg_ratio, cfg.seed, use_coauthor=args.coauthor,
                  use_cociteauthor=args.cociteauthor, id_emb=args.id_emb, neg_seed=args.neg_seed,
-                 use_hypergraph=args.hypergraph)
+                 use_hypergraph=args.hypergraph, semknn=args.semknn, semknn_cold_deg=args.semknn_cold_deg)
     tr_pairs_b, tr_y_b = hB.make_train(raw.train_refs); hB.fit_norm(tr_pairs_b)
     srcB, yB = hB.pack(tr_pairs_b), tr_y_b
     srcT = hB.pack(test_pairs)
