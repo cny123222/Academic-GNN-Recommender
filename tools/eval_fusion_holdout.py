@@ -97,6 +97,11 @@ def main():
     ap.add_argument("--dump", type=str, default=None,
                     help="save per-seed select/test probabilities to logs/<dump>.npz "
                          "(combine_ens.py-compatible; same split as eval_cnsgnn dumps)")
+    ap.add_argument("--board-name", type=str, default=None,
+                    help="ALSO score the full board test set (raw.test_refs) with each seed at its "
+                         "best-select epoch and save the ensemble to outputs/scores/<board-name>.npy "
+                         "+ logs/pool_<board-name>.npz. This deploys the EXACT held-out fusion model "
+                         "to the leaderboard (for the gated-injection submission).")
     args = ap.parse_args()
 
     cfg = config.Config(seed=args.split_seed)
@@ -145,6 +150,14 @@ def main():
     tr_edge = _edge(tr_pairs, device); tr_yt = torch.tensor(tr_y, device=device)
     sel_edge = _edge(sel_pairs, device); tst_edge = _edge(tst_pairs, device)
 
+    # full board test set (deploy the exact held-out model to the leaderboard)
+    board_pairs = board_ft = None
+    board_scores = []
+    if args.board_name:
+        board_pairs = raw.test_refs
+        board_ft = torch.tensor(nrm(fmat(board_pairs)), dtype=torch.float, device=device)
+        print(f"board deploy: scoring {len(board_pairs)} test_refs at best-select epoch", flush=True)
+
     ens_tst = np.zeros(len(tst_pairs))
     sel_list, tst_list = [], []
     for sd in args.ens_seeds:
@@ -158,7 +171,7 @@ def main():
         ).to(device)
         opt = torch.optim.Adam(model.parameters(), lr=args.lr, weight_decay=args.wd)
         sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=args.epochs)
-        best = (-1.0, None)
+        best = (-1.0, None, -1, None)
         for ep in range(args.epochs):
             model.train(); opt.zero_grad()
             loss = F.binary_cross_entropy_with_logits(model.score(model.encode(data), tr_edge, extra_feat=tr_ft), tr_yt)
@@ -172,13 +185,26 @@ def main():
             if m > best[0]:
                 with torch.no_grad():
                     ts = torch.sigmoid(model.score(model.encode(data), tst_edge, extra_feat=tst_ft)).cpu().numpy()
-                best = (m, (ss.copy(), ts.copy()))
+                st = ({k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+                      if args.board_name else None)
+                best = (m, (ss.copy(), ts.copy()), ep, st)
         sel_s, tst_s = best[1]
         thr = _best_macro_f1_threshold(sel_y, sel_s).threshold
-        print(f"  seed {sd}: select_mF1={best[0]:.4f} TEST_mF1={macro(tst_y, tst_s, thr):.4f} "
+        print(f"  seed {sd}: select_mF1={best[0]:.4f}@{best[2]} TEST_mF1={macro(tst_y, tst_s, thr):.4f} "
               f"test_auc={ranking_metrics(tst_y, tst_s)['roc_auc']:.4f}")
         ens_tst += tst_s
         sel_list.append(sel_s.copy()); tst_list.append(tst_s.copy())
+        if args.board_name:                              # deploy this seed's best model to the board
+            model.load_state_dict(best[3]); model.eval()
+            bs_sc = np.zeros(len(board_pairs))
+            with torch.no_grad():
+                z = model.encode(data); BS = 200000
+                for i in range(0, len(board_pairs), BS):
+                    pe = _edge(board_pairs[i:i + BS], device)
+                    bs_sc[i:i + BS] = torch.sigmoid(
+                        model.score(z, pe, extra_feat=board_ft[i:i + BS])).cpu().numpy()
+            board_scores.append(bs_sc)
+            print(f"    board scored (seed {sd})", flush=True)
     ens_tst /= len(args.ens_seeds)
     if args.dump:
         np.savez(f"logs/{args.dump}.npz", sel=np.stack(sel_list), tst=np.stack(tst_list),
@@ -188,6 +214,14 @@ def main():
     thr_e = _best_macro_f1_threshold(tst_y, ens_tst).threshold
     print(f"\nENSEMBLE({len(args.ens_seeds)}) TEST_mF1(best-thr)={macro(tst_y, ens_tst, thr_e):.4f} "
           f"test_auc={ranking_metrics(tst_y, ens_tst)['roc_auc']:.4f}")
+
+    if args.board_name:
+        from src.predict import save_scores
+        board_ens = np.mean(board_scores, axis=0)
+        np.savez(f"logs/pool_{args.board_name}.npz", seed_scores=np.stack(board_scores))
+        save_scores(args.board_name, board_ens)
+        print(f"BOARD: saved {len(board_scores)}-seed ensemble -> outputs/scores/{args.board_name}.npy "
+              f"(pos_rate@0.5={np.mean(board_ens>0.5):.4f})", flush=True)
 
 
 if __name__ == "__main__":

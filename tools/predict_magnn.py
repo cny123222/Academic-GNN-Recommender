@@ -31,6 +31,12 @@ from src.metrics import threshold_for_pos_rate  # noqa: E402
 from src.models.magnn import MetapathGNN  # noqa: E402
 from src.splits import NegativeSampler  # noqa: E402
 from src.predict import write_submission, save_scores  # noqa: E402
+from src.metrics import _best_macro_f1_threshold, thresholded_metrics  # noqa: E402
+from tools.eval_fusion_holdout import three_way_split  # noqa: E402
+
+
+def _macro(y, s, thr):
+    return thresholded_metrics(y, s, threshold=thr)["macro_f1"]
 
 FEATS = ["jaccard", "metapath_ra", "metapath_cocite"]
 INIT_W = [0.2, 0.4, 0.4]
@@ -72,6 +78,14 @@ def main():
                     help="train one model per seed and average probabilities (overrides --seed)")
     ap.add_argument("--save-seed-scores", type=str, default=None,
                     help="save per-seed test probabilities to this npz (build_v22_pool.py member)")
+    ap.add_argument("--edge-chunk", type=int, default=0,
+                    help="if >0, accumulate the train-edge loss in chunks of this many edges "
+                         "(memory-safe full-batch GD: one graph encode/epoch, per-chunk backward). "
+                         "Needed for full-board deploy at large hidden (avoids OOM on ~6M edges).")
+    ap.add_argument("--select-frac", type=float, default=0.0,
+                    help="if >0, carve a per-author select split from train_refs and keep the BOARD "
+                         "test predictions at the BEST-select-mF1 epoch (mirrors eval_fusion_holdout "
+                         "early stopping; prevents the fixed-epoch overfit that decorrelates the model).")
     args = ap.parse_args()
 
     cfg = config.Config(seed=args.seed)
@@ -79,11 +93,22 @@ def main():
     device = cfg.resolved_device()
     print(f"device={device}")
     raw = load_raw()
-    train_pos = raw.train_refs
     test_pairs = raw.test_refs
+    sampler = NegativeSampler(raw, raw.train_refs, seed=cfg.seed)
+    sel_pairs = sel_y = sel_ft = sel_edge = None
+    if args.select_frac > 0:
+        # carve a per-author select split; train+graph from the remaining refs (inductive, same as
+        # eval_fusion_holdout) and keep board-test preds at the best select-mF1 epoch.
+        tr_refs, sel_refs, tst_refs = three_way_split(raw, seed=0)
+        train_pos = np.concatenate([tr_refs, tst_refs], axis=0)   # only `select` is withheld
+        sel_neg = sampler.sample_random(sel_refs[:, 0])
+        sel_pairs = np.concatenate([sel_refs, sel_neg], axis=0)
+        sel_y = np.concatenate([np.ones(len(sel_refs)), np.zeros(len(sel_neg))])
+        print(f"select-early-stop: train_pos={len(train_pos)} select={len(sel_refs)}", flush=True)
+    else:
+        train_pos = raw.train_refs
     data = build_hetero_data(raw, ref_edges=train_pos, device=device)
 
-    sampler = NegativeSampler(raw, raw.train_refs, seed=cfg.seed)
     anchor = np.repeat(train_pos[:, 0], args.neg_ratio)
     train_neg = sampler.sample_random(anchor)
     train_pairs = np.concatenate([train_pos, train_neg], axis=0)
@@ -105,7 +130,11 @@ def main():
         norm = lambda m: np.clip((m - lo) / rng, 0.0, 1.0)
         tr_ft = torch.as_tensor(norm(tr_raw), dtype=torch.float, device=device)
         te_ft = torch.as_tensor(norm(fmat(test_pairs)), dtype=torch.float, device=device)
+        if sel_pairs is not None:
+            sel_ft = torch.as_tensor(norm(fmat(sel_pairs)), dtype=torch.float, device=device)
         extra_dim = len(FEATS)
+    if sel_pairs is not None:
+        sel_edge = _edge(sel_pairs, device)
 
     tr_edge = _edge(train_pairs, device)
     tr_yt = torch.as_tensor(train_y, dtype=torch.float, device=device)
@@ -129,17 +158,46 @@ def main():
         sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=args.epochs)
 
         print(f"seed {sd}: training {args.epochs} epochs on FULL graph (train_pairs={len(train_pairs)}, "
-              f"coauthor={args.coauthor}, fusion={args.fusion})", flush=True)
+              f"coauthor={args.coauthor}, fusion={args.fusion}, select_es={sel_pairs is not None})", flush=True)
+        ne = tr_edge.shape[1]
+        best_sel = (-1.0, -1, None)                      # (select_mF1, epoch, cpu state_dict)
         for ep in range(args.epochs):
             model.train(); opt.zero_grad()
             z = model.encode(data)
-            loss = F.binary_cross_entropy_with_logits(model.score(z, tr_edge, extra_feat=tr_ft), tr_yt)
-            loss.backward()
+            if args.edge_chunk and args.edge_chunk < ne:
+                # memory-safe exact full-batch GD: per-chunk backward, retain the shared encode
+                # graph until the last chunk; chunk losses are size-weighted to sum to the mean.
+                ch = args.edge_chunk; nch = (ne + ch - 1) // ch; tot = 0.0
+                for c in range(nch):
+                    sl = slice(c * ch, min((c + 1) * ch, ne))
+                    w = (sl.stop - sl.start) / ne
+                    ef = tr_ft[sl] if tr_ft is not None else None
+                    lc = F.binary_cross_entropy_with_logits(
+                        model.score(z, tr_edge[:, sl], extra_feat=ef), tr_yt[sl])
+                    (lc * w).backward(retain_graph=(c < nch - 1))
+                    tot += lc.item() * w
+                loss_val = tot
+            else:
+                loss = F.binary_cross_entropy_with_logits(
+                    model.score(z, tr_edge, extra_feat=tr_ft), tr_yt)
+                loss.backward(); loss_val = loss.item()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             opt.step(); sched.step()
+            if sel_pairs is not None:                    # select-mF1 early stopping (mirror holdout)
+                model.eval()
+                with torch.no_grad():
+                    zz = model.encode(data)
+                    ss = torch.sigmoid(model.score(zz, sel_edge, extra_feat=sel_ft)).cpu().numpy()
+                m = _macro(sel_y, ss, _best_macro_f1_threshold(sel_y, ss).threshold)
+                if m > best_sel[0]:
+                    best_sel = (m, ep, {k: v.detach().cpu().clone() for k, v in model.state_dict().items()})
             if ep % 50 == 0 or ep == args.epochs - 1:
-                print(f"  ep {ep:03d} loss={loss.item():.4f}", flush=True)
+                extra = f" select_mF1={best_sel[0]:.4f}@{best_sel[1]}" if sel_pairs is not None else ""
+                print(f"  ep {ep:03d} loss={loss_val:.4f}{extra}", flush=True)
 
+        if best_sel[2] is not None:                      # restore best-select-epoch weights
+            model.load_state_dict(best_sel[2])
+            print(f"  -> restored best select epoch {best_sel[1]} (select_mF1={best_sel[0]:.4f})", flush=True)
         model.eval()
         with torch.no_grad():
             z = model.encode(data)
