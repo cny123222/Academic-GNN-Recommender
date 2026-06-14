@@ -640,6 +640,9 @@ def main():
     ap.add_argument("--neg-seed", type=int, default=None,
                     help="separate RNG seed for the TRAINING negatives only (bagging member for the "
                          "diverse pool); select/test negatives are untouched so dumps stay comparable")
+    ap.add_argument("--test-curve", action="store_true",
+                    help="DIAGNOSTIC: every epoch, print test mF1 (oracle thr and select-tuned thr) to "
+                         "expose under/over-fitting and the select-vs-test-optimal epoch gap")
     args = ap.parse_args()
 
     if args.k_overlap is not None:
@@ -949,6 +952,7 @@ def main():
         opt = torch.optim.Adam(_param_groups(model, args), lr=args.lr, weight_decay=args.wd)
         sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=args.epochs)
         best = (-1.0, None)
+        oracle = (-1.0, -1)                              # (best TEST mF1 over epochs, epoch) -- diagnostic
         for ep in range(args.epochs):
             model.train()
             perm = torch.randperm(ntr, device=device)
@@ -999,10 +1003,20 @@ def main():
             if m > best[0]:
                 ts = predict(model, tst, len(tst_pairs))
                 best = (m, (ss.copy(), ts.copy()))
+            if args.test_curve:                          # diagnostic: TEST mF1 every epoch (oracle thr)
+                tcur = predict(model, tst, len(tst_pairs))
+                tm = macro(tst_y, tcur, _best_macro_f1_threshold(tst_y, tcur).threshold)
+                # also report test mF1 at the SELECT-tuned threshold (honest)
+                tm_sel = macro(tst_y, tcur, _best_macro_f1_threshold(sel_y, ss).threshold)
+                if tm > oracle[0]:
+                    oracle = (tm, ep)
+                print(f"    ep {ep:03d} sel_mF1={m:.4f} tst_mF1(oracle)={tm:.4f} "
+                      f"tst_mF1(sel-thr)={tm_sel:.4f}", flush=True)
         sel_s, tst_s = best[1]
         thr = _best_macro_f1_threshold(sel_y, sel_s).threshold
+        ocl = f" | ORACLE tst_mF1={oracle[0]:.4f}@ep{oracle[1]}" if args.test_curve else ""
         print(f"  seed {sd}: select_mF1={best[0]:.4f} TEST_mF1={macro(tst_y, tst_s, thr):.4f} "
-              f"test_auc={ranking_metrics(tst_y, tst_s)['roc_auc']:.4f}", flush=True)
+              f"test_auc={ranking_metrics(tst_y, tst_s)['roc_auc']:.4f}{ocl}", flush=True)
         sel_list.append(sel_s); tst_list.append(tst_s)
 
     def _rank(x):                                     # rank-normalize to [0,1]
