@@ -1,76 +1,87 @@
-# Day 12+ Plan — closing the gap to the leader (now 0.96438)
+# Day 12+ Plan — closing the gap to the leader (~0.9650 and climbing)
 
-## Where we stand (end of Day 11)
-- **Champion: v28 = board 0.96217** (v25 pool + tuned cv_ep + cv_big).
-- **Leader: 0.96438 and still climbing (was 0.96390). Gap = 0.0022.** The leader actively improving
-  strongly implies a structurally stronger model, NOT just a tuned CNS-GNN.
-- Day 11 used all 5 submissions (learntemp, v25, v26, v27, v28).
+## Where we stand (Day 12 midday, after v31)
+- **Champion / LOCKED BEST: v28 = board 0.96217** (v25 pool + tuned cv_ep + cv_big). Make sure this is
+  one of the 2 final-selected submissions at the end.
+- **Leader: ~0.9650 and STILL climbing (was 0.96390 -> 0.96438 -> ~0.9650). Gap now ~0.0028.** The fast,
+  steady climb increasingly implies a structurally different / stronger approach (bigger model, external
+  data, or a model class we have not used), NOT a tuned CNS-GNN. CNS cannot close this by tuning.
+- Day 12 used 1 submission so far: v31 (0.96191, REGRESSION).
 
-## THE decisive diagnostic (tools/diag_transfer.py) — the core insight
-Held-out gains do NOT transfer to the board (held-out +0.0009 -> board +0.00001). Proven cause:
-- NOT distribution mismatch (held-out vs board score/connectivity distributions are near-identical).
-- It is **SCALE x CORRELATION**: board is 15x larger (2.05M), and every variant we build is **corr
-  0.9999** with the champion -> they disagree on only ~1500-3000 ~break-even board pairs.
-- **To close +0.0022 we must NET-CORRECTLY flip ~4500 currently-wrong board pairs.** Boundary
-  reshuffling within the CNS family cannot. Need DECORRELATED-yet-ACCURATE predictions on a large
-  population, ideally the thin-evidence connected region (conn 1-3 = 77% of held-out errors).
+## v29 DECISION (resolved): DO NOT submit the naive global v29
+- Old v29 = 0.90*v28 + 0.10*MAGNN (global soft-average). v22 (CNS + MAGNN fusion) ALREADY crashed to
+  0.95915 (-0.003) doing essentially this. A global MAGNN blend is proven to HURT. Submitting v29 would
+  spend a scarce submission to re-confirm a known-bad operation. Skip it.
+- The only decorrelation test with real information value is GATED injection (section A), and it must
+  pass a held-out check BEFORE we spend a submission.
 
-## CRITICAL historical caveat (do not forget)
-On this balanced-random-negative, GLOBAL-THRESHOLD macro-F1 board, learned GNNs repeatedly lifted
-**AUC (ranking) but NOT F1**: SEAL-feature-fusion, Katz, MAGNN-residual all hit this wall. So a new GNN
-risks the same "AUC up, F1 flat" trap. New architectures are NOT a guaranteed win.
+## NEW, DECISIVE RESULT (Day 12): the "undiluted re-tune everything" idea FAILED
+- **v31 = pure-6 all-tuned pool (base_t/meta_t/cvbag_t/dropbag_t ep80/lr1e-3 + cv_ep + cv_big), NO default
+  members. Board = 0.96191 — WORSE than v28 (0.96217) by -0.00026.**
+- This simultaneously falsifies TWO hypotheses:
+  1. "Undiluted tuning transfers": held-out tight tuned pool was +0.0010, board went DOWN. Confirms the
+     diag_transfer attenuation is real and can even go negative.
+  2. "Too many models dilute the useful ones": v31 has the FEWEST members (6) and did the WORST. Member
+     count is NOT the lever. All CNS pools cluster at 0.9621-0.9622 regardless of count
+     (v23~9=.96209, v25=8=.96216, v26~9=.96215, v27=13=.96215, v28=9=.96217).
+- **Root cause of the v31 regression (CORRECTED after reading the code + logs)**:
+  - Early-stopping mechanism: Phase A trains to --max-epochs but each epoch evaluates val mF1 on ONE
+    10% per-author holdout (--select-splits=1) and keeps the BEST-val epoch = Estar; Phase B refits on
+    ALL data for Estar epochs. So Estar is a single noisy holdout pick.
+  - It is NOT "aggressive early stopping": tuned members selected MORE epochs (10/19/15/12) than the
+    default members (6-15). So underfitting is not the cause.
+  - REAL cause: the lr1e-3/max80 recipe was a winner ONLY for cv_ep (crossview). Applied BLANKET to
+    base/meta/cvbag/dropbag it did NOT improve them (val mF1 0.9532-0.9536, ~equal-or-worse than their
+    default-recipe versions). v31 = a pool of these slightly-weaker re-tuned members, MINUS the original
+    strong default-recipe members that anchor v28. => "tuning is config-specific, not universal."
+  - select_splits=1 also makes Estar/pos_rate noisy (affects all members equally).
 
-## What's already been tried (so we don't repeat)
-- MAGNN (src/models/magnn.py): BUILT, decorrelated (corr 0.977 vs champion), board deficit (~0.959 solo).
-- GAT-style attention: folded into hgnn.py / the CNS connector attention.
-- LightGCN propagation (--prop): inert.
-- SEAL: only the FEATURE-FUSION form (--feat-fusion) tried -> negative. True SEAL (enclosing-subgraph
-  labeling + DGCNN) NOT built. diag_subgraph_size.py scoped it.
-- Residual feature-MLP: tried (matches, doesn't beat). Standalone content-MLP member NOT built.
-- NOT built at all: GraphSAGE link-pred, true SEAL, standalone feature-MLP.
-- Tuning EXHAUSTED near 0.9527: hidden(128/192/256), heads(1/4/8), epochs(40/80/120), lr(2e-3/1e-3/7e-4),
-  prop, cv_combo stacking — adjacent points all <= cv_ep/cv_big. Cold-start (semknn) extracted.
+## CONFIRMED CEILING
+- **CNS family board ceiling = 0.96217.** No tuning / re-pooling / member-count change has beaten it.
+  Further CNS pool engineering is a dead end.
+- The ONLY time we mixed in a genuinely different model by global averaging (v22 = CNS + MAGNN fusion)
+  it CRASHED to 0.95915 (-0.003). => global soft-average of a weaker-but-decorrelated model HURTS.
 
-## KEY ASSET: MAGNN decorrelation
-- outputs/scores/v22magnn.npy: corr 0.9769 with v28, disagree on 81,770 board labels (4%).
-- This is the large-population decorrelation the diagnostic demands. The bet: a SMALL injection surfaces
-  MAGNN's decorrelated-CORRECT flips where the champion is uncertain.
+## What this rules OUT
+- More CNS pools / re-tunes / re-weightings. (ceiling)
+- Naive global MAGNN injection (old v29 = 0.90*v28 + 0.10*MAGNN). v22 already proves global MAGNN
+  averaging hurts; do NOT spend a submission re-confirming this.
 
-## TOMORROW — ordered plan (5 submissions/day, each needs my-then-user approval)
+## Revised path forward (ordered) — STEP 0 is mandatory before any submission
 
-### P0 (FIRST submit) = THE DECISION GATE: v29 MAGNN injection — ALREADY BUILT
-- File ready: `outputs/submissions/v29_magnn_inject10.csv` (0.90*v28 + 0.10*MAGNN; 11,672 flips vs v28,
-  sharp 0.020, pos_rate 0.4952). Was quota-blocked Day 11.
-- **Interpretation is the whole point:**
-  - board > 0.96217 -> decorrelation injection MOVES F1 -> proceed to P3 (build new decorrelated models).
-  - board <= 0.96217 -> even the readiest decorrelated asset can't move F1 -> new GNNs likely hit the
-    AUC-not-F1 wall too; do NOT sink days into P3. Pivot to calibration / data-usage investigation.
+### STEP 0 (no submission) — HELD-OUT gating validation = the gate for everything
+- Build tools/eval_gate.py: on a labeled per-author held-out split, generate (a) CNS-champion val preds
+  and (b) MAGNN val preds on the SAME pairs, then measure macro-F1 of:
+    base = CNS-only ; gated = CNS everywhere EXCEPT, inside the v28 uncertain band (|p-thr|<w), take
+    MAGNN's decision (or a blend). Sweep w in {0.01,0.02,0.05} and override-vs-blend.
+- Decision: if NO setting beats CNS-only on held-out by a clear margin -> decorrelation does not help
+  even where it should -> STOP, lock v28, go to STEP 3. If some setting wins on held-out -> STEP 1.
+- This needs ~one CNS eval-run + one MAGNN eval-run on the val split (no full-data deploy). ~30-40 min.
 
-### P1 = all-tuned UNDILUTED pool (uses P16 overnight output)
-- P16 produces pool_base_t / meta_t / cvbag_t / dropbag_t (.npz). Build a pool of ONLY tuned members:
-  base_t + meta_t + cvbag_t + dropbag_t + cv_ep + cv_big + cv_combo + cv_big8 + cv_ep_lo + semknn.
-- Tight tuned pool held-out already 0.9532 (+0.0010 vs champion). This is the definitive test of the
-  user's "re-tune everything, no dilution" idea. Expected board +0.0001~0.0003. Submit if sharp.
+### STEP 1 (1 submission, only if STEP 0 wins) — submit the best gated candidate on full board
+- board > 0.96217 -> decorrelation CAN move board F1 -> STEP 2.
+- board <= 0.96217 -> attenuation kills it -> lock v28, STEP 3.
 
-### P2 = selective MAGNN injection (only if P0 helps)
-- Inject MAGNN ONLY where champion uncertain (|score-0.5| small) AND MAGNN confident. Protects easy
-  pairs from MAGNN's weakness; targets the high-value decorrelated flips. Higher EV than global 10%.
+### STEP 2 (multi-day, only if STEP 1 confirms) — stronger decorrelated models, used via GATING
+- GraphSAGE/GAT link-pred, true SEAL (subgraph labeling + DGCNN), standalone content/feature-MLP.
+- Each weaker-but-decorrelated; inject via the validated gate, NOT global averaging.
+- WATCH macro-F1, not AUC — SEAL-fusion / Katz / MAGNN-residual all lifted AUC but NOT this
+  global-threshold macro-F1. New GNNs are NOT a guaranteed win.
 
-### P3 = NEW decorrelated architectures (multi-day, ONLY if P0/P2 show decorrelation moves F1)
-- Build/train 2-3 genuinely different model classes: GraphSAGE/GAT link-pred, true SEAL subgraph
-  labeling, standalone feature-MLP. Each weaker but decorrelated; ensemble at modest weight.
-- Target thin-evidence connected region (conn 1-3). Watch F1 not just AUC (the historical trap).
+### STEP 3 (fallback) — lock v28 and stop spending submissions
+- v28 = 0.96217 is the deliverable. Calibration already near-optimal (pos 0.4952 best; .49->.96201,
+  .50->.96144). One config-specific re-tune of cv-family is the only low-EV CNS lever left.
 
-### Background (low priority) = finish the hparam sweep
-- Optional: sweep the UNtested knobs (dropout, wd, neg-ratio, ssl-weight/temp/drop, hidden 384) to fully
-  close the "did we tune enough" question. Low EV (corr 0.9999), only run when GPU idle.
+## Honest expectation (read this before sinking time)
+- CNS family is at its board ceiling 0.96217. Tuning / re-pooling cannot beat it (v31 proved it regresses).
+- The leader at ~0.9650-and-climbing is doing something structurally different; +0.0028 is very unlikely
+  to be closed by anything in our current toolbox in the remaining days.
+- The single highest-EV move is STEP 0: cheaply find out if ANY decorrelated signal moves held-out F1.
+  If it does not, the rational call is to LOCK v28 and stop burning submissions/compute.
 
-## P16 status (overnight, running now, pid was 412342)
-- Re-deploying base/meta/cvbag/dropbag with --max-epochs 80 --lr 1e-3 (winning recipe), sequential.
-- ~35-40 min each, ~2.5-3 h total. Started 00:58, **ETA ~03:30-04:00**. Outputs: logs/pool_*_t.npz.
-- Check tomorrow: `grep -E "DONE|saved" logs/p16_retune_all.log` and `ls logs/pool_*_t.npz`.
-
-## Honest expectation
-P1/P2 may add +0.0001~0.0005. The leader at 0.96438-and-climbing is doing something we haven't
-cracked; closing 0.0022 likely needs P3 to land a decorrelated model that genuinely wins on the
-thin-evidence region AND moves F1 (not just AUC). Uncertain, but P0 tells us whether it's worth trying.
+## Assets on disk
+- outputs/scores/v28_cnsgnn_tuned_pool.npy  (champion board scores)
+- outputs/scores/v22magnn.npy               (MAGNN board scores, corr 0.9769, 81,770 disagreements)
+- tools/kaggle_submit.py                     (REQUIRED submit path: CLI 2.2.0 chunked-upload bug hangs at
+  0%; this script does Content-Length PUT + www.googleapis.com->storage.googleapis.com rewrite)
+- logs/pool_*_t.npz                          (P16 tuned member board scores, 3 seeds each)
