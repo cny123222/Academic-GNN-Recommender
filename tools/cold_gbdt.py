@@ -190,6 +190,36 @@ print("\n|corr with cold label|:")
 for c, nm in sorted(imps, reverse=True):
     print(f"  {nm:14s} {c:.3f}")
 
+if "--tune" in sys.argv:
+    print("\n=== GBDT hyperparameter sweep (train=sel, eval=tst DISC_mF1) ===", flush=True)
+    def ev(model_kwargs, seeds=(0,)):
+        ps = []
+        for sd in seeds:
+            m = HistGradientBoostingClassifier(early_stopping=True, validation_fraction=0.1,
+                                               random_state=sd, **model_kwargs)
+            m.fit(Xsel, sel_y); ps.append(m.predict_proba(Xtst)[:, 1])
+        s = np.mean(ps, 0)
+        thr = _best_macro_f1_threshold(tst_y, s).threshold
+        full = thresholded_metrics(tst_y, s, threshold=thr)["macro_f1"]
+        dmf1 = thresholded_metrics(tst_y[dis], s[dis], threshold=thr)["macro_f1"]
+        dauc = ranking_metrics(tst_y[dis], s[dis])["roc_auc"]
+        return full, dmf1, dauc
+    grid = [
+        dict(max_iter=400, learning_rate=0.05, l2_regularization=1.0),
+        dict(max_iter=600, learning_rate=0.03, l2_regularization=1.0),
+        dict(max_iter=800, learning_rate=0.03, l2_regularization=2.0, max_leaf_nodes=63),
+        dict(max_iter=1000, learning_rate=0.02, l2_regularization=2.0, max_leaf_nodes=31, min_samples_leaf=50),
+        dict(max_iter=600, learning_rate=0.05, l2_regularization=5.0, max_leaf_nodes=15, min_samples_leaf=100),
+        dict(max_iter=800, learning_rate=0.03, l2_regularization=3.0, max_leaf_nodes=31, min_samples_leaf=80),
+    ]
+    for g in grid:
+        full, dmf1, dauc = ev(g)
+        print(f"  {str(g):78s} full={full:.4f} DISC_mF1={dmf1:.4f} DISC_auc={dauc:.4f}", flush=True)
+    best = dict(max_iter=800, learning_rate=0.03, l2_regularization=3.0, max_leaf_nodes=31, min_samples_leaf=80)
+    full, dmf1, dauc = ev(best, seeds=(0, 1, 2, 3, 4))
+    print(f"  [5-seed ens of a good config]  full={full:.4f} DISC_mF1={dmf1:.4f} DISC_auc={dauc:.4f}", flush=True)
+    sys.exit(0)
+
 if DEPLOY:
     from src.metrics import threshold_for_pos_rate
     from src.predict import write_submission, save_scores
@@ -198,7 +228,8 @@ if DEPLOY:
     print(f"\n=== DEPLOY {NAME} (board CNS={BOARD_CNS}) ===", flush=True)
     # retrain on ALL held-out data (sel + tst) for max signal
     Xall = np.concatenate([Xsel, Xtst]); yall = np.concatenate([sel_y, tst_y])
-    gbd = HistGradientBoostingClassifier(max_iter=400, learning_rate=0.05, l2_regularization=1.0,
+    gbd = HistGradientBoostingClassifier(max_iter=600, learning_rate=0.05, l2_regularization=5.0,
+                                         max_leaf_nodes=15, min_samples_leaf=100,
                                          early_stopping=True, validation_fraction=0.1, random_state=0)
     gbd.fit(Xall, yall)
     board_pairs = raw.test_refs.astype(np.int64)

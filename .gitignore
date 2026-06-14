@@ -234,3 +234,4 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 logs/pool_magnn.npz
+logs/*.npz

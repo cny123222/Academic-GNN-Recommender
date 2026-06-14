@@ -611,6 +611,12 @@ def main():
                     help="fraction of TRAINING negatives drawn from the author's coauthor/citation "
                          "neighbourhood (sample_hard) to sharpen the boundary; sel/tst stay random "
                          "(board-matched). 0 = current all-random behaviour")
+    ap.add_argument("--content-hard-frac", type=float, default=0.0,
+                    help="fraction of TRAINING negatives drawn from the author's CONTENT-similar but "
+                         "uncited papers (top USE-cosine). Targets the disconnected cold-start subgroup "
+                         "where positives must be told from content-lookalikes. sel/tst stay random.")
+    ap.add_argument("--content-hard-pool", type=int, default=100,
+                    help="top-K content-similar papers per author for the content-hard negative pool")
     ap.add_argument("--focal-gamma", type=float, default=0.0,
                     help="focal-loss gamma on the BCE: (1-p_t)^gamma down-weights easy pairs, "
                          "focusing gradient on the decision boundary. 0 = plain BCE")
@@ -709,6 +715,25 @@ def main():
         a_prof_np[a] = pf[list(ps)].mean(0).numpy()
     a_prof_all = torch.tensor(a_prof_np, device=device)
     pf_dev = pf.to(device)
+
+    # content-hard negative pool: per author, top-K USE-cosine papers NOT already cited. These are the
+    # "content lookalikes" that the cold-start (disconnected) subgroup must learn to reject.
+    content_hard_pool = None
+    if args.content_hard_frac > 0:
+        t0 = time.time()
+        pn = torch.nn.functional.normalize(pf_dev, dim=1)
+        an = torch.nn.functional.normalize(a_prof_all, dim=1)
+        K = args.content_hard_pool
+        content_hard_pool = np.zeros((raw.num_authors, K), dtype=np.int64)
+        for s in range(0, raw.num_authors, 512):
+            e = min(s + 512, raw.num_authors)
+            sim = an[s:e] @ pn.T
+            for i, a in enumerate(range(s, e)):
+                cited = a2p.get(a)
+                if cited:
+                    sim[i, list(cited)] = -1e9
+            content_hard_pool[s:e] = torch.topk(sim, K, dim=1).indices.cpu().numpy()
+        print(f"content-hard pool precompute {time.time()-t0:.1f}s (K={K})", flush=True)
     cite_deg_dev = torch.tensor(cite_deg, dtype=torch.float, device=device)
 
     # LightGCN-propagated paper features over the (global, inductive) citation graph: smooths each
@@ -761,7 +786,19 @@ def main():
         sampler = NegativeSampler(raw, raw.train_refs, seed=args.neg_seed)
         print(f"training negatives resampled with neg_seed={args.neg_seed}", flush=True)
     anchor = np.repeat(train_pos[:, 0], args.neg_ratio)
-    if args.hard_neg_frac > 0:                              # mix structurally-hard training negatives
+    if args.content_hard_frac > 0:                         # mix CONTENT-hard training negatives (cold-start)
+        rng_ch = np.random.default_rng(cfg.seed + 7)
+        nh = int(round(len(anchor) * args.content_hard_frac))
+        perm = rng_ch.permutation(len(anchor))
+        hard_a, rand_a = anchor[perm[:nh]], anchor[perm[nh:]]
+        hard_p = content_hard_pool[hard_a, rng_ch.integers(0, args.content_hard_pool, size=len(hard_a))]
+        hard_neg = np.stack([hard_a, hard_p], axis=1)
+        rand_neg = sampler.sample_random(rand_a)
+        tr_neg = np.empty((len(anchor), 2), dtype=np.int64)
+        tr_neg[perm[:nh]] = hard_neg; tr_neg[perm[nh:]] = rand_neg
+        print(f"train negatives: {nh} content-hard + {len(rand_a)} random "
+              f"(content_hard_frac={args.content_hard_frac})", flush=True)
+    elif args.hard_neg_frac > 0:                            # mix structurally-hard training negatives
         nh = int(round(len(anchor) * args.hard_neg_frac))
         perm = np.random.default_rng(cfg.seed).permutation(len(anchor))
         hard_a, rand_a = anchor[perm[:nh]], anchor[perm[nh:]]
