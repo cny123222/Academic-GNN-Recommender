@@ -1,5 +1,27 @@
 # Day 12+ Plan — closing the gap to the leader (~0.9650 and climbing)
 
+## ============ DECISIVE VERDICT (end of Day 12) ============
+Three well-motivated, well-validated attempts to beat v28 ALL FAILED on the board, regardless of the
+held-out signal. The held-out metric is NOT predictive of board movement at this resolution.
+
+| attempt                     | held-out | BOARD            |
+|-----------------------------|----------|------------------|
+| v28 champion                | base     | 0.96217 (BEST)   |
+| v31 undiluted re-tune        | +0.0010  | 0.96191 (-0.0003)|
+| v22 global MAGNN fusion avg | -        | 0.95915 (-0.003) |
+| v33 GATED fusion (2.7% band)| +0.0014  | 0.96158 (-0.0006)|
+
+Even the gated fusion (touches only 2.7% of pairs, +0.0014 held-out, faithful deploy corr 0.9686)
+LOST on the board: its band-flips are net-WRONG on the 2.05M board (the 136k held-out test under-
+represents the board's harder cold/disconnected region). => held-out gains do not transfer.
+
+CONCLUSION: 0.96217 (v28) is our genuine ceiling. NEITHER tuning-combos NOR decorrelation (global or
+gated) move the board. Spending more submissions guided by held-out is gambling. LOCK v28 as final.
+The leader's ~0.9650 is beyond our current toolbox (more data / a stronger model class / different
+framing). Only a fundamentally new INFORMATION source (not a re-mix of our existing signals) could help.
+## ==========================================================
+
+
 ## Where we stand (Day 12 midday, after v31)
 - **Champion / LOCKED BEST: v28 = board 0.96217** (v25 pool + tuned cv_ep + cv_big). Make sure this is
   one of the 2 final-selected submissions at the end.
