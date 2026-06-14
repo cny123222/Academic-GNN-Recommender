@@ -73,3 +73,29 @@ for name, mem in POOLS.items():
     for agg in ("rank", "mean"):
         full, disc, dauc, used = evalp(mem, agg)
         print(f"{name+' ['+agg+']':32s} {full:9.4f} {disc:9.4f} {dauc:9.4f}  {len(used)}")
+
+# ---- weighted blend of (deployable) v28-pool vs fusion5: w*fusion + (1-w)*v28 ----
+print("\n=== weighted: w*fusion5 + (1-w)*v28pool  (mean-prob, board-faithful) ===")
+v28mem = ["ab_base", "cv_ref", "meta3", "cv_bag3", "drop_bag3", "cv_sem20_3", "cv_ep", "cv_big"]
+v28mem = [m for m in v28mem if m in TST]
+v28_sel = np.mean([SEL[m] for m in v28mem], 0); v28_tst = np.mean([TST[m] for m in v28mem], 0)
+fu_sel, fu_tst = SEL["fusion5_repro"], TST["fusion5_repro"]
+for w in [0.0, 0.1, 0.2, 0.3, 0.4, 0.5]:
+    se = (1 - w) * v28_sel + w * fu_sel; te = (1 - w) * v28_tst + w * fu_tst
+    thr = _best_macro_f1_threshold(sel_y, se).threshold
+    full = thresholded_metrics(tst_y, te, threshold=thr)["macro_f1"]
+    disc = thresholded_metrics(tst_y[tst_dis], te[tst_dis], threshold=thr)["macro_f1"]
+    dauc = ranking_metrics(tst_y[tst_dis], te[tst_dis])["roc_auc"]
+    print(f"  w={w:.1f}  full_mF1={full:.4f}  DISC_mF1={disc:.4f}  DISC_auc={dauc:.4f}")
+
+# ---- deployable lean cold pool {cv_ep, cv_bag3, cv_sem20_3} + fusion at weight w ----
+print("\n=== lean {cv_ep,cv_bag3,cv_sem20_3} + w*fusion (deployable) ===")
+lean = ["cv_ep", "cv_bag3", "cv_sem20_3"]
+ln_sel = np.mean([SEL[m] for m in lean], 0); ln_tst = np.mean([TST[m] for m in lean], 0)
+for w in [0.2, 0.3, 0.4, 0.5]:
+    se = (1 - w) * ln_sel + w * fu_sel; te = (1 - w) * ln_tst + w * fu_tst
+    thr = _best_macro_f1_threshold(sel_y, se).threshold
+    full = thresholded_metrics(tst_y, te, threshold=thr)["macro_f1"]
+    disc = thresholded_metrics(tst_y[tst_dis], te[tst_dis], threshold=thr)["macro_f1"]
+    dauc = ranking_metrics(tst_y[tst_dis], te[tst_dis])["roc_auc"]
+    print(f"  w={w:.1f}  full_mF1={full:.4f}  DISC_mF1={disc:.4f}  DISC_auc={dauc:.4f}")
