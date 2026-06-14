@@ -649,6 +649,11 @@ def main():
     ap.add_argument("--test-curve", action="store_true",
                     help="DIAGNOSTIC: every epoch, print test mF1 (oracle thr and select-tuned thr) to "
                          "expose under/over-fitting and the select-vs-test-optimal epoch gap")
+    ap.add_argument("--cold-ruler", action="store_true",
+                    help="BOARD-FAITHFUL inductive cold eval: mask a set of papers entirely from the graph "
+                         "(citation edges + their author refs) and use the removed author->coldpaper edges "
+                         "as the disconnected cold sel/test positives. The reported TEST mF1/auc is then "
+                         "CNS's HONEST performance on the board-like cold-start subgroup.")
     args = ap.parse_args()
 
     if args.k_overlap is not None:
@@ -659,7 +664,30 @@ def main():
     cfg = config.Config(seed=0); config.set_seed(0)
     device = cfg.resolved_device()
     raw = load_raw()
-    train_pos, sel_pos, tst_pos = three_way_split(raw, seed=0)
+    if args.cold_ruler:
+        import dataclasses as _dc
+        rng_cr = np.random.default_rng(0)
+        refs = raw.train_refs.astype(np.int64)
+        P = raw.num_papers
+        refcnt = np.bincount(refs[:, 1], minlength=P)
+        eligible = np.where(refcnt >= 2)[0]
+        cold_papers = rng_cr.choice(eligible, size=int(len(eligible) * 0.10), replace=False)
+        cold_set = np.zeros(P, dtype=bool); cold_set[cold_papers] = True
+        is_cold_edge = cold_set[refs[:, 1]]
+        cold_pos = refs[is_cold_edge]
+        train_pos = refs[~is_cold_edge]
+        # split cold positives in half -> sel / tst
+        cp = rng_cr.permutation(len(cold_pos))
+        half = len(cp) // 2
+        sel_pos = cold_pos[cp[:half]]; tst_pos = cold_pos[cp[half:]]
+        # mask citation edges touching cold papers -> inductive (paper unseen)
+        cit = np.asarray(raw.citation).astype(np.int64)
+        keep = ~(cold_set[cit[:, 0]] | cold_set[cit[:, 1]])
+        raw = _dc.replace(raw, citation=cit[keep])
+        print(f"COLD-RULER: cold_papers={len(cold_papers)} cold_pos={len(cold_pos)} "
+              f"citation {len(cit)}->{int(keep.sum())}", flush=True)
+    else:
+        train_pos, sel_pos, tst_pos = three_way_split(raw, seed=0)
     print(f"train={len(train_pos)} select={len(sel_pos)} test={len(tst_pos)} device={device}", flush=True)
 
     # ---- graph adjacency from TRAIN positives only (no leak) ----
