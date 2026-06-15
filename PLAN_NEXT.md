@@ -109,6 +109,13 @@ disc_pos_rate=0.174   CNS cold_auc=0.9630   content cold_auc=0.7745
 - vs v28 board:corr 0.9938,翻转 1.7%(适度,不鲁莽);砍掉 v28 弱成员(ab_base/cv_bag3/meta_bag3)。
 - ⚠️ 转化注意:v34=v28+fusion 在榜上≈v28,池增益历史传导 ~0.5–1x;榜单实际预期 持平~+0.002。**但这是当前最高置信、可立即提交的涨分候选。**
 
+**(4) 池融合杠杆已榨干(对半验证 `weighted_pool.py` / `threshold_sweep.py`)**:
+- halfB mF1:v28 0.9545 / **v39 0.9566** / 加权(fusion×2)0.9568(+0.0002 噪声)/ 全成员加权 0.9566(含非部署成员**零增益**)。
+- 阈值最优 frac≈0.49–0.50,与现用 0.4952 一致,**无免费阈值红利**。
+- → **v39 = 自有模型上限**。非连通启发式死、非部署成员零收益、阈值已最优。**下一跳只剩跨队 d13_pool 融合或全新模型。**
+
+**(5) 跨队融合已备好(`tools/build_v40_crossblend.py`)**:队友给 d13_pool 连续 board 分数(最好再给 held-out warm-tst 分数以便在尺子上调 w)即可:`python tools/build_v40_crossblend.py --d13 <path.npy> --w <ruler最优>`。rank 归一化凸组合,尺子 Δ>0 才交。
+
 ---
 
 ## 二、今天接下来怎么冲榜
