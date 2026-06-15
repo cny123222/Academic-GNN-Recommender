@@ -40,6 +40,29 @@
 
 ---
 
+## 今日计划(6/15)— v37 压着不交,等队友的 d13_pool 原始分数
+
+> 决定:v37 暂不提交。原始分数到手后,把冷区重排**叠加到冠军 d13_pool 之上**(理论上限更高),并顺便把 d13_pool 真正放上尺子量一量。等分数期间,把唯一杠杆(冷区排序器)推到最高,并备好部署脚本。
+
+- [ ] **T1 — 把冷区排序信号推到最强(尺子上 A/B,只动非连通区)。** `tools/ruler_validate.py` 已证明:内容 +0.034、流行度 +0.048(单独)。今天测**组合信号**在冷区的全局 Δ:
+      - `content`、`content+popularity`、`content+indeg`、`content+top5cosine`、轻量 2-tower 内容分;
+      - 目标:找到冷区 Δ 最大且**与 board CNS 正交**的组合(注意 popularity 在 board 上 CNS 已部分看得到,可能不传导——以 content 为主、popularity 为辅,各权重在尺子上扫)。
+      - 产出:`w_cold` 最优权重 + 最优信号组合,写死进部署脚本。
+      - **T1 结果(`tools/cold_signal_search.py`)**:content_t5 +0.0343 / content_max +0.0338 / popularity +0.0482 / **content+popularity +0.0576**(尺子)。
+      - ⚠️ **尺子偏差(重要,别被骗)**:尺子把冷论文图边全抹,冷区 CNS 看不到流行度(corr 仅 +0.016 是假正交),但**榜单上论文未抹、CNS 本就看得到流行度** → 流行度增益大概率不传导。**board 只用内容信号(content_t5/max,纯 paper_feature),w≈0.6~0.8;流行度先不碰。**
+      - ⚠️ 连带:抹全边使尺子冷区 CNS 比榜单更弱 → **所有 Δ 是乐观上界,方向可信、幅度偏高**(榜单实际涨幅会小不少)。
+- [ ] **T2 — 备好"叠加到 d13_pool"的部署脚本** `tools/build_v37_on_champion.py`:
+      - 入参 `--base <d13_pool 分数.npy>`(队友给的连续分);缺省回退到 `outputs/scores/v28_cnsgnn_tuned_pool.npy`;
+      - 用**完整 train 图**判 board 每对连通性 → 仅对非连通对做 `(1-w)*rank(base)+w*rank(content)` 保序重排;
+      - 连通对原封不动;单一全局阈值卡 pos_rate=0.4952;
+      - 自检:打印改动对数 / 翻转数 / 与 base 的一致率,确保只动非连通区。
+- [ ] **T3 — 分数一到立刻做两件事**:
+      1. 把 d13_pool 各成员 dump 到冷+暖 held-out,放上尺子读绝对值(锚定尺子↔榜单);
+      2. 跑 T2 脚本出 `v38_champion+cold` 候选,过尺子确认 Δ>0 再提交。
+- [ ] **T4(可选,空档做)— 给尺子加绝对锚点**:用我们已有的 board 已知分(v28/v34=0.962、v36=0.957)在尺子上复现其相对排序,标定"ruler Δ → board Δ"的衰减系数,让以后能估榜单绝对涨幅。
+
+---
+
 ## 一、已经坐实的关键结论(不要再走回头路)
 
 1. **榜单 = 两个完全不同的人群**(diag_board_dist.py 实测):
