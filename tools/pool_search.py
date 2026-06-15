@@ -80,6 +80,19 @@ def pool(names):
     return np.mean([scores[n] for n in names], axis=0)
 
 
+# held-out dump -> board pool dump (members we can actually deploy on the board)
+DEPLOYABLE = {
+    "ab_base": "pool_base", "cv_ref": "pool_cv", "meta3": "pool_meta",
+    "cv_bag3": "pool_cvbag", "drop_bag3": "pool_dropbag", "cv_sem20_3": "pool_semknn20",
+    "cv_ep": "pool_cvep", "cv_big": "pool_cvbig", "fusion5_repro": "pool_fusion",
+    "cv_sem10_3": "pool_semknn10", "meta_bag3": "pool_metabag",
+}
+if "--deployable" in sys.argv:
+    keep = {k: v for k, v in scores.items() if k in DEPLOYABLE}
+    scores = keep
+    print(f"\n[deployable mode] restricted to {len(scores)} members with board scores: {sorted(scores)}", flush=True)
+
+
 V28 = [n for n in ["ab_base", "cv_ref", "meta3", "cv_bag3", "drop_bag3", "cv_sem20_3", "cv_ep", "cv_big"] if n in scores]
 print("\n--- single members (top 15 by full mF1) ---", flush=True)
 singles = sorted(((gmf1(s)[0], nm) for nm, s in scores.items()), reverse=True)
