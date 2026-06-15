@@ -82,6 +82,12 @@ target/
 # Project outputs
 outputs/
 
+# Course deliverables: cached scores + final submissions
+!outputs/scores/
+!outputs/scores/*.npy
+!outputs/submissions/
+!outputs/submissions/auto_d13_aggressive_pool.csv
+
 # LaTeX build artifacts
 *.aux
 *.bbl
