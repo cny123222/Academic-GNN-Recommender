@@ -61,11 +61,30 @@ R2w = (R1.dot(W)).dot(A)             # 2-hop AA
 print(f"operators built ({time.time()-t0:.0f}s)", flush=True)
 
 X = raw.paper_feature
+dev = "cuda" if torch.cuda.is_available() else "cpu"
 profn = torch.zeros(nA, X.size(1))
 for a, ps in a2p.items():
     profn[a] = X[torch.tensor(ps)].mean(0)
 profn = F.normalize(profn, dim=1)
 Xn = F.normalize(X, dim=1)
+Xn_dev = Xn.to(dev)
+a2p_t = {a: torch.tensor(ps, device=dev) for a, ps in a2p.items()}
+
+
+def maxcos(pairs):
+    out = np.zeros(len(pairs), dtype=np.float32)
+    byauth = defaultdict(list)
+    for i, (a, p) in enumerate(pairs):
+        byauth[int(a)].append((int(p), i))
+    for a, items in byauth.items():
+        prof_idx = a2p_t.get(a)
+        if prof_idx is None:
+            continue
+        ps = torch.tensor([p for p, _ in items], device=dev)
+        idx = [i for _, i in items]
+        sim = Xn_dev[ps] @ Xn_dev[prof_idx].T
+        out[idx] = sim.max(1).values.cpu().numpy()
+    return out
 
 
 def feats(pairs):
@@ -78,11 +97,12 @@ def feats(pairs):
     pa = ad * pd
     jac = cn / np.maximum(ad + pd - cn, 1.0)
     cos = (profn[torch.tensor(a)] * Xn[torch.tensor(p)]).sum(1).numpy()
-    return np.column_stack([cn, aa, h2, h2w, ad, pd, pa, jac, cos,
+    mc = maxcos(pairs)
+    return np.column_stack([cn, aa, h2, h2w, ad, pd, pa, jac, cos, mc,
                             (cn == 0).astype(float)])
 
 
-FN = ["cn", "aa", "h2", "h2w", "adeg", "pdeg", "pa", "jac", "cos", "is_disc"]
+FN = ["cn", "aa", "h2", "h2w", "adeg", "pdeg", "pa", "jac", "cos", "maxcos", "is_disc"]
 
 # ---- training data: train_pos + random negatives ----
 neg_a = np.repeat(train_pos[:, 0], 2)
@@ -126,6 +146,37 @@ for nm, s in [("GBM", pred), ("CNS", cns)]:
     da = ranking_metrics(tst_y[disc], s[disc])["roc_auc"]
     ca = ranking_metrics(tst_y[~disc], s[~disc])["roc_auc"]
     print(f"  {nm}: full={fa:.4f} conn={ca:.4f} disc={da:.4f}", flush=True)
+
+# macro-F1 at board proportions (the real metric)
+from sklearn.metrics import f1_score
+DISC = 0.585; B = 0.4952; CP = 0.20; WP = (B - DISC * CP) / (1 - DISC)
+
+
+def pick(mask, pr, n, sd):
+    r = np.random.default_rng(sd)
+    pos = np.flatnonzero(mask & (tst_y == 1)); neg = np.flatnonzero(mask & (tst_y == 0))
+    npo = int(round(n * pr))
+    return np.concatenate([r.choice(pos, npo, replace=len(pos) < npo),
+                           r.choice(neg, n - npo, replace=len(neg) < n - npo)])
+
+
+nd = int(disc.sum()); nt = int(round(nd / DISC))
+keep = np.concatenate([pick(~disc, WP, nt - nd, 2), pick(disc, CP, nd, 1)])
+yk = tst_y[keep]
+print("\n=== macro-F1 @ board proportions ===", flush=True)
+for nm, s in [("GBM", pred), ("CNS", cns)]:
+    sk = s[keep]
+    thr = threshold_for_pos_rate(sk, B)
+    m = f1_score(yk, (sk >= thr).astype(int), average="macro")
+    print(f"  {nm}: macro_f1={m:.4f}", flush=True)
+# GBM + CNS blend macro-F1
+from scipy.stats import rankdata
+rg = rankdata(pred[keep]); rc = rankdata(cns[keep])
+for ww in [0.2, 0.3, 0.5]:
+    b = (1 - ww) * rc + ww * rg
+    thr = threshold_for_pos_rate(b, B)
+    m = f1_score(yk, (b >= thr).astype(int), average="macro")
+    print(f"  CNS+{ww}*GBM: macro_f1={m:.4f}", flush=True)
 
 print("\nfeature importance:", flush=True)
 for n, imp in sorted(zip(FN, model.feature_importance()), key=lambda x: -x[1]):
