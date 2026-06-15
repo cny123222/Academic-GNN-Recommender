@@ -1198,3 +1198,31 @@ See `outputs/auto_candidates_20260612_overnight.md` and `outputs/parameter_analy
 | 2026-06-12 | cnsgnn | cv_ssltemp015 ens3 | 0.9317 | | | | | | auto-screen-overnight-2026-06-12; sharp=0.031 |
 | 2026-06-12 | cnsgnn | cv_crossview7_dump ens3 | 0.9317 | | | | | | auto-screen-overnight-2026-06-12; sharp=0.031 |
 | 2026-06-12 | cnsgnn | cv_sslw5_dump ens3 | 0.9317 | | | | | | auto-screen-overnight-2026-06-12; sharp=0.031 |
+
+### Auto-screen day 13 (2026-06-13): fixed PowerShell `$args` bug + blend logit fix
+
+Overnight 0.9317 scores were invalid: `Run-Eval($name, $args)` shadowed PowerShell's automatic `$args`, so `--coauthor --cociteauthor` never reached `eval_cnsgnn.py`. All `auto_*.npy` score caches were identical (duplicate writes). `blend_submission.py` now detects logit-scale caches.
+
+| 2026-06-13 | cnsgnn | d13_pure crossview ens3 | 0.9484 | 0.9880 | | | | | auto-screen-2026-06-13; sharp=0.020; agg=mean |
+| 2026-06-13 | cnsgnn | d13_v20 dropout ens3 | 0.9486 | 0.9880 | | | | | missing-eval dump; sharp=0.023 |
+| 2026-06-13 | cnsgnn | d13_negseed100 ens3 | 0.9477 | | | | | | auto-screen-2026-06-13; sharp=0.021 |
+| 2026-06-13 | cnsgnn | d13_conn_sim ens3 | 0.9477 | | | | | | auto-screen-2026-06-13; sharp=0.020 |
+| 2026-06-13 | cnsgnn | d13_sslw07 ens3 | 0.9486 | | | | | | auto-screen-2026-06-13; sharp=0.020 |
+| 2026-06-13 | cnsgnn | d13_ssltemp025 ens3 | 0.9481 | | | | | | auto-screen-2026-06-13; sharp=0.020 |
+| 2026-06-13 | cnsgnn | d13_sslw04 ens3 | 0.9481 | | | | | | auto-screen-2026-06-13; sharp=0.020 |
+| 2026-06-13 | cnsgnn | d13_pool2 combine ens6 | 0.9486 | 0.9882 | | | | | combine_ens pure+v20; sharp=0.021 |
+| 2026-06-13 | cnsgnn | d13_aggressive_pool ens12 | **0.9493** | 0.9884 | | | | | combine_ens heads8+nr3+pure+v20; sharp=0.021 |
+
+### Auto-screen day13 aggressive (target public >0.965)
+
+6 configs stacking learn-temp + ssl-w0.7 / neg-ratio / neg-seed / hidden256 / heads8 / meta SSL.
+Script: `test_env/run_day13_aggressive.ps1` (chained after remainder).
+
+| config | TEST_mF1 | sharp | note |
+| --- | --- | --- | --- |
+| ag_lt_w07 | 0.9487 | 0.019 | learn-temp + ssl-w0.7 |
+| ag_lt_nr3 | 0.9487 | 0.024 | learn-temp + neg-ratio 3 |
+| ag_lt_nsbag | 0.9478 | 0.021 | learn-temp + neg-seed 100 |
+| ag_lt_h256 | 0.9483 | 0.021 | learn-temp + hidden 256 |
+| ag_lt_heads8 | **0.9491** | 0.020 | learn-temp + heads 8 |
+| ag_meta_ssl | 0.9481 | 0.021 | meta SSL mode |

@@ -13,7 +13,14 @@ from src.metrics import threshold_for_pos_rate  # noqa: E402
 from src.predict import load_scores, make_submission  # noqa: E402
 
 
+def _looks_like_logits(arr: np.ndarray) -> bool:
+    """predict_cnsgnn --ens-agg logit caches mean logits, not probabilities."""
+    return float(arr.min()) < -0.01 or float(arr.max()) > 1.01
+
+
 def logit_blend(arrays):
+    if all(_looks_like_logits(a) for a in arrays):
+        return np.mean(arrays, axis=0)
     z = [np.log(np.clip(a, 1e-6, 1 - 1e-6) / (1 - np.clip(a, 1e-6, 1 - 1e-6))) for a in arrays]
     return np.mean(z, axis=0)
 

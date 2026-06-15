@@ -33,7 +33,7 @@ function Parse-EvalLog($logPath) {
     return @{ mf1 = $mf1; agg = $agg; sharp = $sharp }
 }
 
-function Run-Eval($name, $args, [switch]$Dump) {
+function Run-Eval($name, $configArgs, [switch]$Dump) {
     $log = "outputs/eval_$name.log"
     if ((Test-Path $log) -and (Select-String -Path $log -Pattern "ENSEMBLE\(3\)" -Quiet -EA SilentlyContinue)) {
         Log "SKIP eval $name (done)"
@@ -42,29 +42,29 @@ function Run-Eval($name, $args, [switch]$Dump) {
     Log "START eval $name"
     "NOTE: overnight 3-seed eval $(Get-Date -Format u)" | Set-Content -Path $log -Encoding utf8
     $extra = if ($Dump) { " --dump $name" } else { "" }
-    $argList = ($args + $extra + " " + $evalBs).Split(" ", [StringSplitOptions]::RemoveEmptyEntries)
+    $argList = ($configArgs + $extra + " " + $evalBs).Split(" ", [StringSplitOptions]::RemoveEmptyEntries)
     & $py -u tools/eval_cnsgnn.py @argList 2>&1 | Add-Content -Path $log -Encoding utf8
     if ($LASTEXITCODE -ne 0) {
         Log "RETRY eval $name batch=1024 (exit $LASTEXITCODE)"
-        $argList = ($args + $extra + " --batch 1024 --ssl-bs 1024 --ens-seeds 0 1 2").Split(" ", [StringSplitOptions]::RemoveEmptyEntries)
+        $argList = ($configArgs + $extra + " --batch 1024 --ssl-bs 1024 --ens-seeds 0 1 2").Split(" ", [StringSplitOptions]::RemoveEmptyEntries)
         & $py -u tools/eval_cnsgnn.py @argList 2>&1 | Add-Content -Path $log -Encoding utf8
     }
     Log "DONE eval $name exit=$LASTEXITCODE"
     return Parse-EvalLog $log
 }
 
-function Run-Predict($name, $args) {
+function Run-Predict($name, $configArgs) {
     $csv = "outputs/submissions/$name.csv"
     if (Test-Path $csv) {
         Log "SKIP predict $name ($((Get-Item $csv).Length)B)"
         return
     }
     Log "START predict $name"
-    $argList = ($args + " " + $predBs + " --name " + $name).Split(" ", [StringSplitOptions]::RemoveEmptyEntries)
+    $argList = ($configArgs + " " + $predBs + " --name " + $name).Split(" ", [StringSplitOptions]::RemoveEmptyEntries)
     & $py -u tools/predict_cnsgnn.py @argList 2>&1 | Tee-Object -FilePath $plog -Append
     if (-not (Test-Path $csv)) {
         Log "RETRY predict $name batch=1024"
-        $argList = ($args + " --batch 1024 --ssl-bs 1024 --ens-seeds 0 1 2 3 4 5 6 --ens-agg logit --name " + $name).Split(" ", [StringSplitOptions]::RemoveEmptyEntries)
+        $argList = ($configArgs + " --batch 1024 --ssl-bs 1024 --ens-seeds 0 1 2 3 4 5 6 --ens-agg logit --name " + $name).Split(" ", [StringSplitOptions]::RemoveEmptyEntries)
         & $py -u tools/predict_cnsgnn.py @argList 2>&1 | Tee-Object -FilePath $plog -Append
     }
     if (Test-Path $csv) { Log "DONE predict $name $((Get-Item $csv).Length)B" } else { Log "FAIL predict $name" }

@@ -82,6 +82,9 @@ target/
 # Project outputs
 outputs/
 
+# Eval score dumps (regenerable via eval_cnsgnn.py --dump)
+logs/*.npz
+
 # LaTeX build artifacts
 *.aux
 *.bbl
