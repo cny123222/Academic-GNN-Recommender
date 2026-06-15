@@ -121,7 +121,12 @@ disc_pos_rate=0.174   CNS cold_auc=0.9630   content cold_auc=0.7745
 - **新训 learn-temp+8头**(`logs/cv_lt_heads8.npz`,队友 d13 头号配置):单配置仅 0.929(弱),corr 0.928 虽去相关,但加进 v39 在选择半不升反降、halfB +0.0001 噪声 → **单个新配置突破不了 0.9566**。队友的提分靠整套 crossview 管线+多配置,无法廉价复现。
 - **铁结论:v39=0.9566 是自有资源天花板,下一跳必须靠跨队 d13 分数。**
 
-**(5) 跨队融合已备好(`tools/build_v40_crossblend.py`)**:队友给 d13_pool 连续 board 分数(最好再给 held-out warm-tst 分数以便在尺子上调 w)即可:`python tools/build_v40_crossblend.py --d13 <path.npy> --w <ruler最优>`。rank 归一化凸组合,尺子 Δ>0 才交。
+**(5) 跨队融合已就绪并执行(6/15 下午,队友传来 d13 board 分数)**:
+- 队友分支 `feat/course-aggressive-pool-scores` 取到:`auto_d13_aggressive_pool/pure/v20`、`auto_ag_lt_heads8/nr3`(均为 board **logit**)。
+- **corr(v39, d13_aggressive_pool)=0.9344**(显著去相关,vs v28↔v39=0.9938)→ 跨队去相关成立,融合应提分。
+- `tools/build_v40_crossblend.py` rank 融合生成 w=0.4/0.5/0.6 候选(翻转 0.64/0.79/0.96%)。
+- ⚠️ **无 d13 held-out → 本次无法过尺子**(我的同族 crossview corr 0.997 代表不了 d13 的 0.934)。决策依据 = 去相关理论 + 两模型均 ~0.962。**建议交 w=0.5;若要先验证,需队友给 d13 在我们 136584 warm-tst 对上的分数。**
+- 📚 队友分支还带了 `papers/` 文献库(cold-start link prediction / node duplication / re-ranking 等),待读以找新模型方向。
 
 ---
 

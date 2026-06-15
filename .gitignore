@@ -235,3 +235,5 @@ __marimo__/
 .streamlit/secrets.toml
 logs/pool_magnn.npz
 logs/*.npz
+
+outputs/scores/auto_*.npy
