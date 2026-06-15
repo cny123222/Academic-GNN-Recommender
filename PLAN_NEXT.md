@@ -114,6 +114,13 @@ disc_pos_rate=0.174   CNS cold_auc=0.9630   content cold_auc=0.7745
 - 阈值最优 frac≈0.49–0.50,与现用 0.4952 一致,**无免费阈值红利**。
 - → **v39 = 自有模型上限**。非连通启发式死、非部署成员零收益、阈值已最优。**下一跳只剩跨队 d13_pool 融合或全新模型。**
 
+**(4b) 继续探索全部确认死路(6/15 下午,自主)**:
+- 分区间阈值(`region_threshold.py`):halfB 0.9567 vs 全局 0.9566 → 噪声。
+- 跨架构小权重注入(`decorr_inject.py`):magnn/lgcn/crossview/ssl/... 全部 ≤ 噪声(citonly3 +0.0002 且不可部署)。
+- 池运算子(`pool_operator.py`):prob_mean 0.9566 最优,rank/logit/geo 都更差。
+- **新训 learn-temp+8头**(`logs/cv_lt_heads8.npz`,队友 d13 头号配置):单配置仅 0.929(弱),corr 0.928 虽去相关,但加进 v39 在选择半不升反降、halfB +0.0001 噪声 → **单个新配置突破不了 0.9566**。队友的提分靠整套 crossview 管线+多配置,无法廉价复现。
+- **铁结论:v39=0.9566 是自有资源天花板,下一跳必须靠跨队 d13 分数。**
+
 **(5) 跨队融合已备好(`tools/build_v40_crossblend.py`)**:队友给 d13_pool 连续 board 分数(最好再给 held-out warm-tst 分数以便在尺子上调 w)即可:`python tools/build_v40_crossblend.py --d13 <path.npy> --w <ruler最优>`。rank 归一化凸组合,尺子 Δ>0 才交。
 
 ---
