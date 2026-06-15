@@ -1211,7 +1211,16 @@ Overnight 0.9317 scores were invalid: `Run-Eval($name, $args)` shadowed PowerShe
 | 2026-06-13 | cnsgnn | d13_ssltemp025 ens3 | 0.9481 | | | | | | auto-screen-2026-06-13; sharp=0.020 |
 | 2026-06-13 | cnsgnn | d13_sslw04 ens3 | 0.9481 | | | | | | auto-screen-2026-06-13; sharp=0.020 |
 | 2026-06-13 | cnsgnn | d13_pool2 combine ens6 | 0.9486 | 0.9882 | | | | | combine_ens pure+v20; sharp=0.021 |
-| 2026-06-13 | cnsgnn | d13_aggressive_pool ens12 | **0.9493** | 0.9884 | | | | | combine_ens heads8+nr3+pure+v20; sharp=0.021 |
+| 2026-06-13 | cnsgnn | d13_aggressive_pool ens12 | **0.9493** | 0.9884 | | 0.4950 | **0.95627** | auto_d13_aggressive_pool.csv; combine_ens heads8+nr3+pure+v20; sharp=0.021; **SUBMITTED** |
+
+### Auto-screen day13 aggressive pool SUBMITTED -> public 0.95627
+
+Built `auto_d13_aggressive_pool.csv` = logit-blend of 4 configs (heads8 + nr3 + crossview pure + v20
+dropout), threshold frac=0.4950. Honest held-out pool **0.9493** (3-seed×4 members via `combine_ens`).
+**Public macro-F1 = 0.95627.** Transfer +0.00697 from held-out — much stronger than the ~0.1× ratio of
+same-architecture tweaks, confirming decorrelated pool value even when solo members score only ~0.949.
+Still below v23 champion **0.96209** (-0.00582); v23 remains the GNN-dominant board best. This auto-screen
+pool is the best *new* submission from the day12–13 crossview sweep.
 
 ### Auto-screen day13 aggressive (target public >0.965)
 

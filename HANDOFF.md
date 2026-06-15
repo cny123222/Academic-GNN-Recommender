@@ -32,9 +32,12 @@ final Kaggle evaluation. The proposal is already done in `proposal/`.
 ## 2. Current status
 
 ✅ Full modular pipeline built and runs end-to-end.
-✅ **BEST public score = 0.96187 (v21 = DIVERSE 4-config pool, GNN-DOMINANT).**
-LB progression: v13 0.95472 -> v14 0.95595 -> v19 0.96142 -> v20 0.96151 -> **v21 0.96187**. Board #1
-is now 0.96371 (we trail by 0.00184; ~4 groups ahead). Team: `01_ChenNuoYan_ChenShiJie`.
+✅ **BEST public score = 0.96209 (v23 = CNS-only bag pool).** Prior v21 = 0.96187.
+LB progression: v13 0.95472 -> v14 0.95595 -> v19 0.96142 -> v20 0.96151 -> v21 0.96187 -> **v23 0.96209**.
+   - Day 13 (2026-06-14): **auto_d13_aggressive_pool** (logit blend: heads8 + nr3 + crossview pure + v20
+     dropout, `blend_submission.py`, frac=0.4950). Held-out pool 0.9493 (3-seed combine_ens). Public
+     **0.95627** — strong held-out→public transfer (+0.007) but below v23. Best result from the
+     day12–13 crossview auto-screen campaign (scripts in `test_env/run_day13*.ps1`).
    - Day 9 (2026-06-12): **v21 = equal-weight pool of 4 decorrelated CNS-GNN configs**:
      base (no SSL) + crossview (HeCo cross-view, arXiv:2105.09111) + meta (HGCL meta-network,
      arXiv:2303.00995) + v20-dropout (SGL). Each new config = 3-seed Phase-A/B full-data build
