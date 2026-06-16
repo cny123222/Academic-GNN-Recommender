@@ -1,3 +1,20 @@
+# 🚀 6/16 上午 — 突破口:node2vec 引文图结构嵌入(去相关 0.90,held-out +0.0015~0.0017)
+
+**这正是 P15 诊断指明的唯一活路:一个"与 CNS 去相关 yet 准确"的信号,大规模翻转不同的 board 对。**
+
+- **做法**:在 paper-paper 引文图(80k 节点 / 641k 边)上自训练 DeepWalk(随机游走 + skip-gram,GPU,~40s)。**无监督 → 可迁移**(不像被标签过拟合的 free 嵌入)。Score(a,p)=作者引文社区画像 与 论文 p 的 max/mean 余弦。
+- **ruler 验证**(cns_warm held-out):
+  - n2v_max full AUC **0.9779**,disc 0.926;**与 CNS 的 Spearman 仅 0.90**(同族变体一律 0.9999)。
+  - CNS + 0.08·n2v_max = **0.9533(+0.0015)**;CNS + 0.16·(mean+max)/2 = **0.9535(+0.0017)**。权重 0.05–0.16 全程正增益(稳健、低风险)。
+- **board 候选 `v42_d13_n2v`**(d13 ⊕ 0.10·n2v_axis,rank-blend):
+  - Spearman(d13, n2v_axis)=**0.8986**;翻转 **12,170 对(0.59%)**,pos_rate 守住 0.4952。
+  - P15 需"净翻对 ~3500 对"才能补 +0.0017;本候选翻 12,170 **去相关**对(已 held-out 验证净正),命中率即便中等也应转移为 board 增益。
+- **为何之前没找到**:团队刻意回避"free per-node 嵌入"(怕过拟合 cold-start),但 **无监督结构嵌入** 不受此限;node2vec 也需 torch-cluster(未装),改为自写向量化随机游走绕过。
+- **工具**:`tools/node2vec_embed.py`(训练+ruler 验证)、`tools/build_n2v_blend.py`(board 候选)、`tools/struct_embed.py`(SVD 版,较弱 +0.0006,已被 node2vec 取代)。
+- **待用户审核后提交 v42**。后续:可叠加 semknn 轴 / 调 d13 held-out 复核权重 / 多游走种子池化 n2v 本身。
+
+---
+
 # ⛔ 6/16 01:10 — "按作者决策规则"方向证伪(board-faithful)
 
 **结论:不提交 v41_perauthor。held-out 上的 +0.0085 是构造伪影。**
