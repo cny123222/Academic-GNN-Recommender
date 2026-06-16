@@ -29,6 +29,7 @@ def arg(flag, d):
 DIM = arg("--dim", 128)
 EPOCHS = arg("--epochs", 5)
 WL = arg("--walk-length", 20)
+OUT = arg("--out", "outputs/scores/n2v_paper_emb.npy")
 dev = "cuda" if torch.cuda.is_available() else "cpu"
 t0 = time.time()
 raw = load_raw()
@@ -80,7 +81,7 @@ for ep in range(EPOCHS):
     perm = all_nodes.repeat(WPN)
     perm = perm[torch.randperm(perm.numel(), device=dev)]
     tot = 0.0; nb = 0
-    BS = 4096
+    BS = arg("--bs", 4096)
     for s in range(0, perm.numel(), BS):
         starts = perm[s:s + BS]
         w = gen_walks(starts)                          # (B, WL)
@@ -104,7 +105,8 @@ for ep in range(EPOCHS):
     print(f"  epoch {ep}: loss={tot/max(nb,1):.4f} ({time.time()-t0:.0f}s)", flush=True)
 
 U = emb.weight.detach().cpu()
-np.save("outputs/scores/n2v_paper_emb.npy", U.numpy().astype(np.float32))
+np.save(OUT, U.numpy().astype(np.float32))
+print(f"saved embedding -> {OUT}", flush=True)
 Un = torch.nn.functional.normalize(U, dim=1)
 
 a2p = defaultdict(list)
