@@ -326,11 +326,20 @@ def main():
                     help="separate RNG seed for the TRAINING negatives (bagging member for the "
                          "diverse pool); val negatives keep the default stream")
     ap.add_argument("--name", type=str, default="v13_cnsgnn")
+    ap.add_argument("--n2v-emb", type=str, default=None,
+                    help="path to [num_papers,D] node2vec .npy to concat onto paper_feature (L2-norm)")
     args = ap.parse_args()
 
     cfg = config.Config(seed=0); config.set_seed(0)
     device = cfg.resolved_device(); print(f"device={device}", flush=True)
     raw = load_raw()
+    if args.n2v_emb:
+        import dataclasses as _dc2
+        emb = np.load(args.n2v_emb).astype(np.float32)
+        assert emb.shape[0] == raw.num_papers, f"n2v rows {emb.shape[0]} != num_papers {raw.num_papers}"
+        et = torch.nn.functional.normalize(torch.as_tensor(emb), dim=1)
+        raw = _dc2.replace(raw, paper_feature=torch.cat([raw.paper_feature, et], dim=1))
+        print(f"n2v-emb fused: paper_feature -> {tuple(raw.paper_feature.shape)} (feat_dim={raw.feat_dim})", flush=True)
     test_pairs = raw.test_refs
     n_extra = int(args.coauthor) + int(args.cociteauthor) + int(args.hypergraph) + int(args.semknn > 0)  # extra channels
     n_struct = 0 if args.no_struct else len(FEATS)

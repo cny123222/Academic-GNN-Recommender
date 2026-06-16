@@ -586,6 +586,9 @@ def main():
                     help="MAGNN intra-metapath instance encoder (arXiv:2002.01680): encode the full "
                          "(p->connector->a) instance via RotatE-style relational rotation instead of "
                          "just the connector feature (zero-init angles == mean encoder at start)")
+    ap.add_argument("--n2v-emb", type=str, default=None,
+                    help="path to [num_papers,D] node2vec embedding .npy to concat onto paper_feature "
+                         "(L2-normalized per row) -> structural signal fused at the content proj")
     ap.add_argument("--dump", type=str, default=None,
                     help="save per-seed select/test score arrays + labels to logs/<dump>.npz for "
                          "cross-config ensemble analysis")
@@ -664,6 +667,14 @@ def main():
     cfg = config.Config(seed=0); config.set_seed(0)
     device = cfg.resolved_device()
     raw = load_raw()
+    if args.n2v_emb:
+        import dataclasses as _dc2
+        emb = np.load(args.n2v_emb).astype(np.float32)
+        assert emb.shape[0] == raw.num_papers, f"n2v rows {emb.shape[0]} != num_papers {raw.num_papers}"
+        et = torch.as_tensor(emb)
+        et = torch.nn.functional.normalize(et, dim=1)            # unit-norm block, comparable to USE scale
+        raw = _dc2.replace(raw, paper_feature=torch.cat([raw.paper_feature, et], dim=1))
+        print(f"n2v-emb fused: paper_feature -> {tuple(raw.paper_feature.shape)} (feat_dim={raw.feat_dim})", flush=True)
     if args.cold_ruler:
         import dataclasses as _dc
         rng_cr = np.random.default_rng(0)
