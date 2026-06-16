@@ -22,7 +22,16 @@
   - ❌ **多视图融合(citation+coref 拼接,960-d)= 0.9399**,远低于单 citation 0.9517 → **coref 作为融合特征有害**(噪声视图经共享 proj 稀释强引文信号)。多视图证伪,citation-n2v 单视图最优。
   - ✅ 多样化 n2v 融合池:单模 held-out cv=0.9517 / meta=0.9515 / **drop=0.9524**。融合 pool3=0.9524。d13+0.4·pool3=0.9512(+0.0028 vs d13);d13+0.6·pool3=0.9520(+0.0036)。pool3 比单成员仅多 +0.0002~0.0005(三 SSL 模式相关高)但方差更低。
   - **板上权重取保守 w≈0.4**(held-out d13 代理偏弱会高估最优权重,v43 教训)。
-  - ▶ 进行中:meta/dropout 全量 board 分数 → 组装 d13 + 多样化融合池候选,留待明天提交。
+  - ✅ meta/dropout 全量 board 分数已建(`v45_n2vfeat_{crossview,meta,drop}.npy`)。
+  - ✅ **组装完成,明天主推候选**:
+    - **v47** = d13 + 0.4·pool3(cv+meta+drop 融合池,rank-avg)。corr(d13,pool3)=0.977,flips 0.57%。**首选**(多样化、方差更低)。
+    - **v46** = d13 + 0.4·v45(单 crossview 融合成员)。备选。
+  - **明天提交顺序建议**:先交 **v47**(w=0.4)。若提分,再用 v45 系列做加权微调(w=0.3/0.5)找峰。底线 0.96318 不掉名。
+
+## 🗒️ 明天 TODO(6/17)
+1. 提交 **v47**(`outputs/submissions/v47_d13_fusedpool3.csv`),记录 board 分数。
+2. 据结果判断 n2v 特征融合的真实转移率:held-out d13+0.4·pool3=+0.0028;若 board 也正 → 这条路成立,继续加更多融合成员/升级嵌入冲 0.97。
+3. 备用:升级 n2v 嵌入(biased p/q walk、dim↑、多种子池化)再融合,理论上还能抬 held-out。
 
 ---
 
