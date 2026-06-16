@@ -60,6 +60,25 @@ profn = torch.zeros(nA, Xf.size(1))
 for a, ps in a2p.items():
     profn[a] = Xf[torch.tensor(ps)].mean(0)
 profn = F.normalize(profn, dim=1); Xn = F.normalize(Xf, dim=1)
+Xn_dev = Xn.to(dev)
+a2p_t = {a: torch.tensor(ps, device=dev) for a, ps in a2p.items()}
+
+
+def maxcos(pairs):
+    """max cosine between target paper and author's referenced papers (feat_sim_max)."""
+    out = np.zeros(len(pairs), dtype=np.float32)
+    byauth = defaultdict(list)
+    for i, (a, p) in enumerate(pairs):
+        byauth[int(a)].append((int(p), i))
+    for a, items in byauth.items():
+        prof_idx = a2p_t.get(a)
+        if prof_idx is None:
+            continue
+        ps = torch.tensor([p for p, _ in items], device=dev)
+        idx = [i for _, i in items]
+        sim = Xn_dev[ps] @ Xn_dev[prof_idx].T   # (n_p, |Pa|)
+        out[idx] = sim.max(1).values.cpu().numpy()
+    return out
 
 
 def feats(pairs):
@@ -68,8 +87,9 @@ def feats(pairs):
     h2 = np.asarray(R2[a, p]).ravel(); h2w = np.asarray(R2w[a, p]).ravel()
     ad = adeg[a]; pd = pdeg[p]; jac = cn / np.maximum(ad + pd - cn, 1.0)
     cos = (profn[torch.tensor(a)] * Xn[torch.tensor(p)]).sum(1).numpy()
+    mc = maxcos(pairs)
     return np.column_stack([np.log1p(cn), np.log1p(aa), np.log1p(h2), np.log1p(h2w),
-                            np.log1p(ad), np.log1p(pd), jac, cos, (cn == 0).astype(float)])
+                            np.log1p(ad), np.log1p(pd), jac, cos, mc, (cn == 0).astype(float)])
 
 
 neg_a = train_pos[:, 0].copy()
@@ -90,7 +110,7 @@ for a, ps in a2p.items():
     afeat[a] = Xf[torch.tensor(ps)].mean(0)
 afeat = afeat.to(dev)
 
-init_w = [0.4, 0.4, 0.1, 0.1, 0.0, 0.0, 0.2, 0.4, 0.0]  # emphasise cn/aa/cos
+init_w = [0.4, 0.4, 0.1, 0.1, 0.0, 0.0, 0.2, 0.3, 0.4, 0.0]  # emphasise cn/aa/cos/maxcos
 model = HeteroRecommender(
     data.metadata(), num_authors=nA, num_papers=P, paper_in_dim=Xf.size(1),
     hidden_dim=256, out_dim=128, author_in_dim=256, num_layers=3, dropout=0.2,

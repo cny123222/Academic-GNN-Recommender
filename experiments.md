@@ -1454,3 +1454,5 @@ model DECORRELATED-yet-accurate vs the champion, producing different+correct pre
 population -- targeting the thin-evidence connected region (conn 1-3, 77% of errors) where the winnable
 board pairs concentrate. semknn rescued disconnected (~1325 pairs); the next axis must rescue
 thin-connected pairs at scale.
+| 2026-06-15 19:30 | lightgcn | d256_L4_e2_tune=roc_auc_pr0.4952 | 0.6822 | 0.7645 | 0.7859 | 0.5001 | 0.4953 |  | best_epoch=2 |
+| 2026-06-15 21:14 | hgnn_strong1 | L3_h256_o256_ranking_e272_tune=roc_auc_hardneg0.4_pr0.4952 | 0.8255 | 0.9011 | 0.9126 | 0.1912 | 0.4952 |  | best_epoch=272 |
