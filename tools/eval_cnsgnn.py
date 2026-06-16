@@ -586,9 +586,9 @@ def main():
                     help="MAGNN intra-metapath instance encoder (arXiv:2002.01680): encode the full "
                          "(p->connector->a) instance via RotatE-style relational rotation instead of "
                          "just the connector feature (zero-init angles == mean encoder at start)")
-    ap.add_argument("--n2v-emb", type=str, default=None,
-                    help="path to [num_papers,D] node2vec embedding .npy to concat onto paper_feature "
-                         "(L2-normalized per row) -> structural signal fused at the content proj")
+    ap.add_argument("--n2v-emb", type=str, nargs="+", default=None,
+                    help="one or more [num_papers,D] node2vec .npy to concat onto paper_feature "
+                         "(each block L2-normalized per row) -> structural signal fused at content proj")
     ap.add_argument("--dump", type=str, default=None,
                     help="save per-seed select/test score arrays + labels to logs/<dump>.npz for "
                          "cross-config ensemble analysis")
@@ -669,12 +669,14 @@ def main():
     raw = load_raw()
     if args.n2v_emb:
         import dataclasses as _dc2
-        emb = np.load(args.n2v_emb).astype(np.float32)
-        assert emb.shape[0] == raw.num_papers, f"n2v rows {emb.shape[0]} != num_papers {raw.num_papers}"
-        et = torch.as_tensor(emb)
-        et = torch.nn.functional.normalize(et, dim=1)            # unit-norm block, comparable to USE scale
-        raw = _dc2.replace(raw, paper_feature=torch.cat([raw.paper_feature, et], dim=1))
-        print(f"n2v-emb fused: paper_feature -> {tuple(raw.paper_feature.shape)} (feat_dim={raw.feat_dim})", flush=True)
+        blocks = [raw.paper_feature]
+        for path in args.n2v_emb:
+            emb = np.load(path).astype(np.float32)
+            assert emb.shape[0] == raw.num_papers, f"n2v rows {emb.shape[0]} != num_papers {raw.num_papers} ({path})"
+            blocks.append(torch.nn.functional.normalize(torch.as_tensor(emb), dim=1))  # per-block unit-norm
+        raw = _dc2.replace(raw, paper_feature=torch.cat(blocks, dim=1))
+        print(f"n2v-emb fused {args.n2v_emb}: paper_feature -> {tuple(raw.paper_feature.shape)} "
+              f"(feat_dim={raw.feat_dim})", flush=True)
     if args.cold_ruler:
         import dataclasses as _dc
         rng_cr = np.random.default_rng(0)
