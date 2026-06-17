@@ -64,7 +64,7 @@ We formulate **academic paper recommendation** as **author–paper link predicti
 
 <div class="info-card">
 <div class="card-label">Output</div>
-<div class="card-body">For each pair <span class="math-em">(a, p)</span>: predict <b>recommend (1)</b> or <b>not (0)</b> at threshold ≈ 0.495</div>
+<div class="card-body">For each pair <span class="math-em">(a, p)</span>: predict <b>recommend (1)</b> or <b>not (0)</b> via a calibrated threshold</div>
 </div>
 
 </div>
@@ -478,7 +478,7 @@ class: slide-innovation
 <div class="result-highlight result-compact mt-4">
   <div class="big-score">0.96452</div>
   <div class="score-label">Best public macro-F1</div>
-  <div class="score-sub">frac_pos ≈ 0.4952 · Kaggle keep-best</div>
+  <div class="score-sub">calibrated threshold · Kaggle keep-best</div>
 </div>
 
 </div>
@@ -509,67 +509,74 @@ layout: default
 class: slide-fit
 ---
 
-<div class="section-tag">11 · Contributions</div>
+<div class="section-tag">11 · Key Innovations</div>
 
-# Summary of Contributions
+# What Makes This Work
 
-<div class="grid grid-cols-2 gap-6 mt-4">
+<div class="grid grid-cols-3 gap-4 mt-4">
 
-<div>
-
-<div class="contrib-item">
-<div class="contrib-num">1</div>
-<div>Complete <b>modular pipeline</b> — <code>src/</code> library + 150 <code>tools/</code> scripts, logged in <code>experiments.md</code>.</div>
+<div class="idea-card">
+<div class="idea-num">①</div>
+<h3>Relation-aware CNS-GNN</h3>
+<p>Heterogeneous encoder with <b>relation-level attention</b> + an <b>author content prior</b>; a <b>metric-aligned decoder</b> (train = val = test) ties optimization directly to macro-F1.</p>
 </div>
 
-<div class="contrib-item">
-<div class="contrib-num">2</div>
-<div><b>HeteroRecommender</b> — relation-attention hetero GNN with author content prior and aligned MLP decoder.</div>
+<div class="idea-card">
+<div class="idea-num">②</div>
+<h3>Decorrelated Node2Vec MAX-axis</h3>
+<p>Unsupervised citation embedding adds a signal <b>orthogonal to the GNN</b>; the <b>MAX-only</b> author–paper similarity is the single largest transferable lift.</p>
 </div>
 
-</div>
-
-<div>
-
-<div class="contrib-item">
-<div class="contrib-num">3</div>
-<div><b>Decorrelated Node2Vec MAX-axis</b> + multi-config pool — pushes linear fusion to <b>0.96416</b>.</div>
-</div>
-
-<div class="contrib-item">
-<div class="contrib-num">4</div>
-<div><b>GBDT connectivity gating</b> — non-linear meta-fusion → final <b>0.96452</b> with faithful ruler validation.</div>
+<div class="idea-card">
+<div class="idea-num">③</div>
+<h3>Connectivity-aware GBDT gating</h3>
+<p>Non-linear meta-fusion <b>beyond the linear ceiling</b> — trust structure when connected, content/semantics when cold-start.</p>
 </div>
 
 </div>
 
+<div class="eval-note mt-4">
+<b>Validation rigor:</b> a faithful hold-out <i>ruler</i> (~0.9555) gave near-unlimited local A/B and <b>caught two artifact "gains"</b> — a heuristic label-order leak and a popularity sampling bias — before they ever reached the board.
 </div>
 
-<div class="gain-waterfall waterfall-compact mt-2">
+---
+layout: default
+class: slide-fit
+---
+
+<div class="section-tag">12 · Ablation</div>
+
+# Where the Gains Come From
+
+<div class="gain-waterfall mt-5" style="height: 240px; gap: 2.5rem">
   <div class="waterfall-bar">
-    <div class="waterfall-delta">~0.92</div>
-    <div class="waterfall-fill" style="height: 40px"></div>
+    <div class="waterfall-delta">base</div>
+    <div class="waterfall-fill" style="height: 26px"></div>
     <div class="waterfall-value">0.919</div>
-    <div class="waterfall-label">Ensemble</div>
+    <div class="waterfall-label">HGNN + heuristics</div>
   </div>
   <div class="waterfall-bar">
-    <div class="waterfall-delta">GNN</div>
-    <div class="waterfall-fill" style="height: 52px"></div>
-    <div class="waterfall-value">~0.96</div>
-    <div class="waterfall-label">CNS-GNN</div>
+    <div class="waterfall-delta">+0.041</div>
+    <div class="waterfall-fill" style="height: 150px"></div>
+    <div class="waterfall-value">~0.960</div>
+    <div class="waterfall-label">CNS-GNN pool</div>
   </div>
   <div class="waterfall-bar">
-    <div class="waterfall-delta">+n2v</div>
-    <div class="waterfall-fill waterfall-fill-gold" style="height: 64px"></div>
-    <div class="waterfall-value">0.964</div>
-    <div class="waterfall-label">Linear</div>
+    <div class="waterfall-delta">+0.004</div>
+    <div class="waterfall-fill waterfall-fill-gold" style="height: 165px"></div>
+    <div class="waterfall-value">0.96416</div>
+    <div class="waterfall-label">+ Node2Vec MAX-axis</div>
   </div>
   <div class="waterfall-bar">
-    <div class="waterfall-delta">+GBDT</div>
-    <div class="waterfall-fill waterfall-fill-gold" style="height: 70px"></div>
-    <div class="waterfall-value">0.9645</div>
-    <div class="waterfall-label">v51</div>
+    <div class="waterfall-delta">+0.0004</div>
+    <div class="waterfall-fill waterfall-fill-gold" style="height: 170px"></div>
+    <div class="waterfall-value">0.96452</div>
+    <div class="waterfall-label">+ GBDT gating</div>
   </div>
+</div>
+
+<div class="eval-note mt-4">
+Public-LB macro-F1; bars on a <b>zoomed axis (0.915–0.965)</b>. Late gains are small but <b>ruler-validated</b> — each step is a real, decorrelated signal, not threshold tuning.
 </div>
 
 ---
@@ -577,7 +584,7 @@ layout: center
 class: closing-slide text-center
 ---
 
-<div class="section-tag" style="color: #c9a227">12 · Conclusion</div>
+<div class="section-tag" style="color: #c9a227">13 · Conclusion</div>
 
 # Takeaways
 
