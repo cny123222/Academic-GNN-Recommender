@@ -14,7 +14,7 @@ from src.data import load_raw                              # noqa: E402
 from src.metrics import threshold_for_pos_rate            # noqa: E402
 from src.predict import write_submission, save_scores      # noqa: E402
 
-WPS = [0.18, 0.30, 0.35, 0.40]
+WPS = [0.45, 0.50, 0.60, 0.70]
 dev = "cuda" if torch.cuda.is_available() else "cpu"
 raw = load_raw()
 tref = np.asarray(raw.test_refs).astype(np.int64)
