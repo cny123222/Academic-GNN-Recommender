@@ -1476,3 +1476,9 @@ a sampling artifact. DROPPED. Both "big gains" (heur +0.017, deg +0.0016) were a
 TRUSTWORTHY lever = CORE GBDT (base + n2v/content sims + connectors), real +0.0008~0.0014
 faithful (CV + both clean-split directions agree), uses only similarity/overlap signals that
 behave the same on board. Final candidate stays v51_gbdt_bw50 / bw30 (clean core, no priors).
+
+### BOARD RESULT: v51_gbdt_bw50 = 0.96452 (NEW BEST, +0.00036 over 0.96416)
+Core GBDT meta-stack (0.5 GBDT + 0.5 linear anchor) submitted as final shot. Landed at 0.96452,
+inside predicted 0.9643-0.9646 band. Confirms the nonlinear connectivity-gating gain is real and
+transfers ~1:1 from the faithful ruler. The two "big" candidates (heur +0.017, deg +0.0016) were
+correctly rejected as artifacts; only the clean core lever was submitted.
