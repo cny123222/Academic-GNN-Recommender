@@ -214,6 +214,7 @@ tools/                 # build_pa_submission (CURRENT BEST v8) + kaggle_submit;
 outputs/               # GITIGNORED. submissions/, scores/, checkpoints/, *.log
 data/                  # raw dataset (feature.pkl 163MB via Git LFS -> git lfs pull)
 proposal/              # LaTeX proposal (already submitted)
+slides/                # Slidev presentation deck (see slides/README.md)
 project-example-2026-pygver.ipynb  # original starter notebook (reference only)
 ```
 

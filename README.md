@@ -17,6 +17,10 @@ python run.py hgnn --epochs 200    # train the HGNN
 python run.py ensemble --models hgnn graph_heuristic feature_sim popularity lightgcn
 ```
 
+## Slides
+
+Course presentation (Slidev, v51 narrative) lives in [`slides/`](slides/). See [`slides/README.md`](slides/README.md) for `npm run dev`, export, and Netlify deploy.
+
 ## 📄 Start here: [`HANDOFF.md`](HANDOFF.md)
 
 Full context — current status, results (first Kaggle submission **public 0.896**),
