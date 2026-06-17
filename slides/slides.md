@@ -267,19 +267,19 @@ class: slide-fit
 <tr>
   <td>Baselines</td>
   <td>HGNN + heuristics ensemble</td>
-  <td class="f1-cell">0.919</td>
+  <td class="f1-cell">0.896 → 0.953</td>
   <td>Macro-F1 tuning; struct features strong</td>
 </tr>
 <tr>
   <td>Instance GNN</td>
   <td>CNS-GNN + channels</td>
-  <td class="f1-cell">~0.95</td>
+  <td class="f1-cell">0.961</td>
   <td>Instance scoring beats global embeddings</td>
 </tr>
 <tr>
   <td>Pool</td>
   <td>Multi-config CNS-GNN pool</td>
-  <td class="f1-cell">~0.96</td>
+  <td class="f1-cell">0.962</td>
   <td>Diverse seeds + decorrelated configs</td>
 </tr>
 <tr>
@@ -535,10 +535,6 @@ class: slide-fit
 
 </div>
 
-<div class="eval-note mt-4">
-<b>Validation rigor:</b> a faithful hold-out <i>ruler</i> (~0.9555) gave near-unlimited local A/B and <b>caught two artifact "gains"</b> — a heuristic label-order leak and a popularity sampling bias — before they ever reached the board.
-</div>
-
 ---
 layout: default
 class: slide-fit
@@ -548,35 +544,41 @@ class: slide-fit
 
 # Where the Gains Come From
 
-<div class="gain-waterfall mt-5" style="height: 240px; gap: 2.5rem">
+<div class="gain-waterfall mt-5" style="height: 240px; gap: 1.6rem">
   <div class="waterfall-bar">
-    <div class="waterfall-delta">base</div>
-    <div class="waterfall-fill" style="height: 26px"></div>
-    <div class="waterfall-value">0.919</div>
-    <div class="waterfall-label">HGNN + heuristics</div>
+    <div class="waterfall-delta">start</div>
+    <div class="waterfall-fill" style="height: 30px"></div>
+    <div class="waterfall-value">0.896</div>
+    <div class="waterfall-label">Ensemble (v1)</div>
   </div>
   <div class="waterfall-bar">
-    <div class="waterfall-delta">+0.041</div>
-    <div class="waterfall-fill" style="height: 150px"></div>
-    <div class="waterfall-value">~0.960</div>
-    <div class="waterfall-label">CNS-GNN pool</div>
+    <div class="waterfall-delta">+0.057</div>
+    <div class="waterfall-fill" style="height: 142px"></div>
+    <div class="waterfall-value">0.953</div>
+    <div class="waterfall-label">+ Graph heuristics</div>
   </div>
   <div class="waterfall-bar">
-    <div class="waterfall-delta">+0.004</div>
-    <div class="waterfall-fill waterfall-fill-gold" style="height: 165px"></div>
+    <div class="waterfall-delta">+0.008</div>
+    <div class="waterfall-fill" style="height: 157px"></div>
+    <div class="waterfall-value">0.961</div>
+    <div class="waterfall-label">+ CNS-GNN</div>
+  </div>
+  <div class="waterfall-bar">
+    <div class="waterfall-delta">+0.003</div>
+    <div class="waterfall-fill waterfall-fill-gold" style="height: 163px"></div>
     <div class="waterfall-value">0.96416</div>
-    <div class="waterfall-label">+ Node2Vec MAX-axis</div>
+    <div class="waterfall-label">+ Node2Vec axis</div>
   </div>
   <div class="waterfall-bar">
     <div class="waterfall-delta">+0.0004</div>
-    <div class="waterfall-fill waterfall-fill-gold" style="height: 170px"></div>
+    <div class="waterfall-fill waterfall-fill-gold" style="height: 165px"></div>
     <div class="waterfall-value">0.96452</div>
     <div class="waterfall-label">+ GBDT gating</div>
   </div>
 </div>
 
 <div class="eval-note mt-4">
-Public-LB macro-F1; bars on a <b>zoomed axis (0.915–0.965)</b>. Late gains are small but <b>ruler-validated</b> — each step is a real, decorrelated signal, not threshold tuning.
+Public-LB macro-F1, <b>+0.068 end-to-end</b> (0.896 → 0.96452) on a zoomed axis. The big lift is <b>heuristics → CNS-GNN</b>; on a near-saturated board the late <b>decorrelated</b> Node2Vec + GBDT steps are small in absolute terms but each climbed several ranks — and are <b>ruler-validated</b>, not threshold tuning.
 </div>
 
 ---
