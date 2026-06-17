@@ -255,77 +255,40 @@ layout: default
 class: slide-innovation
 ---
 
-<div class="section-tag">07 · Signal ② · Node2Vec</div>
+<div class="section-tag">07 · Signals ② &amp; ③ · Node2Vec</div>
 
-# Decorrelated Structural Axis
+# Two Decorrelated Node2Vec Signals
 
 <div class="grid grid-cols-2 gap-6 mt-3">
 
 <div>
 
 <div class="accent-bar text-base">
-<b>Unsupervised</b> Node2Vec / DeepWalk on the <b>citation graph</b> — random-walk embeddings that capture topology the supervised GNN never optimizes for directly.
+<b>Unsupervised</b> Node2Vec / DeepWalk on the <b>citation graph</b> — random-walk embeddings capture topology the supervised GNN never optimizes for directly. We use them <b>two ways</b>.
 </div>
 
 <div class="mt-4 idea-card" style="height: auto">
-<h3>MAX-only author–paper axis</h3>
-<p>Author profile = embeddings of cited papers. Score a candidate by its <b>MAX cosine</b> to any of the author's papers — <b>not the mean</b>.</p>
-<p class="mt-2"><b>Why MAX:</b> the mean dilutes a single strong match; MAX keeps the "closest neighbor" signal — cleaner and a larger transferable lift (v49).</p>
+<div class="idea-num">②</div>
+<h3>Output axis — n2v MAX</h3>
+<p>Author profile = embeddings of cited papers. Score a candidate by its <b>MAX cosine</b> to the author's papers — <b>not the mean</b> (mean dilutes a single strong match). A score axis <b>blended directly</b> into the final ranking.</p>
 </div>
 
 </div>
 
 <div>
 
-<div class="text-base uppercase tracking-widest opacity-60 mb-2">Why it helps</div>
-
-<div class="compare-row mt-3"><span>Correlation w/ GNN</span><span class="compare-score">~0.90 (decorrelated)</span></div>
-<div class="compare-row"><span>Axis</span><span class="compare-score">MAX-only cosine</span></div>
-<div class="compare-row"><span>Board lift (v48→v50)</span><span class="compare-score">+0.0006</span></div>
-<div class="compare-row"><span>Transfer</span><span class="compare-score">~1:1 ruler → board</span></div>
+<div class="idea-card" style="height: auto">
+<div class="idea-num">③</div>
+<h3>Feature-fusion pool</h3>
+<p>The same embeddings <b>injected into the GNN as node features</b>, retrained as 3 members (<b>crossview / meta / dropout-view</b>). Their rank-mean is a second, <b>model-level</b> Node2Vec signal that complements the base.</p>
+</div>
 
 <div class="eval-note mt-3">
-<b>Key idea:</b> a signal <b>orthogonal</b> to the GNN adds more than any extra GNN variant — the single largest late-stage transferable gain.
+<b>Why it works:</b> both stay <b>~0.90 correlated</b> with the GNN — decorrelated enough to add real signal. The MAX axis is the single largest late-stage transferable lift (~1:1 ruler → board).
 </div>
 
 </div>
 
-</div>
-
----
-layout: default
-class: slide-fit
----
-
-<div class="section-tag">08 · Three-Part Base</div>
-
-# base · n2v · pool
-
-<div class="grid grid-cols-3 gap-4 mt-4 text-base">
-
-<div class="idea-card">
-<div class="idea-num">①</div>
-<h3>base</h3>
-<p><code>d13_aggressive_pool</code> — ensemble of CNS-GNN variants (depth, dropout, loss, SEAL fusion). Primary ranking signal.</p>
-</div>
-
-<div class="idea-card">
-<div class="idea-num">②</div>
-<h3>n2v MAX-axis</h3>
-<p>Node2Vec on citation graph → author profile vs. candidate paper <b>max cosine</b>. <b>Decorrelated</b> from GNN — largest transferable lift (v49→v50).</p>
-</div>
-
-<div class="idea-card">
-<div class="idea-num">③</div>
-<h3>pool</h3>
-<p>3 members with Node2Vec <b>injected into GNN</b> (crossview / meta / dropout-view). Rank-mean complements base.</p>
-</div>
-
-</div>
-
-<div class="eval-note mt-4">
-<b>Linear anchor (v50, LB 0.96416):</b>
-<code>0.55·(0.8·base + 0.2·n2v_max) + 0.45·pool</code> — tuned weights via faithful ruler on hold-out.
 </div>
 
 ---
@@ -333,7 +296,7 @@ layout: default
 class: slide-innovation
 ---
 
-<div class="section-tag">09 · Final Fusion</div>
+<div class="section-tag">08 · Final Fusion</div>
 
 # v51_gbdt_bw50
 
@@ -342,14 +305,18 @@ class: slide-innovation
 <div>
 
 <div class="accent-bar text-base">
-
-<b>Final score</b> = <code>0.5·rank(linear) + 0.5·rank(GBDT)</code> — blend anchor stability with learned non-linearity.
+<b>Final score</b> = <code>0.5·rank(linear anchor) + 0.5·rank(GBDT)</code> — a stable linear blend + learned non-linearity.
 </div>
 
-<div class="mt-4 idea-card" style="height: auto">
-<h3>GBDT meta-learner</h3>
-<p><code>HistGradientBoostingClassifier</code> on: base, pool, n2v (mean/max), content sim (mean/max), connectors (overlap, coauthor, cociteauthor, total links, <b>is_cold</b>).</p>
-<p class="mt-2"><b>Gating:</b> zero connectors → trust content/structure sim; connected → trust base.</p>
+<div class="mt-3 protocol-box protocol-compact">
+<b>Linear anchor</b> (signals ①②③, v50 = 0.96416):<br/>
+<code>0.55·(0.8·base + 0.2·n2v_max) + 0.45·pool</code>
+</div>
+
+<div class="mt-3 idea-card" style="height: auto">
+<h3>GBDT meta-learner — signal ④</h3>
+<p><code>HistGradientBoostingClassifier</code> adds <b>pair-level features</b> on top of base / pool / n2v: content sim (mean/max) + connectors (overlap, coauthor, cociteauthor, total links, <b>is_cold</b>).</p>
+<p class="mt-2"><b>Connectivity gating:</b> connected pair → trust GNN base; cold-start (zero connectors) → trust content / structure similarity.</p>
 </div>
 
 </div>
@@ -396,7 +363,7 @@ layout: default
 class: slide-fit
 ---
 
-<div class="section-tag">10 · Key Innovations</div>
+<div class="section-tag">09 · Key Innovations</div>
 
 # What Makes This Work
 
@@ -427,7 +394,7 @@ layout: default
 class: slide-fit
 ---
 
-<div class="section-tag">11 · Ablation</div>
+<div class="section-tag">10 · Ablation</div>
 
 # Where the Gains Come From
 
@@ -467,7 +434,7 @@ layout: center
 class: closing-slide text-center
 ---
 
-<div class="section-tag" style="color: #c9a227">12 · Conclusion</div>
+<div class="section-tag" style="color: #c9a227">11 · Conclusion</div>
 
 # Takeaways
 
