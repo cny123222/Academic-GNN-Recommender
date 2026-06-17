@@ -322,10 +322,62 @@ Ruler +0.0008 ≈ board +0.00036 (v50→v51); 50% linear anchor protects downsid
 
 ---
 layout: default
+class: slide-fit
+---
+
+<div class="section-tag">06 · Without GNN</div>
+
+# How Far Do Heuristics Alone Go?
+
+<div class="grid grid-cols-2 gap-6 mt-3">
+
+<div>
+
+<div class="accent-bar text-base">
+Before any GNN, we built a <b>pure graph-heuristic ensemble</b> — hand-crafted similarity scores, linearly blended and macro-F1 thresholded. <b>No learning, no embeddings.</b>
+</div>
+
+<div class="mt-4 idea-card" style="height: auto">
+<h3>Heuristics used</h3>
+<p><b>Common Neighbors / Jaccard</b> — citation-neighborhood overlap.<br/>
+<b>Adamic–Adar &amp; Resource Allocation</b> — degree-weighted common neighbors (hub penalty).<br/>
+<b>Meta-path counts</b> — author→ref→paper→cite→paper paths (AA / RA / co-citation variants).<br/>
+<b>Normalization</b> — per-author &amp; global min-max + macro-F1 threshold.</p>
+</div>
+
+</div>
+
+<div class="slide-right-stack">
+
+<div class="gain-waterfall mt-2" style="height: 200px; gap: 2.5rem">
+  <div class="waterfall-bar">
+    <div class="waterfall-delta">heuristics</div>
+    <div class="waterfall-fill" style="height: 120px"></div>
+    <div class="waterfall-value">~0.954</div>
+    <div class="waterfall-label">No GNN (v10)</div>
+  </div>
+  <div class="waterfall-bar">
+    <div class="waterfall-delta">+0.007</div>
+    <div class="waterfall-fill waterfall-fill-gold" style="height: 165px"></div>
+    <div class="waterfall-value">0.961</div>
+    <div class="waterfall-label">CNS-GNN</div>
+  </div>
+</div>
+
+<div class="eval-note mt-3">
+Heuristics alone already reach <b>~0.954</b> on the board — a strong, fast baseline. CNS-GNN's <b>learned instance-level relations</b> add <b>+0.007</b> that hand-crafted scores cannot capture. The heuristics live on as <b>GBDT gating features</b>, not as the final ranker.
+</div>
+
+</div>
+
+</div>
+
+---
+layout: default
 class: slide-innovation
 ---
 
-<div class="section-tag">06 · Core Model</div>
+<div class="section-tag">07 · Core Model</div>
 
 # HeteroRecommender (CNS-GNN)
 
@@ -374,11 +426,11 @@ class: slide-architecture
 
 <div class="arch-slide-wrap">
 
-<div class="section-tag">07 · Architecture</div>
+<div class="section-tag">08 · Architecture</div>
 
 # CNS-GNN Model Overview
 
-<img src="./public/cns_gnn_arch.png" class="method-figure arch-figure mx-auto"/>
+<img src="./public/model_overview.png" class="method-figure arch-figure mx-auto"/>
 
 <div class="arch-caption max-w-3xl mx-auto">
 Heterogeneous graph → relation-aware encoder (mean-agg · relation transform · relation attention) → MLP pair decoder — <code>src/models/hgnn.py</code>
@@ -391,7 +443,7 @@ layout: default
 class: slide-fit
 ---
 
-<div class="section-tag">08 · Three-Part Base</div>
+<div class="section-tag">09 · Three-Part Base</div>
 
 # base · n2v · pool
 
@@ -427,7 +479,7 @@ layout: default
 class: slide-innovation
 ---
 
-<div class="section-tag">09 · Final Fusion</div>
+<div class="section-tag">10 · Final Fusion</div>
 
 # v51_gbdt_bw50
 
@@ -492,7 +544,7 @@ class: slide-architecture
 
 <div class="arch-slide-wrap">
 
-<div class="section-tag">10 · System Overview</div>
+<div class="section-tag">11 · System Overview</div>
 
 # How the Signals Fuse
 
@@ -509,7 +561,7 @@ layout: default
 class: slide-fit
 ---
 
-<div class="section-tag">11 · Key Innovations</div>
+<div class="section-tag">12 · Key Innovations</div>
 
 # What Makes This Work
 
@@ -540,45 +592,39 @@ layout: default
 class: slide-fit
 ---
 
-<div class="section-tag">12 · Ablation</div>
+<div class="section-tag">13 · Ablation</div>
 
 # Where the Gains Come From
 
-<div class="gain-waterfall mt-5" style="height: 240px; gap: 1.6rem">
+<div class="gain-waterfall mt-5" style="height: 240px; gap: 2.2rem">
   <div class="waterfall-bar">
-    <div class="waterfall-delta">start</div>
-    <div class="waterfall-fill" style="height: 30px"></div>
-    <div class="waterfall-value">0.896</div>
-    <div class="waterfall-label">Ensemble (v1)</div>
+    <div class="waterfall-delta">base</div>
+    <div class="waterfall-fill" style="height: 66px"></div>
+    <div class="waterfall-value">0.9614</div>
+    <div class="waterfall-label">CNS-GNN (single)</div>
   </div>
   <div class="waterfall-bar">
-    <div class="waterfall-delta">+0.057</div>
-    <div class="waterfall-fill" style="height: 142px"></div>
-    <div class="waterfall-value">0.953</div>
-    <div class="waterfall-label">+ Graph heuristics</div>
+    <div class="waterfall-delta">+0.0006</div>
+    <div class="waterfall-fill" style="height: 83px"></div>
+    <div class="waterfall-value">0.962</div>
+    <div class="waterfall-label">+ Multi-config pool</div>
   </div>
   <div class="waterfall-bar">
-    <div class="waterfall-delta">+0.008</div>
-    <div class="waterfall-fill" style="height: 157px"></div>
-    <div class="waterfall-value">0.961</div>
-    <div class="waterfall-label">+ CNS-GNN</div>
-  </div>
-  <div class="waterfall-bar">
-    <div class="waterfall-delta">+0.003</div>
-    <div class="waterfall-fill waterfall-fill-gold" style="height: 163px"></div>
+    <div class="waterfall-delta">+0.002</div>
+    <div class="waterfall-fill waterfall-fill-gold" style="height: 142px"></div>
     <div class="waterfall-value">0.96416</div>
-    <div class="waterfall-label">+ Node2Vec axis</div>
+    <div class="waterfall-label">+ Node2Vec MAX-axis</div>
   </div>
   <div class="waterfall-bar">
     <div class="waterfall-delta">+0.0004</div>
-    <div class="waterfall-fill waterfall-fill-gold" style="height: 165px"></div>
+    <div class="waterfall-fill waterfall-fill-gold" style="height: 152px"></div>
     <div class="waterfall-value">0.96452</div>
     <div class="waterfall-label">+ GBDT gating</div>
   </div>
 </div>
 
 <div class="eval-note mt-4">
-Public-LB macro-F1, <b>+0.068 end-to-end</b> (0.896 → 0.96452) on a zoomed axis. The big lift is <b>heuristics → CNS-GNN</b>; on a near-saturated board the late <b>decorrelated</b> Node2Vec + GBDT steps are small in absolute terms but each climbed several ranks — and are <b>ruler-validated</b>, not threshold tuning.
+Public-LB macro-F1 within the <b>GNN era</b> (zoomed axis). On top of CNS-GNN, the <b>decorrelated</b> Node2Vec MAX-axis is the single largest transferable lift, and GBDT connectivity gating adds the final increment — each is a real signal, not threshold tuning.
 </div>
 
 ---
@@ -586,7 +632,7 @@ layout: center
 class: closing-slide text-center
 ---
 
-<div class="section-tag" style="color: #c9a227">13 · Conclusion</div>
+<div class="section-tag" style="color: #c9a227">14 · Conclusion</div>
 
 # Takeaways
 
