@@ -378,10 +378,10 @@ class: slide-architecture
 
 # CNS-GNN Model Overview
 
-<img src="./public/model_overview.png" class="method-figure arch-figure mx-auto"/>
+<img src="./public/cns_gnn_arch.png" class="method-figure arch-figure mx-auto"/>
 
 <div class="arch-caption max-w-3xl mx-auto">
-Relation-aware heterogeneous GNN with content-conditioned meta-path instance scoring — <code>src/models/hgnn.py</code>
+Heterogeneous graph → relation-aware encoder (mean-agg · relation transform · relation attention) → MLP pair decoder — <code>src/models/hgnn.py</code>
 </div>
 
 </div>
@@ -487,10 +487,29 @@ class: slide-innovation
 
 ---
 layout: default
+class: slide-architecture
+---
+
+<div class="arch-slide-wrap">
+
+<div class="section-tag">10 · System Overview</div>
+
+# How the Signals Fuse
+
+<img src="./public/system_overview.png" class="method-figure arch-figure mx-auto"/>
+
+<div class="arch-caption max-w-4xl mx-auto">
+Four signals — CNS-GNN base, Node2Vec MAX-axis, n2v feature-fusion pool, pair-level connectors — fused by a connectivity-aware GBDT meta-stacker → Public LB <b>0.96452</b>
+</div>
+
+</div>
+
+---
+layout: default
 class: slide-fit
 ---
 
-<div class="section-tag">10 · Contributions</div>
+<div class="section-tag">11 · Contributions</div>
 
 # Summary of Contributions
 
@@ -558,7 +577,7 @@ layout: center
 class: closing-slide text-center
 ---
 
-<div class="section-tag" style="color: #c9a227">11 · Conclusion</div>
+<div class="section-tag" style="color: #c9a227">12 · Conclusion</div>
 
 # Takeaways
 
