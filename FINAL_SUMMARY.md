@@ -97,90 +97,78 @@
 
 ### 图 1：全局融合图 Prompt
 
-**中文意图说明**：这张图主要服务于答辩/汇报的“大局观”。观众应一眼看出我们不是单个模型，而是“强 GNN 基座 + node2vec 去相关结构信号 + 特征融合池 + GBDT 非线性门控”的最终融合系统。图风格要像一张连续的模型融合河流图，不要像很多方块被箭头串起来。
+#### English Prompt
 
 ```text
 Draw a polished global model-fusion overview figure for an academic paper recommendation system.
 The figure should look like a smooth, integrated conference-paper architecture illustration, not a generic block-and-arrow workflow. Avoid many isolated rectangular boxes connected by straight arrows. Use curved ribbons, translucent score streams, soft regions, and layered flows to show how different model signals merge into the final recommendation score.
-```
 
-**中文对应**：画一张论文风格的“全局模型融合总览图”。不要画成普通流程图，不要一堆矩形框加直箭头；要用连续的曲线、半透明分数流、柔和区域和层叠流动来表达多个模型信号逐步融合。
-
-```text
 Use a wide 16:9 canvas with a clean white background. On the left, show the raw academic data as a compact heterogeneous academic graph: blue author nodes, green paper nodes, green author-paper links, blue dashed coauthor links, and orange dotted citation links. Also show a small 512-dimensional paper text feature matrix near the paper nodes.
-```
 
-**中文对应**：画布左边放原始数据：作者节点、论文节点、作者-论文边、合作者边、论文引用边，以及一个小的 512 维论文文本特征矩阵。这里只是交代输入来源，不要展开 GNN 细节。
-
-```text
 From the academic graph, let four smooth signal streams flow to the right:
 1. a thick blue-green stream labeled CNS-GNN Ensemble Base,
 2. an orange structural stream labeled Node2vec / DeepWalk citation embeddings and n2v MAX similarity,
 3. a teal stream labeled n2v Feature-Fusion Pool with three subtle traces: crossview, meta, drop,
 4. a light purple feature stream labeled pair-level similarities and connectivity features: content similarity, overlap, coauthor, cociteauthor, total connectivity, cold-start indicator.
 Make these streams look like continuous ribbons or score bands, not separate modules.
-```
 
-**中文对应**：从左到右分成四条连续信号流：CNS-GNN 主基座、node2vec/DeepWalk 结构嵌入和 MAX 相似度、三个 n2v 特征融合成员组成的池、以及 pair-level 的内容相似度和连接性特征。它们要像“分数河流”一样进入右侧融合区。
-
-```text
 On the right, draw an elegant nonlinear fusion area labeled Connectivity-aware GBDT Meta-Stacker. Do not show it as a plain decision-tree box. Represent it as a small stylized forest or a smooth decision surface receiving the score streams. Visually emphasize the gating idea: connected author-paper pairs rely more on the GNN base, while cold-start or weakly connected pairs rely more on content and structural similarity.
-```
 
-**中文对应**：右侧画 GBDT 元学习器，但不要画成一个普通树模型方块。可以画成小森林或决策曲面，重点表现“按连接性门控”：连通强时更信 GNN，冷启动/弱连通时更依赖内容和结构相似度。
-
-```text
 Near the final output, show the final fusion formula in a compact, elegant way:
 final score = 0.5 · rank(linear anchor) + 0.5 · rank(GBDT)
 linear anchor = 0.55 · (0.8 · base + 0.2 · n2v_max) + 0.45 · pool
 Then show a final recommendation icon or score bubble labeled Final Recommendation / Public LB 0.96452. If binary output is shown, label it only as calibrated binary output; do not emphasize the exact positive-rate threshold.
-```
 
-**中文对应**：右下角或右侧最终输出位置放公式，说明最终分数怎么融合。可以写最终推荐和 0.96452 分数。如果要画二值输出，只写校准后的二分类输出，不要强调 0.4952 这个工程阈值。
-
-```text
 Visual style requirements: soft academic colors, blue for authors/GNN, green for papers, orange for node2vec/citation structure, purple for GBDT fusion. Use curved arrows only where necessary. Prefer flowing score bands, layered ribbons, and gentle gradients. Keep labels short and readable. The figure should feel like one coherent fusion system rather than a collection of boxes.
 ```
 
-**中文对应**：颜色和风格保持柔和、学术、整体统一。蓝绿表示 GNN 和图，橙色表示 node2vec/引用结构，紫色表示 GBDT 融合。整体应像一个完整系统，而不是组件拼贴。
+#### 中文说明
+
+这张图主要服务于答辩/汇报的“大局观”。观众应一眼看出我们不是单个模型，而是“强 GNN 基座 + node2vec 去相关结构信号 + 特征融合池 + GBDT 非线性门控”的最终融合系统。图风格要像一张连续的模型融合河流图，不要像很多方块被箭头串起来。
+
+画一张论文风格的“全局模型融合总览图”。不要画成普通流程图，不要一堆矩形框加直箭头；要用连续的曲线、半透明分数流、柔和区域和层叠流动来表达多个模型信号逐步融合。
+
+画布左边放原始数据：作者节点、论文节点、作者-论文边、合作者边、论文引用边，以及一个小的 512 维论文文本特征矩阵。这里只是交代输入来源，不要展开 GNN 细节。
+
+从左到右分成四条连续信号流：CNS-GNN 主基座、node2vec/DeepWalk 结构嵌入和 MAX 相似度、三个 n2v 特征融合成员组成的池、以及 pair-level 的内容相似度和连接性特征。它们要像“分数河流”一样进入右侧融合区。
+
+右侧画 GBDT 元学习器，但不要画成一个普通树模型方块。可以画成小森林或决策曲面，重点表现“按连接性门控”：连通强时更信 GNN，冷启动/弱连通时更依赖内容和结构相似度。
+
+右下角或右侧最终输出位置放公式，说明最终分数怎么融合。可以写最终推荐和 0.96452 分数。如果要画二值输出，只写校准后的二分类输出，不要强调 0.4952 这个工程阈值。
+
+颜色和风格保持柔和、学术、整体统一。蓝绿表示 GNN 和图，橙色表示 node2vec/引用结构，紫色表示 GBDT 融合。整体应像一个完整系统，而不是组件拼贴。
 
 ### 图 2：局部 CNS-GNN 模型图 Prompt
 
-**中文意图说明**：这张图单独讲主干 GNN 内部。它不用展示最终 GBDT 和集成，只解释一个 CNS-GNN 如何从异构图中产生 author/paper 表示，并用 pair decoder 打分。可以参考 `proposal/figures/model_overview.png` 的感觉，但更突出“关系级注意力”和“作者内容先验”。
+#### English Prompt
 
 ```text
 Draw a detailed local architecture figure for the core CNS-GNN model used in academic paper recommendation.
 The style should be similar to a clean HGNN paper figure: heterogeneous graph on the left, relation-aware encoder in the center, pair decoder on the right. It should be smooth and structured, but not a generic box-arrow diagram.
-```
 
-**中文对应**：画 CNS-GNN 的局部结构图：左边异构图，中间关系感知编码器，右边 pair decoder。风格可以接近已有 `model_overview.png`，但不要太机械。
-
-```text
 On the left, show the heterogeneous academic graph with two node types: authors as blue circles and papers as green rounded nodes. Show three relation types with distinct line styles: author-paper reference links, paper-paper citation links, and author-author coauthor links. Under the graph, show the 512-dimensional paper text feature matrix.
-```
 
-**中文对应**：左边展示异构学术图和论文特征矩阵，明确两类节点和三类关系，这是 CNS-GNN 的输入。
-
-```text
 Show node initialization before message passing: paper nodes receive projected 512-dimensional text features; author nodes combine a learnable author embedding with an author content prior computed from the mean features of previously cited papers. Use a small plus sign or soft merge symbol to show learnable author embedding + content prior.
-```
 
-**中文对应**：消息传递前要画节点初始化：论文由文本特征投影得到；作者由可学习 embedding 加上“已引用论文均值特征”作为内容先验，突出冷启动友好。
-
-```text
 In the center, draw several translucent stacked CNS-GNN layers. For one layer, show a clear relation-aware update mechanism: each relation performs mean aggregation, passes through a relation-specific transformation, then the self representation and relation messages are combined by softmax relation-level attention. The fused output becomes the next-layer author or paper embedding.
-```
 
-**中文对应**：中间画多层 CNS-GNN，并把其中一层的内部机制画清楚：每种关系均值聚合、关系专属变换、自身表示和关系消息通过 softmax 关系注意力融合，得到下一层表示。
-
-```text
 On the right, show the pair decoder. Select one author-paper pair (a_i, p_j), extract their final embeddings h_a and h_p, and feed [h_a, h_p, h_a * h_p, |h_a - h_p|] into an MLP decoder. The output is a recommendation score s(a_i, p_j). Show a small final recommend / not recommend symbol, but keep the focus on the score function.
-```
 
-**中文对应**：右边画解码器：选一个作者-论文对，取最终表示，拼接 `[h_a, h_p, h_a*h_p, |h_a-h_p|]` 进 MLP，输出推荐分数。这里重点是同一个打分函数用于训练/验证/测试。
-
-```text
 Important labels to include: Heterogeneous Academic Graph, Paper Text Features (512-d), Author Content Prior, Learnable Author Embedding, Relation-aware CNS-GNN Encoder, Mean Aggregation, Relation-specific Transform, Relation-level Attention, Fused Node Update, MLP Pair Decoder, Recommendation Score s(a_i, p_j).
 ```
 
-**中文对应**：这些标签必须保留，方便 PPT 讲解时按图说明模型结构。
+#### 中文说明
+
+这张图单独讲主干 GNN 内部。它不用展示最终 GBDT 和集成，只解释一个 CNS-GNN 如何从异构图中产生 author/paper 表示，并用 pair decoder 打分。可以参考 `proposal/figures/model_overview.png` 的感觉，但更突出“关系级注意力”和“作者内容先验”。
+
+画 CNS-GNN 的局部结构图：左边异构图，中间关系感知编码器，右边 pair decoder。风格可以接近已有 `model_overview.png`，但不要太机械。
+
+左边展示异构学术图和论文特征矩阵，明确两类节点和三类关系，这是 CNS-GNN 的输入。
+
+消息传递前要画节点初始化：论文由文本特征投影得到；作者由可学习 embedding 加上“已引用论文均值特征”作为内容先验，突出冷启动友好。
+
+中间画多层 CNS-GNN，并把其中一层的内部机制画清楚：每种关系均值聚合、关系专属变换、自身表示和关系消息通过 softmax 关系注意力融合，得到下一层表示。
+
+右边画解码器：选一个作者-论文对，取最终表示，拼接 `[h_a, h_p, h_a*h_p, |h_a-h_p|]` 进 MLP，输出推荐分数。这里重点是同一个打分函数用于训练/验证/测试。
+
+这些标签必须保留，方便 PPT 讲解时按图说明模型结构：Heterogeneous Academic Graph, Paper Text Features (512-d), Author Content Prior, Learnable Author Embedding, Relation-aware CNS-GNN Encoder, Mean Aggregation, Relation-specific Transform, Relation-level Attention, Fused Node Update, MLP Pair Decoder, Recommendation Score s(a_i, p_j).
