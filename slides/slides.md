@@ -440,10 +440,71 @@ Heterogeneous graph → relation-aware encoder (mean-agg · relation transform �
 
 ---
 layout: default
+class: slide-architecture
+---
+
+<div class="arch-slide-wrap">
+
+<div class="section-tag">09 · System Overview</div>
+
+# Four Complementary Signals → One Decision
+
+<img src="./public/system_overview.png" class="method-figure arch-figure mx-auto"/>
+
+<div class="arch-caption max-w-4xl mx-auto">
+<b>①</b> CNS-GNN base · <b>②</b> Node2Vec MAX-axis · <b>③</b> n2v feature-fusion pool · <b>④</b> pair-level similarity &amp; connectivity — fused by a <b>connectivity-aware GBDT</b> meta-stacker → Public LB <b>0.96452</b>
+</div>
+
+</div>
+
+---
+layout: default
+class: slide-innovation
+---
+
+<div class="section-tag">10 · Signal ② · Node2Vec</div>
+
+# Decorrelated Structural Axis
+
+<div class="grid grid-cols-2 gap-6 mt-3">
+
+<div>
+
+<div class="accent-bar text-base">
+<b>Unsupervised</b> Node2Vec / DeepWalk on the <b>citation graph</b> — random-walk embeddings that capture topology the supervised GNN never optimizes for directly.
+</div>
+
+<div class="mt-4 idea-card" style="height: auto">
+<h3>MAX-only author–paper axis</h3>
+<p>Author profile = embeddings of cited papers. Score a candidate by its <b>MAX cosine</b> to any of the author's papers — <b>not the mean</b>.</p>
+<p class="mt-2"><b>Why MAX:</b> the mean dilutes a single strong match; MAX keeps the "closest neighbor" signal — cleaner and a larger transferable lift (v49).</p>
+</div>
+
+</div>
+
+<div>
+
+<div class="text-base uppercase tracking-widest opacity-60 mb-2">Why it helps</div>
+
+<div class="compare-row mt-3"><span>Correlation w/ GNN</span><span class="compare-score">~0.90 (decorrelated)</span></div>
+<div class="compare-row"><span>Axis</span><span class="compare-score">MAX-only cosine</span></div>
+<div class="compare-row"><span>Board lift (v48→v50)</span><span class="compare-score">+0.0006</span></div>
+<div class="compare-row"><span>Transfer</span><span class="compare-score">~1:1 ruler → board</span></div>
+
+<div class="eval-note mt-3">
+<b>Key idea:</b> a signal <b>orthogonal</b> to the GNN adds more than any extra GNN variant — the single largest late-stage transferable gain.
+</div>
+
+</div>
+
+</div>
+
+---
+layout: default
 class: slide-fit
 ---
 
-<div class="section-tag">09 · Three-Part Base</div>
+<div class="section-tag">11 · Three-Part Base</div>
 
 # base · n2v · pool
 
@@ -479,7 +540,7 @@ layout: default
 class: slide-innovation
 ---
 
-<div class="section-tag">10 · Final Fusion</div>
+<div class="section-tag">12 · Final Fusion</div>
 
 # v51_gbdt_bw50
 
@@ -539,29 +600,10 @@ class: slide-innovation
 
 ---
 layout: default
-class: slide-architecture
----
-
-<div class="arch-slide-wrap">
-
-<div class="section-tag">11 · System Overview</div>
-
-# How the Signals Fuse
-
-<img src="./public/system_overview.png" class="method-figure arch-figure mx-auto"/>
-
-<div class="arch-caption max-w-4xl mx-auto">
-Four signals — CNS-GNN base, Node2Vec MAX-axis, n2v feature-fusion pool, pair-level connectors — fused by a connectivity-aware GBDT meta-stacker → Public LB <b>0.96452</b>
-</div>
-
-</div>
-
----
-layout: default
 class: slide-fit
 ---
 
-<div class="section-tag">12 · Key Innovations</div>
+<div class="section-tag">13 · Key Innovations</div>
 
 # What Makes This Work
 
@@ -592,7 +634,7 @@ layout: default
 class: slide-fit
 ---
 
-<div class="section-tag">13 · Ablation</div>
+<div class="section-tag">14 · Ablation</div>
 
 # Where the Gains Come From
 
@@ -632,7 +674,7 @@ layout: center
 class: closing-slide text-center
 ---
 
-<div class="section-tag" style="color: #c9a227">14 · Conclusion</div>
+<div class="section-tag" style="color: #c9a227">15 · Conclusion</div>
 
 # Takeaways
 
