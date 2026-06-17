@@ -121,132 +121,11 @@ class: slide-challenges
 </div>
 
 ---
-layout: two-cols
-layoutClass: gap-6
-class: slide-dataset
----
-
-<div class="section-tag">03 · Dataset</div>
-
-# Geoscience Citation Network
-
-::left::
-
-<div class="grid grid-cols-2 gap-3 mt-1">
-  <div class="stat-card">
-    <div class="stat-num">6,611</div>
-    <div class="stat-label">Authors</div>
-  </div>
-  <div class="stat-card">
-    <div class="stat-num">79,937</div>
-    <div class="stat-label">Papers</div>
-  </div>
-  <div class="stat-card">
-    <div class="stat-num">2.0M</div>
-    <div class="stat-label">Test Pairs</div>
-  </div>
-  <div class="stat-card">
-    <div class="stat-num">512-d</div>
-    <div class="stat-label">Paper Features</div>
-  </div>
-</div>
-
-<div class="badge-row mt-3">
-  <span class="eval-badge">train_refs</span>
-  <span class="eval-badge">citation</span>
-  <span class="eval-badge">coauthor</span>
-  <span class="eval-badge">paper_feature</span>
-  <span class="eval-badge">macro-F1</span>
-</div>
-
-<div class="eval-note dataset-task mt-2">
-<b>Graph:</b> <span class="math-em">author↔paper</span> references, <span class="math-em">paper→paper</span> citations, <span class="math-em">author↔author</span> coauthorship — built as <code>HeteroData</code> in <code>src/data.py</code>.
-</div>
-
-::right::
-
-<div class="het-graph-panel">
-  <div class="het-graph-title">Heterogeneous Graph Schema</div>
-  <div class="het-graph-triangle">
-    <svg class="het-triangle-svg" viewBox="0 0 300 210" aria-hidden="true">
-      <line x1="150" y1="36" x2="48" y2="168" class="het-line het-line-main"/>
-      <line x1="48" y1="168" x2="252" y2="168" class="het-line het-line-main"/>
-      <line x1="252" y1="168" x2="150" y2="36" class="het-line het-line-main"/>
-      <text x="82" y="98" class="het-svg-label">reference</text>
-      <text x="82" y="112" class="het-svg-label">coauthor</text>
-      <text x="150" y="186" class="het-svg-label het-svg-mid">features</text>
-    </svg>
-    <div class="het-vertex het-vertex-top het-node het-node-author">
-      Authors
-      <span class="het-node-sub">embedding + content prior</span>
-    </div>
-    <div class="het-vertex het-vertex-bl het-node het-node-paper">
-      Papers
-      <span class="het-node-sub">512-d → 256-d</span>
-    </div>
-    <div class="het-vertex het-vertex-br het-node het-node-feature">
-      USE
-      <span class="het-node-sub">semantics</span>
-    </div>
-  </div>
-  <div class="het-loop">↻ cite (paper→paper) &nbsp;·&nbsp; ↻ coauthor (author→author)</div>
-</div>
-
----
-layout: default
-class: slide-repo
----
-
-<div class="section-tag">04 · Repository</div>
-
-# Project Structure
-
-<div class="repo-map mt-5">
-  <div class="repo-map-step">
-    <div class="repo-map-num">1</div>
-    <div class="repo-map-name">data/</div>
-    <div class="repo-map-desc">Raw graph &amp; features</div>
-  </div>
-  <div class="repo-map-arrow">→</div>
-  <div class="repo-map-step repo-map-step-core">
-    <div class="repo-map-num">2</div>
-    <div class="repo-map-name">src/</div>
-    <div class="repo-map-desc">HeteroRecommender</div>
-  </div>
-  <div class="repo-map-arrow">→</div>
-  <div class="repo-map-step repo-map-step-core">
-    <div class="repo-map-num">3</div>
-    <div class="repo-map-name">tools/</div>
-    <div class="repo-map-desc">150+ experiment scripts</div>
-  </div>
-  <div class="repo-map-arrow">→</div>
-  <div class="repo-map-step">
-    <div class="repo-map-num">4</div>
-    <div class="repo-map-name">outputs/</div>
-    <div class="repo-map-desc">Submissions &amp; scores</div>
-  </div>
-</div>
-
-<div class="repo-tree mt-6">
-  <div class="repo-tree-root">Academic-GNN-Recommender/</div>
-  <div class="repo-tree-line"><span class="repo-tree-branch">├──</span> <span class="repo-tree-file">FINAL_SUMMARY.md</span> <span class="repo-tree-comment"># end-to-end method writeup</span></div>
-  <div class="repo-tree-line"><span class="repo-tree-branch">├──</span> <span class="repo-tree-file">experiments.md</span> <span class="repo-tree-comment"># full experiment log</span></div>
-  <div class="repo-tree-line"><span class="repo-tree-branch">├──</span> <span class="repo-tree-dir">src/models/hgnn.py</span> <span class="repo-tree-comment"># HeteroRecommender (CNS-GNN)</span></div>
-  <div class="repo-tree-line"><span class="repo-tree-branch">├──</span> <span class="repo-tree-dir">tools/</span> <span class="repo-tree-comment"># build_v* · gbdt_cv · node2vec_embed · eval_*</span></div>
-  <div class="repo-tree-line"><span class="repo-tree-branch">├──</span> <span class="repo-tree-dir">slides/</span> <span class="repo-tree-comment"># Slidev deck (this presentation)</span></div>
-  <div class="repo-tree-line"><span class="repo-tree-branch">└──</span> <span class="repo-tree-dir">proposal/</span> <span class="repo-tree-comment"># LaTeX report + figures</span></div>
-</div>
-
-<div class="repo-footer mt-5">
-<b>Validation:</b> Faithful <span class="math-em">ruler</span> on hold-out (~0.9555 base) for cheap A/B before each Kaggle submission.
-</div>
-
----
 layout: default
 class: slide-fit
 ---
 
-<div class="section-tag">05 · Journey</div>
+<div class="section-tag">03 · Journey</div>
 
 # From Baselines to v51
 
@@ -325,7 +204,7 @@ layout: default
 class: slide-fit
 ---
 
-<div class="section-tag">06 · Without GNN</div>
+<div class="section-tag">04 · Without GNN</div>
 
 # How Far Do Heuristics Alone Go?
 
@@ -377,7 +256,7 @@ layout: default
 class: slide-innovation
 ---
 
-<div class="section-tag">07 · Core Model</div>
+<div class="section-tag">05 · Core Model</div>
 
 # HeteroRecommender (CNS-GNN)
 
@@ -426,7 +305,7 @@ class: slide-architecture
 
 <div class="arch-slide-wrap">
 
-<div class="section-tag">08 · Architecture</div>
+<div class="section-tag">06 · Architecture</div>
 
 # CNS-GNN Model Overview
 
@@ -445,7 +324,7 @@ class: slide-architecture
 
 <div class="arch-slide-wrap">
 
-<div class="section-tag">09 · System Overview</div>
+<div class="section-tag">07 · System Overview</div>
 
 # Four Complementary Signals → One Decision
 
@@ -462,7 +341,7 @@ layout: default
 class: slide-innovation
 ---
 
-<div class="section-tag">10 · Signal ② · Node2Vec</div>
+<div class="section-tag">08 · Signal ② · Node2Vec</div>
 
 # Decorrelated Structural Axis
 
@@ -504,7 +383,7 @@ layout: default
 class: slide-fit
 ---
 
-<div class="section-tag">11 · Three-Part Base</div>
+<div class="section-tag">09 · Three-Part Base</div>
 
 # base · n2v · pool
 
@@ -540,7 +419,7 @@ layout: default
 class: slide-innovation
 ---
 
-<div class="section-tag">12 · Final Fusion</div>
+<div class="section-tag">10 · Final Fusion</div>
 
 # v51_gbdt_bw50
 
@@ -603,7 +482,7 @@ layout: default
 class: slide-fit
 ---
 
-<div class="section-tag">13 · Key Innovations</div>
+<div class="section-tag">11 · Key Innovations</div>
 
 # What Makes This Work
 
@@ -634,7 +513,7 @@ layout: default
 class: slide-fit
 ---
 
-<div class="section-tag">14 · Ablation</div>
+<div class="section-tag">12 · Ablation</div>
 
 # Where the Gains Come From
 
@@ -674,7 +553,7 @@ layout: center
 class: closing-slide text-center
 ---
 
-<div class="section-tag" style="color: #c9a227">15 · Conclusion</div>
+<div class="section-tag" style="color: #c9a227">13 · Conclusion</div>
 
 # Takeaways
 
