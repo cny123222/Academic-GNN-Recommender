@@ -4,21 +4,17 @@
   "description": "Slidev deck for Academic-GNN-Recommender (FINAL_SUMMARY / v51_gbdt_bw50)",
   "type": "module",
   "private": true,
+  "packageManager": "pnpm@11.7.0",
   "scripts": {
     "build": "slidev build",
     "dev": "slidev --open",
     "export": "slidev export",
     "export:pptx": "slidev export --format pptx --output releases/v2/academic-gnn-v2 --timeout 180000",
     "export:pdf": "slidev export --format pdf --output releases/v2/academic-gnn-v2 --timeout 180000",
-    "export:v2": "npm run export:pptx && npm run export:pdf"
+    "export:v2": "pnpm run export:pptx && pnpm run export:pdf"
   },
   "engines": {
     "node": ">=20"
-  },
-  "pnpm": {
-    "onlyBuiltDependencies": [
-      "playwright-chromium"
-    ]
   },
   "dependencies": {
     "@slidev/cli": "^52.16.0",
@@ -27,6 +23,7 @@
     "vue": "^3.5.33"
   },
   "devDependencies": {
-    "playwright-chromium": "^1.60.0"
+    "playwright-chromium": "^1.60.0",
+    "vite": "^8.0.16"
   }
 }
