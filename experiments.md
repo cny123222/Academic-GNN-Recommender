@@ -1456,3 +1456,13 @@ board pairs concentrate. semknn rescued disconnected (~1325 pairs); the next axi
 thin-connected pairs at scale.
 | 2026-06-15 19:30 | lightgcn | d256_L4_e2_tune=roc_auc_pr0.4952 | 0.6822 | 0.7645 | 0.7859 | 0.5001 | 0.4953 |  | best_epoch=2 |
 | 2026-06-15 21:14 | hgnn_strong1 | L3_h256_o256_ranking_e272_tune=roc_auc_hardneg0.4_pr0.4952 | 0.8255 | 0.9011 | 0.9126 | 0.1912 | 0.4952 |  | best_epoch=272 |
+
+### Day (final push): MAX-only n2v output axis -- BOARD-CONFIRMED +0.0005
+The n2v output axis was hardcoded 0.5*mean+0.5*max. Ruler showed the mean component
+DILUTES (authors cite diverse topics); MAX-only ("is p close to ANY of a's cited papers")
+is cleanly better at every wp (+0.0002-0.0003 at v48 stack, +0.0003 at v42). Falsified
+first: enlarging fused pool (h192, no gain) and connector-gated n2v weight (WORSE -- macro-F1
+uses one global threshold, region-rescaling breaks calibration).
+**SUBMITTED v49_maxoax_wp40 -> board 0.96411 (+0.0005 vs v48_wp30 0.96361).** Near-1:1 ruler->board
+transfer (vs wp-tuning's ~1/4), confirming a real clean axis improvement, not a high-wp artifact.
+Gap to #1 (0.96637) now 0.00226. Next probe: wp=0.50 (ruler +0.0002 over wp40).
