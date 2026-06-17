@@ -1466,3 +1466,13 @@ uses one global threshold, region-rescaling breaks calibration).
 **SUBMITTED v49_maxoax_wp40 -> board 0.96411 (+0.0005 vs v48_wp30 0.96361).** Near-1:1 ruler->board
 transfer (vs wp-tuning's ~1/4), confirming a real clean axis improvement, not a high-wp artifact.
 Gap to #1 (0.96637) now 0.00226. Next probe: wp=0.50 (ruler +0.0002 over wp40).
+
+### Final prep: pdeg/adeg priors = random-neg artifact (verified & dropped)
+gbdt_cv core+deg jumped to bw1.0=0.9583 (+0.0030). verify_deg.py: pdeg AUC=0.743 BUT pos
+pdeg median=13 vs neg median=6 -> separation is because negs are UNIFORM-RANDOM papers; on
+board negs are real (often popular) papers so the gap collapses -> won't transfer. adeg
+AUC=0.5000 (constant per author = noise). Clean split confirms core+deg>core locally but it's
+a sampling artifact. DROPPED. Both "big gains" (heur +0.017, deg +0.0016) were artifacts.
+TRUSTWORTHY lever = CORE GBDT (base + n2v/content sims + connectors), real +0.0008~0.0014
+faithful (CV + both clean-split directions agree), uses only similarity/overlap signals that
+behave the same on board. Final candidate stays v51_gbdt_bw50 / bw30 (clean core, no priors).

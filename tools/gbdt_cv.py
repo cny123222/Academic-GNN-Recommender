@@ -142,6 +142,7 @@ def heur_on(pairs):
     return rk(cn), rk(aa_sc), rk(ra)
 
 
-cn_f, aa_f, ra_f = heur_on(pairs)
-X_heur = np.column_stack([X_core, cn_f, aa_f, ra_f])
-cv_eval(X_heur, "core+heur")
+# DROPPED: heur (CN/AA/RA) = IDENTICAL to ov + rank-tie leak (verify_heur.py).
+# DROPPED: pdeg/adeg priors = random-neg sampling artifact (verify_deg.py): pos pdeg
+#   median 13 vs neg 6 only because negs are uniform-random; won't transfer to board.
+# Final lever = CORE GBDT only (above).
