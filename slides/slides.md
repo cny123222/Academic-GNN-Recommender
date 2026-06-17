@@ -398,35 +398,41 @@ class: slide-fit
 
 # Where the Gains Come From
 
-<div class="gain-waterfall mt-5" style="height: 240px; gap: 2.2rem">
+<div class="gain-waterfall mt-5" style="height: 240px; gap: 1.6rem">
   <div class="waterfall-bar">
-    <div class="waterfall-delta">base</div>
-    <div class="waterfall-fill" style="height: 66px"></div>
+    <div class="waterfall-delta">no GNN</div>
+    <div class="waterfall-fill" style="height: 26px"></div>
+    <div class="waterfall-value">~0.954</div>
+    <div class="waterfall-label">Heuristics only</div>
+  </div>
+  <div class="waterfall-bar">
+    <div class="waterfall-delta">+0.007</div>
+    <div class="waterfall-fill" style="height: 123px"></div>
     <div class="waterfall-value">0.9614</div>
-    <div class="waterfall-label">CNS-GNN (single)</div>
+    <div class="waterfall-label">+ CNS-GNN</div>
   </div>
   <div class="waterfall-bar">
     <div class="waterfall-delta">+0.0006</div>
-    <div class="waterfall-fill" style="height: 83px"></div>
+    <div class="waterfall-fill" style="height: 131px"></div>
     <div class="waterfall-value">0.962</div>
     <div class="waterfall-label">+ Multi-config pool</div>
   </div>
   <div class="waterfall-bar">
     <div class="waterfall-delta">+0.002</div>
-    <div class="waterfall-fill waterfall-fill-gold" style="height: 142px"></div>
+    <div class="waterfall-fill waterfall-fill-gold" style="height: 159px"></div>
     <div class="waterfall-value">0.96416</div>
     <div class="waterfall-label">+ Node2Vec MAX-axis</div>
   </div>
   <div class="waterfall-bar">
     <div class="waterfall-delta">+0.0004</div>
-    <div class="waterfall-fill waterfall-fill-gold" style="height: 152px"></div>
+    <div class="waterfall-fill waterfall-fill-gold" style="height: 164px"></div>
     <div class="waterfall-value">0.96452</div>
     <div class="waterfall-label">+ GBDT gating</div>
   </div>
 </div>
 
 <div class="eval-note mt-4">
-Public-LB macro-F1 within the <b>GNN era</b> (zoomed axis). On top of CNS-GNN, the <b>decorrelated</b> Node2Vec MAX-axis is the single largest transferable lift, and GBDT connectivity gating adds the final increment — each is a real signal, not threshold tuning.
+Public-LB macro-F1 (zoomed axis). The biggest single lift is <b>heuristics → CNS-GNN (+0.007)</b>; on top, the <b>decorrelated</b> Node2Vec MAX-axis is the largest late-stage transferable gain and GBDT connectivity gating adds the final increment — each a real signal, not threshold tuning.
 </div>
 
 ---
