@@ -12,14 +12,15 @@ Course presentation for this repo, aligned with [`../FINAL_SUMMARY.md`](../FINAL
 
 ```bash
 cd slides
-npm install
-npm run dev
+corepack enable
+pnpm install
+pnpm run dev
 ```
 
 ## Export
 
 ```bash
-npm run export:v2
+pnpm run export:v2
 # → releases/v2/academic-gnn-v2.pptx
 # → releases/v2/academic-gnn-v2.pdf
 ```
@@ -31,7 +32,7 @@ Monorepo: Netlify **Base directory** = `slides` (or use root [`netlify.toml`](..
 Or locally:
 
 ```bash
-npm run build
+pnpm run build
 npx netlify deploy --prod --dir=dist
 ```
 
