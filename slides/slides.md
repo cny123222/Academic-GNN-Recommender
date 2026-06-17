@@ -125,86 +125,7 @@ layout: default
 class: slide-fit
 ---
 
-<div class="section-tag">03 · Journey</div>
-
-# From Baselines to v51
-
-<div class="grid grid-cols-5 gap-5 mt-3">
-
-<div class="col-span-3">
-
-<table class="evolution-table evolution-compact">
-<thead>
-<tr>
-  <th>Phase</th>
-  <th>System</th>
-  <th>Public LB</th>
-  <th>Key idea</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-  <td>Baselines</td>
-  <td>HGNN + heuristics ensemble</td>
-  <td class="f1-cell">0.896 → 0.953</td>
-  <td>Macro-F1 tuning; struct features strong</td>
-</tr>
-<tr>
-  <td>Instance GNN</td>
-  <td>CNS-GNN + channels</td>
-  <td class="f1-cell">0.961</td>
-  <td>Instance scoring beats global embeddings</td>
-</tr>
-<tr>
-  <td>Pool</td>
-  <td>Multi-config CNS-GNN pool</td>
-  <td class="f1-cell">0.962</td>
-  <td>Diverse seeds + decorrelated configs</td>
-</tr>
-<tr>
-  <td>Linear fusion</td>
-  <td>base + n2v MAX-axis + pool</td>
-  <td class="f1-cell">0.96416</td>
-  <td>v50 — decorrelated Node2Vec signal</td>
-</tr>
-<tr class="row-champion">
-  <td><b>Final</b></td>
-  <td><b>v51_gbdt_bw50</b></td>
-  <td class="f1-cell"><b>0.96452</b></td>
-  <td>GBDT connectivity gating on top of linear anchor</td>
-</tr>
-</tbody>
-</table>
-
-</div>
-
-<div class="col-span-2 slide-right-stack">
-
-<div class="idea-card idea-card-tight" style="height: auto">
-<div class="idea-num">Insight</div>
-<h3>Two late-stage levers</h3>
-<p>After CNS-GNN saturates, gains come from <b>decorrelated structural embeddings</b> (Node2Vec MAX-only axis) and <b>non-linear fusion</b> (GBDT meta-learner).</p>
-</div>
-
-<div class="protocol-box protocol-compact mt-3">
-<b>Local → board transfer</b><br/>
-Ruler +0.0008 ≈ board +0.00036 (v50→v51); 50% linear anchor protects downside.
-</div>
-
-<div class="eval-note eval-note-tight mt-2">
-<b>Source:</b> <code>FINAL_SUMMARY.md</code> · logged in <code>experiments.md</code>
-</div>
-
-</div>
-
-</div>
-
----
-layout: default
-class: slide-fit
----
-
-<div class="section-tag">04 · Without GNN</div>
+<div class="section-tag">03 · Without GNN</div>
 
 # How Far Do Heuristics Alone Go?
 
@@ -213,38 +134,31 @@ class: slide-fit
 <div>
 
 <div class="accent-bar text-base">
-Before any GNN, we built a <b>pure graph-heuristic ensemble</b> — hand-crafted similarity scores, linearly blended and macro-F1 thresholded. <b>No learning, no embeddings.</b>
+A <b>pure graph-heuristic ensemble</b> — <b>no learning, no embeddings</b>. For each pair <span class="math-em">(a, p)</span> we score paper <i>p</i> against the papers author <i>a</i> already cites, then blend and threshold.
 </div>
 
 <div class="mt-4 idea-card" style="height: auto">
+<h3>Scoring pipeline</h3>
+<p><b>1.</b> Take author <i>a</i>'s cited-paper set <code>C(a)</code>.<br/>
+<b>2.</b> Score candidate <i>p</i> by graph similarity to <code>C(a)</code> (heuristics →).<br/>
+<b>3.</b> Linearly blend, then <b>per-author &amp; global min-max</b> normalize.<br/>
+<b>4.</b> Cut at the <b>macro-F1-optimal threshold</b>.</p>
+</div>
+
+</div>
+
+<div>
+
+<div class="idea-card" style="height: auto">
 <h3>Heuristics used</h3>
-<p><b>Common Neighbors / Jaccard</b> — citation-neighborhood overlap.<br/>
-<b>Adamic–Adar &amp; Resource Allocation</b> — degree-weighted common neighbors (hub penalty).<br/>
-<b>Meta-path counts</b> — author→ref→paper→cite→paper paths (AA / RA / co-citation variants).<br/>
-<b>Normalization</b> — per-author &amp; global min-max + macro-F1 threshold.</p>
-</div>
-
-</div>
-
-<div class="slide-right-stack">
-
-<div class="gain-waterfall mt-2" style="height: 200px; gap: 2.5rem">
-  <div class="waterfall-bar">
-    <div class="waterfall-delta">heuristics</div>
-    <div class="waterfall-fill" style="height: 120px"></div>
-    <div class="waterfall-value">~0.954</div>
-    <div class="waterfall-label">No GNN (v10)</div>
-  </div>
-  <div class="waterfall-bar">
-    <div class="waterfall-delta">+0.007</div>
-    <div class="waterfall-fill waterfall-fill-gold" style="height: 165px"></div>
-    <div class="waterfall-value">0.961</div>
-    <div class="waterfall-label">CNS-GNN</div>
-  </div>
+<p><b>Common Neighbors / Jaccard</b> — <code>|Γ(p) ∩ C(a)|</code> (÷ union): shared citation neighborhood.<br/>
+<b>Adamic–Adar</b> — <code>Σ 1 / log deg(c)</code>: rare shared neighbors weigh more.<br/>
+<b>Resource Allocation</b> — <code>Σ 1 / deg(c)</code>: stronger hub penalty.<br/>
+<b>Meta-path counts</b> — <code>a→ref→p′→cite→p</code> path counts (AA / RA / co-citation variants).</p>
 </div>
 
 <div class="eval-note mt-3">
-Heuristics alone already reach <b>~0.954</b> on the board — a strong, fast baseline. CNS-GNN's <b>learned instance-level relations</b> add <b>+0.007</b> that hand-crafted scores cannot capture. The heuristics live on as <b>GBDT gating features</b>, not as the final ranker.
+Board <b>~0.954</b> with zero learning — a strong, fast baseline. CNS-GNN's learned instance relations then add <b>+0.007 → 0.961</b>; these heuristics survive as <b>GBDT gating features</b>, not the final ranker.
 </div>
 
 </div>
@@ -256,7 +170,7 @@ layout: default
 class: slide-innovation
 ---
 
-<div class="section-tag">05 · Core Model</div>
+<div class="section-tag">04 · Core Model</div>
 
 # HeteroRecommender (CNS-GNN)
 
@@ -305,7 +219,7 @@ class: slide-architecture
 
 <div class="arch-slide-wrap">
 
-<div class="section-tag">06 · Architecture</div>
+<div class="section-tag">05 · Architecture</div>
 
 # CNS-GNN Model Overview
 
@@ -324,7 +238,7 @@ class: slide-architecture
 
 <div class="arch-slide-wrap">
 
-<div class="section-tag">07 · System Overview</div>
+<div class="section-tag">06 · System Overview</div>
 
 # Four Complementary Signals → One Decision
 
@@ -341,7 +255,7 @@ layout: default
 class: slide-innovation
 ---
 
-<div class="section-tag">08 · Signal ② · Node2Vec</div>
+<div class="section-tag">07 · Signal ② · Node2Vec</div>
 
 # Decorrelated Structural Axis
 
@@ -383,7 +297,7 @@ layout: default
 class: slide-fit
 ---
 
-<div class="section-tag">09 · Three-Part Base</div>
+<div class="section-tag">08 · Three-Part Base</div>
 
 # base · n2v · pool
 
@@ -419,7 +333,7 @@ layout: default
 class: slide-innovation
 ---
 
-<div class="section-tag">10 · Final Fusion</div>
+<div class="section-tag">09 · Final Fusion</div>
 
 # v51_gbdt_bw50
 
@@ -482,7 +396,7 @@ layout: default
 class: slide-fit
 ---
 
-<div class="section-tag">11 · Key Innovations</div>
+<div class="section-tag">10 · Key Innovations</div>
 
 # What Makes This Work
 
@@ -513,7 +427,7 @@ layout: default
 class: slide-fit
 ---
 
-<div class="section-tag">12 · Ablation</div>
+<div class="section-tag">11 · Ablation</div>
 
 # Where the Gains Come From
 
@@ -553,7 +467,7 @@ layout: center
 class: closing-slide text-center
 ---
 
-<div class="section-tag" style="color: #c9a227">13 · Conclusion</div>
+<div class="section-tag" style="color: #c9a227">12 · Conclusion</div>
 
 # Takeaways
 
