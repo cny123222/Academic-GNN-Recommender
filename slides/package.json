@@ -1,0 +1,32 @@
+{
+  "name": "academic-gnn-slides",
+  "version": "2.0.1",
+  "description": "Slidev deck for Academic-GNN-Recommender (FINAL_SUMMARY / v51_gbdt_bw50)",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "slidev build",
+    "dev": "slidev --open",
+    "export": "slidev export",
+    "export:pptx": "slidev export --format pptx --output releases/v2/academic-gnn-v2 --timeout 180000",
+    "export:pdf": "slidev export --format pdf --output releases/v2/academic-gnn-v2 --timeout 180000",
+    "export:v2": "npm run export:pptx && npm run export:pdf"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "playwright-chromium"
+    ]
+  },
+  "dependencies": {
+    "@slidev/cli": "^52.16.0",
+    "@slidev/theme-default": "latest",
+    "@slidev/theme-seriph": "latest",
+    "vue": "^3.5.33"
+  },
+  "devDependencies": {
+    "playwright-chromium": "^1.60.0"
+  }
+}
