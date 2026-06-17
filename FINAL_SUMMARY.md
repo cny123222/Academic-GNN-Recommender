@@ -83,3 +83,79 @@
 
 ### 一句话
 **关系感知异构 GNN（CNS-GNN，带关系注意力 + 作者内容先验 + 对齐指标的 MLP 解码器）做主力打分；node2vec 结构嵌入提供去相关信号；多个变体集成后再用 GBDT 学「按连通性门控」的非线性融合修正 → 0.96452。**
+
+---
+
+## 8. 架构图绘制提示词
+
+下面这段可以直接给 GPT / DALL-E / Midjourney / 其他绘图模型，用来画最终方法的总览图。重点是：**不要画成很多矩形框用箭头串起来的普通流程图**，而是画成一张完整、流畅、论文风格的系统架构图。建议采用“全局流程长卷 + 局部放大镜”的结构：主画面展示从异构学术图到最终推荐分数的连续流动，右上或中下方用一个放大窗口展示 CNS-GNN 单层内部的关系注意力更新。
+
+```text
+Draw a polished academic model-overview figure for an academic paper recommendation system.
+The style should be close to a clean machine-learning conference paper diagram: smooth, integrated, continuous, and visually coherent. Do NOT draw a generic block-by-block flowchart, do NOT use many separate rectangular boxes connected by arrows, and do NOT make it look like an AI-generated pipeline chart. Instead, use a wide panoramic canvas with softly separated regions, curved information streams, layered embeddings, and one zoom-in inset for the GNN layer.
+
+Overall composition:
+Use a left-to-right narrative on one large canvas.
+On the left, show a heterogeneous academic graph: blue circular author nodes, green rounded paper nodes, solid green author-paper reference edges, dashed blue coauthor edges, and dotted orange paper citation edges. Under the paper nodes, show a small paper-feature matrix representing 512-dimensional textual features.
+
+From this graph, draw three smooth information streams flowing to the right:
+1. Main CNS-GNN stream.
+2. Node2vec / DeepWalk structural embedding stream.
+3. Pair-level connector and similarity feature stream.
+These streams should look like continuous ribbons or layered paths, not separate boxes.
+
+Main CNS-GNN stream:
+Show author embeddings initialized by a learnable author vector plus a soft content prior from the mean features of papers previously cited by the author. Show paper embeddings initialized from 512-dimensional paper features projected through a linear layer. Then show several translucent stacked layers labeled Relation-aware Heterogeneous GNN Encoder. Inside the encoder, represent relation-aware message passing among author and paper embeddings.
+
+Add a zoom-in inset for one CNS-GNN layer:
+In the inset, illustrate three incoming relation messages: author-paper reference, paper citation, and coauthor relation. Each relation performs mean aggregation, passes through a relation-specific transformation, and then joins a small softmax attention module labeled relation-level attention. The output is a fused node update with residual/self information, followed by ReLU + dropout. This inset should be drawn like a magnified mechanism, not as a detached flowchart.
+
+Decoder:
+After the GNN encoder, show a selected author-paper pair (a_i, p_j). Pull out their final embeddings h_a and h_p, then show them merging into an MLP decoder using the features [h_a, h_p, h_a * h_p, |h_a - h_p|]. The decoder outputs a base recommendation score.
+
+Node2vec / structural stream:
+Below or above the main GNN stream, show node2vec / DeepWalk operating on the paper citation graph to produce structural paper embeddings. From these embeddings, show an author structural profile built from the author's previously cited papers. Then compute a MAX cosine similarity between the candidate paper and the author's cited-paper set. Label this signal as n2v MAX similarity axis. Make this stream visually distinct, perhaps orange/purple, and show it smoothly merging into the final fusion stage.
+
+Feature-fusion ensemble stream:
+Show that several CNS-GNN variants are trained and ensembled: a main base ensemble and three node2vec-feature-fusion members labeled crossview, meta, and drop. Do not draw many individual models as separate boxes; instead, depict them as overlapping semi-transparent model traces or stacked score curves that merge into two score bands labeled base and n2v-fusion pool.
+
+Final GBDT meta-fusion:
+On the right, show a final smooth fusion area labeled Nonlinear GBDT Meta-Stacker. It receives:
+- base score band,
+- n2v-fusion pool score band,
+- n2v/content similarity signals,
+- connector signals: overlap, coauthor, cociteauthor, total connectivity, and cold-start flag.
+Represent the GBDT not as a simple tree box, but as a small elegant forest silhouette or layered decision surface. Emphasize its role as connectivity-aware gating: when a pair is well connected, it trusts the GNN base more; when cold-start or weakly connected, it gives more weight to content and structural similarity.
+
+Final scoring formula:
+Near the final output, show a compact formula:
+final score = 0.5 · rank(linear anchor) + 0.5 · rank(GBDT)
+linear anchor = 0.55 · (0.8 · base + 0.2 · n2v_max) + 0.45 · pool
+Then show thresholding at positive rate 0.4952 to produce the final 0/1 recommendation label.
+
+Visual design requirements:
+- Wide 16:9 or 2:1 aspect ratio.
+- White or very light background.
+- Soft colors: blue for authors, green for papers, orange for citations/node2vec, purple for GBDT/fusion.
+- Use curved arrows, ribbons, and layered flows rather than box-arrow chains.
+- Keep labels concise and readable.
+- Use mathematical notation where helpful: h_a, h_p, h_a*h_p, |h_a-h_p|, rank(.), s(a_i,p_j).
+- The figure should look like a single coherent architecture illustration, similar to a polished paper figure, not a PowerPoint workflow.
+- Avoid clutter: if the model is too complex, prioritize the main storyline and use the inset to explain the CNS-GNN layer.
+
+Important labels to include:
+Heterogeneous Academic Graph
+Paper Text Features (512-d)
+Author Content Prior
+Relation-aware CNS-GNN Encoder
+Relation-level Attention
+MLP Pair Decoder
+Node2vec / DeepWalk Citation Embeddings
+n2v MAX Similarity Axis
+CNS-GNN Ensemble Base
+n2v Feature-Fusion Pool
+Connectivity-aware GBDT Meta-Stacker
+Threshold at positive rate 0.4952
+Final Recommendation
+Public LB 0.96452
+```
