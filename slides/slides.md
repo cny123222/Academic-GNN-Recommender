@@ -226,10 +226,10 @@ class: slide-innovation
 
 <div class="mt-4 idea-card" style="height: auto">
 <h3>Pair-centered workflow</h3>
-<div class="compare-row mt-2"><span>1. Candidate pair</span><span class="compare-score">author a + paper p</span></div>
-<div class="compare-row"><span>2. Local evidence</span><span class="compare-score">only connectors linking a and p</span></div>
-<div class="compare-row"><span>3. Neural aggregation</span><span class="compare-score">instance attention + channel fusion</span></div>
-<div class="compare-row"><span>4. Pair decoder</span><span class="compare-score">recommendation score</span></div>
+<p><b>Start from one candidate pair:</b> author <i>a</i> and paper <i>p</i>.</p>
+<p class="mt-2"><b>Retrieve local evidence:</b> only the connector instances that actually link this author to this paper.</p>
+<p class="mt-2"><b>Aggregate evidence:</b> attend over instances inside each channel, then fuse channels by relation importance.</p>
+<p class="mt-2"><b>Decode the pair:</b> combine connector evidence with pair-level features to output a recommendation score.</p>
 </div>
 
 </div>
@@ -246,7 +246,7 @@ class: slide-innovation
 </div>
 
 <div class="eval-note mt-3">
-Within each channel, CNS-GNN attends over connector instances; across channels, relation attention decides whether citation, coauthor, or co-citing-author evidence is most useful for this pair.
+Within each channel, CNS-GNN uses <b>instance attention</b> over connector instances; across channels, <b>relation attention</b> decides whether <b>citation</b>, <b>coauthor</b>, or <b>co-citing-author</b> evidence is most useful for this pair.
 </div>
 
 <div class="eval-note mt-3">
@@ -354,10 +354,10 @@ class: slide-innovation
 
 <div>
 
-<div class="text-base uppercase tracking-widest opacity-60 mb-2">GBDT Correction</div>
+<div class="text-base uppercase tracking-widest opacity-60 mb-2">GBDT Correction<sup>[10]</sup></div>
 
 <div class="idea-card" style="height: auto">
-<h3>Signal ④: pair-level GBDT gating</h3>
+<h3>Signal ④: pair-level GBDT gating<sup>[10]</sup></h3>
 <p>GBDT sees content similarity plus connector features: citation overlap, coauthor links, co-citing-author links, total connectivity, and a cold-start flag.</p>
 <p class="mt-2">It learns when to trust GNN rankings and when to shift toward content / structural similarity.</p>
 </div>
@@ -373,6 +373,10 @@ Final decision: rank-average the linear anchor and GBDT correction, then apply o
 
 </div>
 
+</div>
+
+<div class="paper-footer">
+[10] Friedman, “Greedy Function Approximation: A Gradient Boosting Machine,” Annals of Statistics, 2001.
 </div>
 
 ---
