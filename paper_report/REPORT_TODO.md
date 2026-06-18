@@ -2,6 +2,36 @@
 
 This document lists the experiments and figures still needed to turn the current report draft into a stronger ACM-style paper.
 
+## Experiment Entry Point / 统一实验入口
+
+`tools/run_experiments.py` is a single entry point that reproduces the held-out
+(per-author disjoint train/select/test) evaluation and lets you switch each
+**signal pathway** on/off, so most experiments below can be run without retraining.
+It reuses the already-dumped held-out scores plus cheap recomputed structural/
+similarity signals, then re-fuses any subset and reports held-out Macro-F1.
+
+`tools/run_experiments.py` 是一个统一入口：复现按作者切分的 held-out 评测，并把每条
+信号通路做成独立开关，因此下面大部分实验无需重训模型即可跑。它复用已落盘的 held-out
+分数，加上现算的结构/相似度信号，对任意信号子集重新融合并报告 held-out Macro-F1。
+
+Signal pathways / 信号通路: `base`, `pool`, `n2v_mean`, `n2v_max`, `content_mean`,
+`content_max`, `overlap`, `coauthor`, `cociteauthor`, `nc`, `is_cold`.
+Fusion modes / 融合方式: `linear` (linear anchor), `gbdt` (meta-stacker), `blend`.
+
+```bash
+python tools/run_experiments.py --list-signals          # 查看所有信号通路
+python tools/run_experiments.py --exp e1                # E1 ablation
+python tools/run_experiments.py --exp all --out outputs/experiments/run.md
+python tools/run_experiments.py --exp custom --disable pool n2v_max --fusion linear
+python tools/run_experiments.py --exp custom --only base pool n2v_max
+```
+
+Coverage / 覆盖: this script directly computes E1, E2, E3, E4, E6, E8 below.
+E5 (feature-fusion inside the encoder) still needs encoder retraining via
+`tools/eval_cnsgnn.py`; E7 and E9 are cross-submission meta-analyses done manually.
+该脚本可直接计算下面的 E1、E2、E3、E4、E6、E8；E5 仍需用 `tools/eval_cnsgnn.py`
+重训编码器；E7、E9 是跨提交版本的人工汇总分析。
+
 ## Experiments To Add / 待补实验
 
 E1. Full ablation table / 完整消融实验表  
