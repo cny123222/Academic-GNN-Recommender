@@ -1,0 +1,183 @@
+\documentclass[sigconf,nonacm]{acmart}
+
+\settopmatter{printacmref=false}
+\renewcommand\footnotetextcopyrightpermission[1]{}
+\pagestyle{plain}
+
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{subcaption}
+
+\title{Connectivity-Aware Heterogeneous Graph Learning for Academic Paper Recommendation}
+
+\author{Nuoyan Chen}
+\affiliation{%
+  \institution{Course Project}
+  \country{}}
+\author{Shijie Chen}
+\affiliation{%
+  \institution{Course Project}
+  \country{}}
+
+\begin{abstract}
+This report presents our solution for an academic paper recommendation task, where the goal is to predict whether a candidate paper should be recommended to a target author. The data form a heterogeneous academic network with authors, papers, author--paper reference links, paper citation links, coauthor links, and 512-dimensional paper content features. We model the task as author--paper link prediction and build a connectivity-aware system that combines pair-centric heterogeneous graph neural networks, unsupervised citation-graph embeddings, self-supervised feature-fusion variants, pair-level structural and content similarities, and a gradient-boosted meta-stacker. The final system reaches a public leaderboard Macro-F1 of 0.96452. The main empirical lesson is that no single GNN variant dominates all regimes: well-connected author--paper pairs benefit from graph-structural evidence, while cold or weakly connected pairs require complementary node2vec and content-based signals. A final GBDT layer learns this connectivity-dependent gating and provides the strongest final submission.
+\end{abstract}
+
+\keywords{academic recommendation, heterogeneous graph neural network, link prediction, node2vec, contrastive learning, score fusion}
+
+\begin{document}
+\maketitle
+
+\section{Introduction}
+Scientific literature is growing quickly, making it increasingly difficult for researchers to identify relevant papers. Academic paper recommendation is naturally graph-structured: authors cite or read papers, papers cite other papers, and authors collaborate with other authors. In this project, we study a course competition task that provides 6,611 authors, about 79,939 papers, author--paper reference links, paper--paper citations, coauthor links, and 512-dimensional semantic paper features. Each test instance is an author--paper pair $(a,p)$, and the task is to output a binary label indicating whether paper $p$ should be recommended to author $a$.
+
+We treat the task as heterogeneous link prediction. The main difficulty is that the candidate set contains both well-connected pairs, where local graph evidence is strong, and sparse or cold-start pairs, where direct graph paths may be absent. Early graph heuristics already achieved strong performance, showing that the task is heavily driven by connectivity. However, fixed structural formulas cannot easily decide when a connector is trustworthy, when a hub should be ignored, or when content should dominate structure. Our final system therefore combines four complementary signal paths: a CNS-GNN ensemble base, a node2vec/DeepWalk citation-structure axis, a node2vec feature-fusion GNN pool with self-supervised variants, and pair-level similarity/connectivity features. These signals are fused by a connectivity-aware gradient-boosted decision tree (GBDT) meta-stacker.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{../../slides/public/system_overview.png}
+  \caption{Overview of the final recommendation system. Four complementary score paths are rank-normalized and fused: a CNS-GNN ensemble base, a node2vec MAX similarity axis, a node2vec feature-fusion GNN pool, and pair-level connectivity/content features. A GBDT meta-stacker learns nonlinear connectivity-aware gating.}
+  \label{fig:system}
+\end{figure*}
+
+\section{Related Work}
+\paragraph{Graph recommendation.}
+Graph neural recommenders model users and items as nodes and interactions as edges. Matrix-completion GNNs such as GCMC \cite{berg2017gcmc} and simplified collaborative-filtering GNNs such as LightGCN \cite{he2020lightgcn} motivate representing recommendation as link prediction. We explored LightGCN-style models, including feature-initialized variants, but found that their signals were either too weak or too correlated with our stronger base.
+
+\paragraph{Heterogeneous graph learning.}
+Academic networks contain multiple node and relation types, making heterogeneous graph learning relevant. Models such as MAGNN \cite{fu2020magnn}, HGT \cite{hu2020hgt}, and relation-aware HGNNs \cite{wang2019han} motivate relation-specific transformations, meta-path instance aggregation, and semantic attention. Our strongest GNN family follows this spirit but is pair-centric: rather than only learning global node embeddings, it aggregates connector instances that directly explain a target author--paper pair.
+
+\paragraph{Self-supervised graph learning.}
+Graph contrastive learning improves robustness by aligning representations from two views of the same node or pair. SGL \cite{wu2021sgl} uses dropout-perturbed graph views, HeCo \cite{wang2021heco} aligns network-schema and meta-path views in heterogeneous graphs, and HGCL-style methods use heterogeneous contrastive objectives for recommendation. In our system, three feature-fusion GNN members use dropout, cross-view, and meta-network contrastive objectives to introduce decorrelated inductive biases.
+
+\paragraph{Network embeddings and bibliometric signals.}
+DeepWalk \cite{perozzi2014deepwalk} and node2vec \cite{grover2016node2vec} learn structural embeddings from random walks. Classical bibliometric ideas such as co-citation \cite{small1973cocitation} and bibliographic coupling \cite{kessler1963bibliographic} also provide strong non-neural signals. We found that a dense node2vec MAX similarity axis is one of the most transferable signals on the leaderboard.
+
+\section{Problem Formulation}
+Let $\mathcal{A}$ be the set of authors and $\mathcal{P}$ the set of papers. The training data contain positive author--paper links $E_{AP}^{+}$, paper citation links $E_{PP}$, coauthor links $E_{AA}$, and paper features $x_p \in \mathbb{R}^{512}$. For each candidate pair $(a,p)$, the model predicts a score $s(a,p)$ and a binary label $\hat{y}(a,p) \in \{0,1\}$. The official metric is global Macro-F1, so we keep continuous scores through model selection and apply a calibrated threshold only at the final output stage.
+
+\section{Strong Non-GNN Structural Baseline}
+Before developing the final neural system, we built a strong zero-training structural baseline. It combines three sparse graph scores:
+\[
+  s_{\text{struct}} = 0.2\,s_{\text{jaccard}}
+  + 0.4\,s_{\text{metapath-ra}}
+  + 0.4\,s_{\text{metapath-cocite}}.
+\]
+The Jaccard score measures direct overlap through two local paths: coauthors of $a$ who cite $p$, and papers referenced by $a$ that are citation neighbors of $p$. The score is normalized by the corresponding union size, reducing the advantage of highly active authors and popular papers.
+
+The metapath-RA score expands the author's referenced papers by two citation hops, using a resource-allocation penalty $1/\deg(q)$ on intermediate hub papers. It captures whether the candidate paper is structurally reachable from the author's reading list while discounting generic hub paths. The metapath-cocite score uses directed co-citation: if papers that cite the author's references also cite the candidate paper, the candidate is likely to belong to the same topical community. Each citing paper is down-weighted by its out-degree. This purely structural blend reached roughly 0.954 Macro-F1 locally and served as an important diagnostic: the competition is strongly connectivity-driven.
+
+\section{CNS-GNN Pair-Centric Encoder}
+The central GNN family is a common-neighbor-subgraph GNN (CNS-GNN). For a candidate pair $(a,p)$, it does not only rely on globally propagated node embeddings. Instead, it constructs a local explanatory subgraph consisting of connector instances that directly link author $a$ and paper $p$. This design follows the idea of meta-path instance aggregation in MAGNN, but applies it at the pair level.
+
+\subsection{Connector Selection}
+For each pair $(a,p)$, the model builds three connector channels.
+
+\paragraph{Citation connector.}
+The citation connector set contains papers
+\[
+  \mathcal{Q}_{\text{cite}}(a,p)
+  = \{q: q \in \mathrm{refs}(a),\ q \in \mathrm{nbr}_{\text{cite}}(p),\ q \neq p\}.
+\]
+These are papers already referenced by the author and linked to the candidate paper in the citation graph. Connectors are sorted by increasing citation degree, so low-degree, more specific papers are preferred over generic hubs.
+
+\paragraph{Coauthor connector.}
+The coauthor connector set contains coauthors $c$ of $a$ who referenced $p$:
+\[
+  \mathcal{C}_{\text{co}}(a,p)
+  = \{c: c \in \mathrm{coauthor}(a),\ p \in \mathrm{refs}(c)\}.
+\]
+The top connectors are selected by smallest author reference degree, because a focused coauthor who cites $p$ is more informative than a prolific author who cites many papers.
+
+\paragraph{Co-citing-author connector.}
+The co-citing-author connector set contains authors $a_2 \neq a$ who cited $p$ and share at least one referenced paper with $a$:
+\[
+  \mathcal{C}_{\text{cf}}(a,p)
+  = \{a_2: p \in \mathrm{refs}(a_2),\
+      |\mathrm{refs}(a) \cap \mathrm{refs}(a_2)| > 0 \}.
+\]
+Candidates are ranked by Jaccard similarity between $\mathrm{refs}(a)$ and $\mathrm{refs}(a_2)$. This is a user-based collaborative-filtering signal: papers cited by authors with similar reading histories are strong candidates.
+
+\subsection{Pair Representation and Decoding}
+The paper endpoint uses its provided 512-dimensional feature. The author endpoint is represented by a content profile, computed as the mean of the features of papers referenced by the author. Both endpoints are projected into the hidden space. Their concatenation forms a query vector for attention over connector instances.
+
+For each channel, connector features are projected and enriched with degree and optional similarity features. A query-conditioned attention pooling operation produces one channel representation. Relation-level fusion then combines citation, coauthor, and co-citing-author channel representations. The final pair feature includes endpoint interactions such as $z_a$, $z_p$, $z_a \odot z_p$, $|z_a-z_p|$, pooled connector representations, and scalar structural features. A multilayer perceptron outputs the logit $s(a,p)$. The model is trained with binary cross-entropy using observed author--paper links as positives and sampled unobserved pairs as negatives.
+
+\section{Self-Supervised Fusion Pool}
+The node2vec feature-fusion pool trains three CNS-GNN variants after concatenating citation-graph node2vec embeddings to paper features. These variants differ in their self-supervised auxiliary objective.
+
+\paragraph{Dropout view (SGL-style).}
+Two views are generated by randomly dropping connector masks in the same pair subgraph. The same GNN processes both views, and an InfoNCE loss aligns the two resulting pair representations. This encourages robustness when some evidence links are missing.
+
+\paragraph{Cross-view view (HeCo-style).}
+The model separates two evidence views. The schema view keeps the local citation connector channel and masks out auxiliary author channels. The metapath view masks out the citation connector and keeps author-side channels such as coauthor and co-citing-author evidence. Aligning these representations encourages the model to agree when the same pair is supported by different types of evidence.
+
+\paragraph{Meta-network view (HGCL-style).}
+The meta variant uses an auxiliary meta-network to map author-side channel representations toward the citation-view representation, then aligns the mapped representation with the citation pooled representation. This creates a learnable cross-view contrastive objective.
+
+All three objectives are used only during training. At inference time, each model outputs a single author--paper score. The three score vectors are rank-normalized and averaged to form the feature-fusion pool score.
+
+\section{Node2vec Structural Axis}
+We train DeepWalk/node2vec-style embeddings on the paper citation graph. Random walks produce sequences of structurally related papers, and skip-gram with negative sampling learns a dense embedding for each paper. For an author $a$, we compare the candidate paper $p$ with the author's referenced papers in this embedding space. The strongest final axis is the maximum cosine similarity:
+\[
+  s_{\text{n2v-max}}(a,p)
+  = \max_{q \in \mathrm{refs}(a)}
+    \cos(e_p, e_q).
+\]
+The MAX operator is important: recommendation often depends on whether the candidate matches at least one part of an author's research profile. This axis is dense, transferable, and less correlated with the GNN score than many hand-crafted graph counts.
+
+\section{Connectivity-Aware Meta-Stacking}
+The final model fuses four signal paths:
+\begin{enumerate}
+  \item a CNS-GNN ensemble base score,
+  \item the node2vec MAX similarity axis,
+  \item the node2vec feature-fusion GNN pool,
+  \item pair-level content and connectivity features.
+\end{enumerate}
+The GBDT input includes the base score, pool score, node2vec mean/max similarities, content mean/max similarities, three connector counts (citation overlap, coauthor count, co-citing-author count), total connectivity, and an indicator for zero connectivity. This lets the meta-stacker learn rules such as relying more on GNN scores for well-connected pairs and relying more on content or node2vec similarities for cold or weakly connected pairs.
+
+The final score is
+\[
+  s_{\text{final}} =
+  0.5\,\mathrm{rank}(s_{\text{linear}})
+  + 0.5\,\mathrm{rank}(s_{\text{GBDT}}),
+\]
+where
+\[
+  s_{\text{linear}}
+  = 0.55(0.8\,s_{\text{base}} + 0.2\,s_{\text{n2v-max}})
+  + 0.45\,s_{\text{pool}}.
+\]
+Rank normalization is used because different models have different score scales. The final binary submission is obtained by thresholding the continuous score.
+
+\section{Experiments and Results}
+We used local held-out splits for model selection and leaderboard submissions for final validation. A strong local ruler was built by rank-averaging reliable held-out GNN scores, which reduced dependence on public submissions. Table~\ref{tab:results} summarizes the main public leaderboard milestones.
+
+\begin{table}[t]
+  \centering
+  \caption{Main leaderboard milestones.}
+  \label{tab:results}
+  \begin{tabular}{lll}
+    \toprule
+    Version & Main change & Public Macro-F1 \\
+    \midrule
+    v49 & node2vec MAX output axis & 0.96411 \\
+    v50 & retuned linear n2v/pool blend & 0.96416 \\
+    v51 & GBDT connectivity-aware stacker & 0.96452 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+The final GBDT stack improved the previous best linear blend by 0.00036 on the public leaderboard. The gain is small but meaningful in a saturated leaderboard regime. More importantly, it matched the local validation direction: nonlinear connectivity-aware fusion consistently improved over fixed linear blending.
+
+\section{Discussion}
+The project revealed several lessons. First, simple structural heuristics are extremely strong for this dataset, so neural models must learn conditional use of graph evidence rather than merely rediscovering common-neighbor counts. Second, decorrelation matters more than adding many weak models. LightGCN and several extra axes were explored but did not provide additive gains once fused with the strong base. Third, the most useful new signal was node2vec: it captured citation-graph proximity in a continuous embedding space and complemented the pair-centric GNN. Finally, final-stage calibration and validation design were crucial because the official Macro-F1 depends on both ranking quality and thresholding.
+
+\section{Conclusion}
+We presented a connectivity-aware heterogeneous graph recommendation system for academic paper recommendation. The final solution combines pair-centric CNS-GNN scoring, node2vec structural embeddings, self-supervised feature-fusion GNN variants, content and connector features, and GBDT meta-stacking. The system achieved a public Macro-F1 of 0.96452. The core idea is to treat graph connectivity as a regime variable: use GNN-based evidence when connector subgraphs are informative, and fall back on dense structural or semantic similarities when direct evidence is weak.
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{references}
+
+\end{document}
