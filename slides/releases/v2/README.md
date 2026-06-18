@@ -3,7 +3,7 @@
 Slides aligned with `FINAL_SUMMARY.md` and submission **v51_gbdt_bw50** (Public LB 0.96452).
 
 ```bash
-pnpm run export:v2
+pnpm run compile
 ```
 
 Generated files:

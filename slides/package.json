@@ -7,11 +7,10 @@
   "packageManager": "pnpm@11.7.0",
   "scripts": {
     "build": "slidev build",
+    "compile": "node scripts/compile-release.mjs",
     "dev": "slidev --open",
     "export": "slidev export",
-    "export:pptx": "slidev export --format pptx --output releases/v2/academic-gnn-v2.0.1 --timeout 180000",
-    "export:pdf": "slidev export --format pdf --output releases/v2/academic-gnn-v2.0.1 --timeout 180000",
-    "export:v2": "pnpm run export:pptx && pnpm run export:pdf"
+    "export:v2": "pnpm run compile"
   },
   "engines": {
     "node": ">=20"

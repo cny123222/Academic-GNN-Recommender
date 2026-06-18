@@ -20,10 +20,12 @@ pnpm run dev
 ## Export
 
 ```bash
-pnpm run export:v2
+../compile_slides.sh
 # → releases/v2/academic-gnn-v2.0.1.pptx
 # → releases/v2/academic-gnn-v2.0.1.pdf
 ```
+
+The script reads `version` from `package.json`, so future releases only need a version bump before compiling.
 
 ## Deploy (Netlify)
 
