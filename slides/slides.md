@@ -126,17 +126,17 @@ class: slide-fit
 <div>
 
 <div class="accent-bar text-base">
-A <b>pure graph-heuristic ensemble</b> — <b>no learning, no embeddings</b>. For each pair <span class="math-em">(a, p)</span> we score paper <i>p</i> against the papers author <i>a</i> already cites, then blend and threshold.
+A <b>pure graph-heuristic ensemble</b> — <b>no learning, no embeddings</b>. For a candidate pair <span class="math-em">(author, paper)</span>, we ask: <i>how strongly is this paper connected to the author's reading history?</i>
 </div>
 
 <div class="mt-4 idea-card" style="height: auto">
 
 <h3>Scoring pipeline</h3>
 
-**1.** Take author $a$'s cited-paper set $C(a)$.<br/>
-**2.** Score candidate $p$ by graph similarity to $C(a)$ (heuristics →).<br/>
-**3.** Linearly blend, then **per-author & global min-max** normalize.<br/>
-**4.** Cut at the **macro-F1-optimal threshold**.
+**1.** Collect papers the author has already cited.<br/>
+**2.** Compute several hand-crafted graph scores for the candidate paper.<br/>
+**3.** Blend and normalize the scores.<br/>
+**4.** Apply a calibrated macro-F1 threshold.
 
 </div>
 
@@ -148,15 +148,15 @@ A <b>pure graph-heuristic ensemble</b> — <b>no learning, no embeddings</b>. Fo
 
 <h3>Heuristics used</h3>
 
-**Common Neighbors / Jaccard** — $|\,\Gamma(p)\cap C(a)\,|$ (÷ union): shared citation neighborhood.<br/>
-**Adamic–Adar** — $\sum 1/\log\deg(c)$: rare shared neighbors weigh more.<br/>
-**Resource Allocation** — $\sum 1/\deg(c)$: stronger hub penalty.<br/>
-**Meta-path counts** — $a\!\to\!\text{ref}\!\to\!p'\!\to\!\text{cite}\!\to\!p$ path counts (AA / RA / co-citation variants).
+**Citation overlap** — candidate paper shares citation neighbors with papers the author already cites.<br/>
+**Jaccard normalization** — turns raw overlap into a fair similarity score, not just a degree count.<br/>
+**Hub down-weighting** — Adamic–Adar / Resource Allocation give less credit to very popular shared papers.<br/>
+**Meta-path evidence** — short paths such as author → cited paper → citation neighbor → candidate paper.
 
 </div>
 
 <div class="eval-note mt-3">
-Board <b>~0.954</b> with zero learning — a strong, fast baseline. CNS-GNN's learned instance relations then add <b>+0.007 → 0.961</b>; these heuristics survive as <b>GBDT gating features</b>, not the final ranker.
+Result: without any GNN, these heuristics reach <b>~0.954</b> public macro-F1. CNS-GNN then adds learned instance relations, improving to <b>~0.961</b> (<b>+0.007</b>).
 </div>
 
 </div>
