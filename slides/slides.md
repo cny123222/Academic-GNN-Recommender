@@ -248,10 +248,6 @@ class: slide-innovation
 Within each channel, CNS-GNN uses <b>instance attention</b> over connector instances; across channels, <b>relation attention</b> decides whether <b>citation</b>, <b>coauthor</b>, or <b>co-citing-author</b> evidence is most useful for this pair.
 </div>
 
-<div class="eval-note mt-3">
-<b>Why this matters:</b> empty connector sets naturally give weak evidence, while informative connectors let the model condition on content and relation type instead of relying on a fixed heuristic score.
-</div>
-
 </div>
 
 </div>
