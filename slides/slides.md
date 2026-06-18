@@ -183,17 +183,17 @@ class: slide-innovation
 </div>
 
 <div class="mt-4 idea-card" style="height: auto">
-<h3>Local evidence channels</h3>
-<p><b>Citation connectors:</b> papers cited by the author and related to the candidate paper.<br/>
-<b>Coauthor connectors:</b> collaborators who cited the candidate paper.<br/>
-<b>Co-citing-author connectors:</b> similar authors who also cited the candidate paper.</p>
+<h3>Representation first</h3>
+<p><b>Paper:</b> text features are projected into a dense representation.<br/>
+<b>Author:</b> profile is built from papers the author has cited.<br/>
+These two endpoints define the query for the candidate pair.</p>
 </div>
 
 </div>
 
 <div>
 
-<div class="text-base uppercase tracking-widest opacity-60 mb-2">Instance Aggregation → Pair Score</div>
+<div class="text-base uppercase tracking-widest opacity-60 mb-2">Evidence → Aggregation → Pair Score</div>
 
 <div class="protocol-box protocol-compact">
 
@@ -201,9 +201,9 @@ Connector instances → instance attention → channel representations → relat
 
 </div>
 
-<div class="compare-row mt-3"><span>Paper representation</span><span class="compare-score">text features → projection</span></div>
-<div class="compare-row"><span>Author representation</span><span class="compare-score">profile from cited papers</span></div>
-<div class="compare-row"><span>Pair evidence</span><span class="compare-score">connector attention</span></div>
+<div class="compare-row mt-3"><span>Citation evidence</span><span class="compare-score">shared paper connectors</span></div>
+<div class="compare-row"><span>Coauthor evidence</span><span class="compare-score">collaborators citing paper</span></div>
+<div class="compare-row"><span>Co-citing evidence</span><span class="compare-score">similar authors citing paper</span></div>
 <div class="compare-row"><span>Extra pair features</span><span class="compare-score">SEAL-style fusion<sup>[9]</sup></span></div>
 
 <div class="eval-note mt-3">
@@ -341,7 +341,7 @@ class: slide-innovation
 
 <div class="mt-3 protocol-box protocol-compact">
 
-**Linear anchor** (signals ①②③, Public LB = 0.96416):<br/>
+**Linear anchor** (signals ①②③):<br/>
 $0.55\,(0.8\,s_{\mathrm{GNN}} + 0.2\,s_{\mathrm{Node2Vec}}) + 0.45\,s_{\mathrm{FusionPool}}$
 
 </div>
@@ -356,40 +356,22 @@ $0.55\,(0.8\,s_{\mathrm{GNN}} + 0.2\,s_{\mathrm{Node2Vec}}) + 0.45\,s_{\mathrm{F
 
 <div>
 
-<div class="text-base uppercase tracking-widest opacity-60 mb-2">Board progression</div>
+<div class="text-base uppercase tracking-widest opacity-60 mb-2">Why GBDT Helps</div>
 
-<table class="ablation-table ablation-compact">
-<thead>
-<tr><th>Stage</th><th>Method</th><th>Public LB</th></tr>
-</thead>
-<tbody>
-<tr>
-  <td>Step 1</td>
-  <td>MAX-only Node2Vec signal</td>
-  <td class="metric-mono">0.96411</td>
-</tr>
-<tr>
-  <td>Step 2</td>
-  <td>Retuned linear fusion</td>
-  <td class="metric-mono">0.96416</td>
-</tr>
-<tr>
-  <td>Step 3</td>
-  <td>+ GBDT meta-fusion</td>
-  <td class="metric-mono">0.96452</td>
-</tr>
-<tr class="best-row">
-  <td><b>Final</b></td>
-  <td><b>+ calibrated threshold</b></td>
-  <td class="metric-mono"><b>0.96460</b></td>
-</tr>
-</tbody>
-</table>
+<div class="idea-card" style="height: auto">
+<h3>Signal ④: connectivity-aware correction</h3>
+<p>The tree model learns when to trust each signal. If the candidate pair has strong graph connectors, it can rely more on the supervised GNN score; if the pair is weakly connected or cold-start, it shifts toward content and structural similarity.</p>
+</div>
 
-<div class="result-highlight result-compact mt-4">
+<div class="mt-3 protocol-box protocol-compact">
+
+Final decision = rank-average of the stable linear anchor and the GBDT correction, then one calibrated threshold.
+
+</div>
+
+<div class="result-highlight result-compact mt-3">
   <div class="big-score">0.96460</div>
-  <div class="score-label">Best public macro-F1</div>
-  <div class="score-sub">calibrated threshold · Kaggle keep-best</div>
+  <div class="score-label">Final public macro-F1</div>
 </div>
 
 </div>
