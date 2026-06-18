@@ -227,7 +227,7 @@ class: slide-architecture
 
 # CNS-GNN Model Overview
 
-<img src="./public/model_overview.png" class="method-figure arch-figure model-arch-figure mx-auto"/>
+<img src="./public/cns_gnn_overview.png" class="method-figure arch-figure model-arch-figure mx-auto"/>
 
 <div class="arch-caption max-w-3xl mx-auto">
 Heterogeneous graph → relation-aware encoder (mean aggregation · relation transform · relation attention) → MLP pair decoder
@@ -242,7 +242,26 @@ class: slide-architecture
 
 <div class="arch-slide-wrap">
 
-<div class="section-tag">06 · System Overview</div>
+<div class="section-tag">06 · Relation Update</div>
+
+# Inside the CNS-GNN Encoder
+
+<img src="./public/cns_gnn_relation_update.png" class="method-figure arch-figure model-arch-figure mx-auto"/>
+
+<div class="arch-caption max-w-4xl mx-auto">
+Relation-specific aggregation and transformation are followed by relation attention, producing one fused node update for the next layer.
+</div>
+
+</div>
+
+---
+layout: default
+class: slide-architecture
+---
+
+<div class="arch-slide-wrap">
+
+<div class="section-tag">07 · System Overview</div>
 
 # Four Complementary Signals → One Decision
 
@@ -259,7 +278,7 @@ layout: default
 class: slide-innovation
 ---
 
-<div class="section-tag">07 · Signals ② &amp; ③ · Node2Vec</div>
+<div class="section-tag">08 · Signals ② &amp; ③ · Node2Vec</div>
 
 # Two Decorrelated Node2Vec Signals
 
@@ -304,7 +323,7 @@ layout: default
 class: slide-innovation
 ---
 
-<div class="section-tag">08 · Final Fusion</div>
+<div class="section-tag">09 · Final Fusion</div>
 
 # Final Meta-Fusion
 
@@ -380,7 +399,7 @@ layout: default
 class: slide-fit
 ---
 
-<div class="section-tag">09 · Key Innovations</div>
+<div class="section-tag">10 · Key Innovations</div>
 
 # What Makes This Work
 
@@ -411,7 +430,7 @@ layout: default
 class: slide-fit
 ---
 
-<div class="section-tag">10 · Ablation</div>
+<div class="section-tag">11 · Ablation</div>
 
 # Where the Gains Come From
 
@@ -426,7 +445,7 @@ layout: default
 class: slide-fit
 ---
 
-<div class="section-tag" style="color: #c9a227">11 · Conclusion</div>
+<div class="section-tag" style="color: #c9a227">12 · Conclusion</div>
 
 # Takeaways
 
