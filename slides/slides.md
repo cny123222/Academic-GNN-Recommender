@@ -178,12 +178,12 @@ class: slide-innovation
 
 <div class="accent-bar text-base">
 
-<b>Core idea:</b> CNS-GNN is <b>pair-centric</b>. For each candidate author-paper pair, it gathers the connector instances that actually link this pair, then learns how much each evidence channel should contribute<sup>[1][2]</sup>.
+<b>Core idea:</b> CNS-GNN is <b>pair-centric</b>, not full-graph smoothing. For each candidate author-paper pair, it gathers only the connector instances that link this pair, then learns how much each evidence channel should contribute<sup>[1][2]</sup>.
 
 </div>
 
 <div class="mt-4 idea-card" style="height: auto">
-<h3>Representation first</h3>
+<h3>Initial pair representation</h3>
 <div class="compare-row mt-2"><span>Paper</span><span class="compare-score">text features → dense vector</span></div>
 <div class="compare-row"><span>Author</span><span class="compare-score">profile from cited papers</span></div>
 <div class="compare-row"><span>Candidate pair</span><span class="compare-score">author query + paper target</span></div>
@@ -193,7 +193,7 @@ class: slide-innovation
 
 <div>
 
-<div class="text-base uppercase tracking-widest opacity-60 mb-2">Evidence → Aggregation → Pair Score</div>
+<div class="text-base uppercase tracking-widest opacity-60 mb-2">Connector Evidence → Aggregation</div>
 
 <div class="idea-card" style="height: auto">
 <h3>Local evidence channels</h3>
@@ -203,7 +203,7 @@ class: slide-innovation
 </div>
 
 <div class="eval-note mt-3">
-Connector instances → <b>instance attention</b> → channel representations → <b>relation/channel fusion</b><sup>[3][4]</sup> → MLP pair decoder. SEAL-style pair features<sup>[9]</sup> are added as extra evidence.
+Connector instances are attended within each channel, then fused across channels<sup>[3][4]</sup>. The pair decoder combines endpoint representations, fused connector evidence, and SEAL-style pair features<sup>[9]</sup>.
 </div>
 
 <div class="eval-note mt-3">
@@ -229,29 +229,10 @@ class: slide-architecture
 
 # CNS-GNN Model Overview
 
-<img src="./public/cns_gnn_overview.png" class="method-figure arch-figure model-arch-figure mx-auto"/>
-
-<div class="arch-caption max-w-3xl mx-auto">
-Heterogeneous graph → relation-aware encoder (mean aggregation · relation transform · relation attention) → MLP pair decoder
-</div>
-
-</div>
-
----
-layout: default
-class: slide-architecture
----
-
-<div class="arch-slide-wrap">
-
-<div class="section-tag">06 · Relation Update</div>
-
-# Inside the CNS-GNN Encoder
-
-<img src="./public/cns_gnn_relation_update.png" class="method-figure arch-figure model-arch-figure mx-auto"/>
+<img src="./public/cns_gnn_paircentric.png" class="method-figure arch-figure model-arch-figure mx-auto"/>
 
 <div class="arch-caption max-w-4xl mx-auto">
-Relation-specific aggregation and transformation are followed by relation attention, producing one fused node update for the next layer.
+Candidate pair → local connector instances → instance attention → relation/channel fusion → pair decoder
 </div>
 
 </div>
@@ -263,7 +244,7 @@ class: slide-architecture
 
 <div class="arch-slide-wrap">
 
-<div class="section-tag">07 · System Overview</div>
+<div class="section-tag">06 · System Overview</div>
 
 # Four Complementary Signals → One Decision
 
@@ -280,7 +261,7 @@ layout: default
 class: slide-innovation
 ---
 
-<div class="section-tag">08 · Signals ② &amp; ③ · Node2Vec</div>
+<div class="section-tag">07 · Signals ② &amp; ③ · Node2Vec</div>
 
 # Two Decorrelated Node2Vec Signals
 
@@ -325,7 +306,7 @@ layout: default
 class: slide-innovation
 ---
 
-<div class="section-tag">09 · Final Fusion</div>
+<div class="section-tag">08 · Final Fusion</div>
 
 # Final Meta-Fusion
 
@@ -342,17 +323,17 @@ class: slide-innovation
 <div class="mt-3 idea-card" style="height: auto">
 <h3>Linear anchor: signals ①②③</h3>
 <p>First average the strong supervised GNN ensemble, the Node2Vec MAX signal, and the Node2Vec-enhanced GNN pool into a stable ranking.</p>
-<p class="mt-2">$0.55\,(0.8\,s_{\mathrm{GNN}} + 0.2\,s_{\mathrm{Node2Vec}}) + 0.45\,s_{\mathrm{FusionPool}}$</p>
+<p class="mt-2"><b>Formula:</b> 55% × (80% GNN + 20% Node2Vec) + 45% feature-fusion pool.</p>
 </div>
 
 </div>
 
 <div>
 
-<div class="text-base uppercase tracking-widest opacity-60 mb-2">Non-linear Correction</div>
+<div class="text-base uppercase tracking-widest opacity-60 mb-2">GBDT Correction</div>
 
 <div class="idea-card" style="height: auto">
-<h3>Signal ④: pair-level gating</h3>
+<h3>Signal ④: pair-level GBDT gating</h3>
 <p>GBDT sees content similarity plus connector features: citation overlap, coauthor links, co-citing-author links, total connectivity, and a cold-start flag.</p>
 <p class="mt-2">It learns when to trust GNN rankings and when to shift toward content / structural similarity.</p>
 </div>
@@ -375,7 +356,7 @@ layout: default
 class: slide-fit
 ---
 
-<div class="section-tag">10 · Key Innovations</div>
+<div class="section-tag">09 · Key Innovations</div>
 
 # What Makes This Work
 
@@ -406,7 +387,7 @@ layout: default
 class: slide-fit
 ---
 
-<div class="section-tag">11 · Ablation</div>
+<div class="section-tag">10 · Ablation</div>
 
 # Where the Gains Come From
 
@@ -421,7 +402,7 @@ layout: default
 class: slide-fit
 ---
 
-<div class="section-tag" style="color: #c9a227">12 · Conclusion</div>
+<div class="section-tag" style="color: #c9a227">11 · Conclusion</div>
 
 # Takeaways
 
