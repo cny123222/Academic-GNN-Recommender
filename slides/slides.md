@@ -131,12 +131,12 @@ A <b>pure graph-heuristic ensemble</b> — <b>no learning, no embeddings</b>. Fo
 
 <div class="mt-4 idea-card" style="height: auto">
 
-<h3>Scoring pipeline</h3>
+<h3>Simple scoring formulas</h3>
 
-**1.** Collect papers the author has already cited.<br/>
-**2.** Compute several hand-crafted graph scores for the candidate paper.<br/>
-**3.** Blend and normalize the scores.<br/>
-**4.** Apply a calibrated macro-F1 threshold.
+<p><b>Overlap</b> = number of shared connectors between author history and candidate paper.</p>
+<p class="mt-2"><b>Jaccard</b> = overlap / union size.</p>
+<p class="mt-2"><b>AA / RA</b> = sum over shared connectors of 1 / log(degree) or 1 / degree.</p>
+<p class="mt-2"><b>Final score</b> = normalized weighted blend, then macro-F1 threshold.</p>
 
 </div>
 
@@ -156,7 +156,7 @@ A <b>pure graph-heuristic ensemble</b> — <b>no learning, no embeddings</b>. Fo
 </div>
 
 <div class="eval-note mt-3">
-Result: without any GNN, these heuristics reach <b>~0.954</b> public macro-F1. CNS-GNN then adds learned instance relations, improving to <b>~0.961</b> (<b>+0.007</b>).
+Result: <b>without any GNN</b>, these heuristics reach <b>~0.954</b> public macro-F1.
 </div>
 
 </div>
@@ -178,15 +178,16 @@ class: slide-innovation
 
 <div class="accent-bar text-base">
 
-<b>Core idea:</b> CNS-GNN is <b>pair-centric</b>, not full-graph smoothing. For each candidate author-paper pair, it gathers only the connector instances that link this pair, then learns how much each evidence channel should contribute<sup>[1][2]</sup>.
+<b>CNS-GNN is our final model name.</b> It is not an off-the-shelf model copied from one paper. The design borrows meta-path instance aggregation from MAGNN / Paths2Pair, relation attention from HGT / R-HGNN, and pair-feature decoding from SEAL<sup>[1][2][3][4][9]</sup>.
 
 </div>
 
 <div class="mt-4 idea-card" style="height: auto">
-<h3>Initial pair representation</h3>
-<div class="compare-row mt-2"><span>Paper</span><span class="compare-score">text features → dense vector</span></div>
-<div class="compare-row"><span>Author</span><span class="compare-score">profile from cited papers</span></div>
-<div class="compare-row"><span>Candidate pair</span><span class="compare-score">author query + paper target</span></div>
+<h3>Endpoint inputs</h3>
+<p>The model still needs representations for the two endpoints of each candidate pair:</p>
+<div class="compare-row mt-2"><span>Paper</span><span class="compare-score">text features → paper vector</span></div>
+<div class="compare-row"><span>Author</span><span class="compare-score">profile aggregated from cited papers</span></div>
+<p class="mt-2">These are used by connector attention and the final pair decoder; they are not a standalone prediction.</p>
 </div>
 
 </div>
@@ -203,7 +204,7 @@ class: slide-innovation
 </div>
 
 <div class="eval-note mt-3">
-Connector instances are attended within each channel, then fused across channels<sup>[3][4]</sup>. The pair decoder combines endpoint representations, fused connector evidence, and SEAL-style pair features<sup>[9]</sup>.
+<b>Pair-centric idea:</b> for each candidate author-paper pair, gather only the local connector instances that link this pair, attend within each evidence channel, then fuse the channels before decoding.
 </div>
 
 <div class="eval-note mt-3">
@@ -215,7 +216,7 @@ Connector instances are attended within each channel, then fused across channels
 </div>
 
 <div class="paper-footer">
-[1] Fu et al., “MAGNN: Metapath Aggregated Graph Neural Network for Heterogeneous Graph Embedding,” WWW 2020. [2] Hang et al., “Paths2Pair: Meta-path Based Link Prediction in Billion-Scale Commercial Heterogeneous Graphs,” KDD 2024. [3] Hu et al., “Heterogeneous Graph Transformer,” WWW 2020. [4] Zhu et al., “Relation Structure-Aware Heterogeneous Graph Neural Network,” ICDM 2019. [9] Zhang & Chen, “Link Prediction Based on Graph Neural Networks,” NeurIPS 2018.
+CNS-GNN is our model name. References: [1] Fu et al., “MAGNN,” WWW 2020. [2] Hang et al., “Paths2Pair,” KDD 2024. [3] Hu et al., “Heterogeneous Graph Transformer,” WWW 2020. [4] Zhu et al., “Relation Structure-Aware Heterogeneous Graph Neural Network,” ICDM 2019. [9] Zhang & Chen, “Link Prediction Based on Graph Neural Networks,” NeurIPS 2018.
 </div>
 
 ---
@@ -274,11 +275,7 @@ class: slide-architecture
 <img src="./public/system_overview.png" class="method-figure arch-figure system-overview-figure mx-auto"/>
 
 <div class="arch-caption max-w-4xl mx-auto">
-<b>①</b> CNS-GNN ensemble<sup>[1][2][3][4]</sup> · <b>②</b> Node2Vec MAX similarity<sup>[8]</sup> · <b>③</b> Node2Vec-enhanced self-supervised GNN pool<sup>[5][6][7]</sup> · <b>④</b> pair-level similarity &amp; connectivity — fused by a <b>connectivity-aware GBDT</b> meta-stacker → Public LB <b>0.96460</b>
-</div>
-
-<div class="paper-footer">
-[1] Fu et al., “MAGNN,” WWW 2020. [2] Hang et al., “Paths2Pair,” KDD 2024. [3] Hu et al., “Heterogeneous Graph Transformer,” WWW 2020. [4] Zhu et al., “Relation Structure-Aware Heterogeneous Graph Neural Network,” ICDM 2019. [5] Wu et al., “Self-supervised Graph Learning for Recommendation,” SIGIR 2021. [6] Wang et al., “HeCo,” KDD 2021. [7] Chen et al., “HGCL,” WSDM 2023. [8] Grover &amp; Leskovec, “node2vec,” KDD 2016; Perozzi et al., “DeepWalk,” KDD 2014.
+<b>①</b> CNS-GNN ensemble · <b>②</b> Node2Vec MAX similarity · <b>③</b> Node2Vec-enhanced self-supervised GNN pool · <b>④</b> pair-level similarity &amp; connectivity — fused by a <b>connectivity-aware GBDT</b> meta-stacker → Public LB <b>0.96460</b>
 </div>
 
 </div>
