@@ -11,13 +11,10 @@ This folder contains an ACM `sigconf` two-column report draft for the academic p
 
 ## Build
 
-If your TeX distribution already includes `acmart`, run:
+This environment now has a working LaTeX toolchain installed. To rebuild the PDF, run:
 
 ```bash
-pdflatex main
-bibtex main
-pdflatex main
-pdflatex main
+latexmk -pdf -interaction=nonstopmode -halt-on-error main.tex
 ```
 
 If `acmart.cls` is missing, either:
@@ -29,7 +26,13 @@ If `acmart.cls` is missing, either:
 latex acmart.ins
 ```
 
-This environment does not currently have a LaTeX binary installed, so PDF compilation was not run here.
+Current build output:
+
+```text
+main.pdf
+```
+
+The local build succeeds. The installed TeX Live distribution emits non-fatal ACM font warnings for Libertine/Inconsolata/newtxmath; the PDF still compiles correctly in ACM `sigconf` two-column format.
 
 The report currently references the existing system overview figure at:
 
