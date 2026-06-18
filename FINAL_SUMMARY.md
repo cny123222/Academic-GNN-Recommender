@@ -86,7 +86,50 @@
 
 ---
 
-## 8. 架构图绘制提示词
+## 8. 参考的论文 / 模型结构
+
+下面按"我们系统里的哪个部件"列出实际参考的工作，并标注是用在**最终获胜模型**里还是**探索过**。
+
+### A. 主干 CNS-GNN（异构图编码器 + meta-path 实例打分）
+| 论文 | 参考了什么 | 用在哪 |
+|---|---|---|
+| **MAGNN**（Metapath Aggregated GNN） | meta-path **实例级**聚合：聚合真正连接某个 (a,p) 对的路径实例（A-ref-P_q-cite-P），而不是全图平滑 | ✅ 最终（CNS-GNN 核心思想，`tools/eval_cnsgnn.py`） |
+| **Paths2Pair** | pair 级路径实例预测 | ✅ 最终（与 MAGNN 同源的设计动机） |
+| **HGT**（Heterogeneous Graph Transformer） | 关系/类型级**注意力**，自适应加权不同边类型 | ✅ 最终（relation-level attention，`src/models/hgnn.py`） |
+| **R-HGNN**（Heterogeneous Graph Representation Learning with Relation Awareness） | 每种关系独立的消息变换（relation-specific transform） | ✅ 最终 |
+
+### B. 自监督融合池（第三路 pool 的三个成员）
+| 论文 | 参考了什么 | 用在哪 |
+|---|---|---|
+| **SGL**（Self-supervised Graph Learning, arXiv:2010.10783） | dropout 双视图 + InfoNCE 对比正则 | ✅ 最终（`drop` 成员） |
+| **HeCo**（Self-supervised HGNN with Co-contrastive learning） | network-schema 视图 vs metapath 视图的跨视图对比 | ✅ 最终（`crossview` 成员） |
+| **HGCL**（Heterogeneous Graph Contrastive Learning） | 元网络生成对比目标 | ✅ 最终（`meta` 成员） |
+
+### C. 去相关结构信号（第二 / 第三路用的嵌入）
+| 论文 | 参考了什么 | 用在哪 |
+|---|---|---|
+| **node2vec / DeepWalk** | 随机游走 + skip-gram 无监督结构嵌入；作者画像 vs 候选论文取 MAX 余弦 | ✅ 最终（n2v MAX 轴 + 注入 GNN，`tools/node2vec_embed.py`） |
+
+### D. 特征融合解码（可选的 SEAL 残差融合）
+| 论文 | 参考了什么 | 用在哪 |
+|---|---|---|
+| **SEAL** | 把消息传递学不到的成对结构/内容启发式直接喂进解码器（残差门控） | ✅ 最终（decoder 的 `feat_residual` 模式） |
+
+### E. 探索过、但未进入最终模型
+| 论文 | 参考了什么 | 结论 |
+|---|---|---|
+| **LightGCN**（arXiv:2002.02126） | 二部图协同过滤传播 | ⚠️ 探索（含特征初始化版）；与我们基座信号重叠，融合无增益，**未用** |
+| **GCMC**（Graph Convolutional Matrix Completion） | 二部图链接预测的问题形式化 | 任务形式化参考 |
+| **GPatch / NodeDup**（Node Duplication for Cold-start Link Prediction） | 冷启动/低度节点链接预测 | ⚠️ 探索（`src/nodedup.py`），冷启动思路参考 |
+
+### F. 元学习器（最终融合层）
+- **GBDT / Gradient Boosting**（`sklearn` 的 `HistGradientBoostingClassifier`）：不是图模型，但作为非线性**元学习器**做"按连通性门控"的最终融合，是 0.96416→0.96452 的关键。
+
+> 小结：最终获胜模型主要站在 **MAGNN/Paths2Pair（实例聚合）+ HGT（关系注意力）+ R-HGNN（关系变换）** 的架构上，叠加 **SGL/HeCo/HGCL** 三种自监督做融合池，用 **node2vec** 提供去相关结构信号，**SEAL** 式融合解码，最后用 **GBDT** 做非线性门控融合。LightGCN、NodeDup 等是探索过但未进入最终系统的方向。
+
+---
+
+## 9. 架构图绘制提示词
 
 建议拆成两张图，而不是把所有细节塞进一张图里：
 
