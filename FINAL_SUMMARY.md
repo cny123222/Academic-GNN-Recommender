@@ -181,37 +181,128 @@ Visual style requirements: soft academic colors, blue for authors/GNN, green for
 
 颜色和风格保持柔和、学术、整体统一。蓝绿表示 GNN 和图，橙色表示 node2vec/引用结构，紫色表示 GBDT 融合。整体应像一个完整系统，而不是组件拼贴。
 
-### 图 2：局部 CNS-GNN 模型图 Prompt
+### 图 2：局部 Pair-centric CNS-GNN 模型图 Prompt
 
 #### English Prompt
 
 ```text
-Draw a detailed local architecture figure for the core CNS-GNN model used in academic paper recommendation.
-The style should be similar to a clean HGNN paper figure: heterogeneous graph on the left, relation-aware encoder in the center, pair decoder on the right. It should be smooth and structured, but not a generic box-arrow diagram.
+Draw a clean academic architecture figure for the real CNS-GNN model used in academic paper recommendation.
 
-On the left, show the heterogeneous academic graph with two node types: authors as blue circles and papers as green rounded nodes. Show three relation types with distinct line styles: author-paper reference links, paper-paper citation links, and author-author coauthor links. Under the graph, show the 512-dimensional paper text feature matrix.
+Important: this is NOT a generic multi-layer full-graph HGNN encoder. The model is pair-centric. It starts from one candidate author-paper pair and aggregates only the meta-path / connector instances that actually link this pair.
 
-Show node initialization before message passing: paper nodes receive projected 512-dimensional text features; author nodes combine a learnable author embedding with an author content prior computed from the mean features of previously cited papers. Use a small plus sign or soft merge symbol to show learnable author embedding + content prior.
+Visual style:
+- Match the existing clean paper-style diagram: white background, thin gray border, soft blue/green/orange/purple colors, rounded nodes, smooth curved arrows, readable labels.
+- Keep the diagram simple and not too dense. Do not draw many stacked layers.
+- Avoid a blocky AI flowchart. Use a continuous local-subgraph / evidence-flow style.
+- Do not include code class names, file paths, repository paths, or implementation variable names.
+- Do not draw a separate 512-dimensional feature matrix.
 
-In the center, draw several translucent stacked CNS-GNN layers. For one layer, show a clear relation-aware update mechanism: each relation performs mean aggregation, passes through a relation-specific transformation, then the self representation and relation messages are combined by softmax relation-level attention. The fused output becomes the next-layer author or paper embedding.
+Overall layout: left to right.
 
-On the right, show the pair decoder. Select one author-paper pair (a_i, p_j), extract their final embeddings h_a and h_p, and feed [h_a, h_p, h_a * h_p, |h_a - h_p|] into an MLP decoder. The output is a recommendation score s(a_i, p_j). Show a small final recommend / not recommend symbol, but keep the focus on the score function.
+Left: "Candidate Pair and Local Evidence"
+- Show one blue author node labeled author a.
+- Show one green candidate paper node labeled paper p.
+- Visually highlight the pair (a, p) as the center of the model.
+- Around them, show only the local connector instances that link this pair, not the whole graph.
 
-Important labels to include: Heterogeneous Academic Graph, Paper Text Features (512-d), Author Content Prior, Learnable Author Embedding, Relation-aware CNS-GNN Encoder, Mean Aggregation, Relation-specific Transform, Relation-level Attention, Fused Node Update, MLP Pair Decoder, Recommendation Score s(a_i, p_j).
+Connector channels:
+1. Citation connector channel (green/orange paper connectors)
+   - Show a few intermediate paper nodes q.
+   - These are papers previously cited by author a and also citation-neighbors of candidate paper p.
+   - Label: "citation connectors".
+
+2. Coauthor connector channel (blue author connectors)
+   - Show coauthors of author a who have cited paper p.
+   - Label: "coauthor connectors".
+
+3. Co-citing-author connector channel (purple/blue author connectors)
+   - Show authors with similar citation behavior to a who also cited paper p.
+   - Label: "co-citing-author connectors".
+
+Feature initialization:
+- Show a small unobtrusive label near paper p and connector papers: "paper text features → projection".
+- Show a small label near author a: "author profile from cited papers".
+- Do not draw a large feature matrix.
+
+Middle: "CNS-GNN Instance Aggregation"
+For each connector channel, show:
+- connector embeddings
+- content-conditioned attention / instance attention inside the channel
+- a pooled channel representation
+
+Then show a relation-fusion module:
+- Label it "relation attention / channel fusion".
+- It combines citation, coauthor, and co-citing-author channel representations.
+- Empty connector sets should visually map to a weak or zero evidence stream, showing the sharp boundary for disconnected pairs.
+
+Right: "Pair Decoder"
+- Combine:
+  1. candidate paper representation
+  2. author profile representation
+  3. fused connector evidence
+  4. simple pair-level structural / content scalars
+- Feed them into an MLP pair decoder.
+- Output: recommendation score s(a, p), then recommend / not recommend.
+
+Key labels to include:
+- Candidate author-paper pair
+- Citation connectors
+- Coauthor connectors
+- Co-citing-author connectors
+- Instance attention
+- Channel representation
+- Relation attention / channel fusion
+- Pair decoder
+- Recommendation score
+
+Key labels to avoid:
+- "L-layer encoder"
+- "full-graph message passing"
+- "HGNN Encoder"
+- code variable names
+- file paths
 ```
 
 #### 中文说明
 
-这张图单独讲主干 GNN 内部。它不用展示最终 GBDT 和集成，只解释一个 CNS-GNN 如何从异构图中产生 author/paper 表示，并用 pair decoder 打分。可以参考 `proposal/figures/model_overview.png` 的感觉，但更突出“关系级注意力”和“作者内容先验”。
+这张图要画**真正的 CNS-GNN**，也就是以候选作者-论文对为中心的 meta-path / connector instance 聚合模型。不要画成普通的“全图多层 HGNN message passing”，不要画 L 层堆叠后再选 pair。模型一开始就锁定一个候选 `(a, p)`，围绕这对节点找能连接它们的局部证据。
 
-画 CNS-GNN 的局部结构图：左边异构图，中间关系感知编码器，右边 pair decoder。风格可以接近已有 `model_overview.png`，但不要太机械。
+整体风格要和现在 PPT 的架构图一致：白底、细灰边框、柔和蓝绿橙紫配色、线条干净、标签少而清楚。不要画成一堆方块和直箭头的 AI 流程图，也不要塞太多公式。不要出现代码类名、文件路径、仓库路径或实现变量名。
 
-左边展示异构学术图和论文特征矩阵，明确两类节点和三类关系，这是 CNS-GNN 的输入。
+左边画“候选 pair 和局部证据”：一个蓝色作者节点 `author a`，一个绿色候选论文节点 `paper p`，这两个节点要被突出为模型处理的中心。周围只画连接这对 `(a, p)` 的局部中间节点，不画完整大图。
 
-消息传递前要画节点初始化：论文由文本特征投影得到；作者由可学习 embedding 加上“已引用论文均值特征”作为内容先验，突出冷启动友好。
+连接实例分三条通道：
 
-中间画多层 CNS-GNN，并把其中一层的内部机制画清楚：每种关系均值聚合、关系专属变换、自身表示和关系消息通过 softmax 关系注意力融合，得到下一层表示。
+1. **Citation connectors**：中间论文节点 `q`，表示作者 `a` 过去引用过、同时又和候选论文 `p` 有引文邻接关系的论文。这是 CNS 名字里最核心的 citation-neighbor signal。
 
-右边画解码器：选一个作者-论文对，取最终表示，拼接 `[h_a, h_p, h_a*h_p, |h_a-h_p|]` 进 MLP，输出推荐分数。这里重点是同一个打分函数用于训练/验证/测试。
+2. **Coauthor connectors**：作者 `a` 的合作者中，有人引用过候选论文 `p`。这条通道表示社会/合作关系带来的推荐证据。
 
-这些标签必须保留，方便 PPT 讲解时按图说明模型结构：Heterogeneous Academic Graph, Paper Text Features (512-d), Author Content Prior, Learnable Author Embedding, Relation-aware CNS-GNN Encoder, Mean Aggregation, Relation-specific Transform, Relation-level Attention, Fused Node Update, MLP Pair Decoder, Recommendation Score s(a_i, p_j).
+3. **Co-citing-author connectors**：和作者 `a` 引用行为相似、并且引用过论文 `p` 的其他作者。这条通道表示类似用户协同过滤的证据。
+
+特征初始化只用小标签表达即可：论文节点旁写“paper text features → projection”，作者节点旁写“author profile from cited papers”。不要画大的 512 维特征矩阵。
+
+中间画“CNS-GNN Instance Aggregation”：每条 connector 通道内部先把 connector embedding 取出来，然后用 content-conditioned / instance attention 对这些连接实例做池化，得到一个 channel representation。重点是“聚合真正连接这对 `(a,p)` 的实例”，不是全图平滑。
+
+然后画一个“relation attention / channel fusion”模块，把 citation、coauthor、co-citing-author 三个通道的表示融合。可以用三条不同颜色的半透明 evidence stream 进入一个融合区。没有 connector 的通道要表现为弱流或接近零证据，这对应我们模型对非连接 pair 的 sharp boundary。
+
+右边画“Pair Decoder”：把候选论文表示、作者画像表示、融合后的 connector evidence、以及少量 pair-level 结构/内容标量一起输入 MLP pair decoder，输出 recommendation score，再到 recommend / not recommend。
+
+必须出现的标签：
+
+- Candidate author-paper pair
+- Citation connectors
+- Coauthor connectors
+- Co-citing-author connectors
+- Instance attention
+- Channel representation
+- Relation attention / channel fusion
+- Pair decoder
+- Recommendation score
+
+必须避免的标签：
+
+- L-layer encoder
+- full-graph message passing
+- HGNN Encoder
+- 代码变量名
+- 文件路径
