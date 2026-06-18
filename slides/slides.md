@@ -165,10 +165,52 @@ Result: <b>without any GNN</b>, these heuristics reach <b>~0.954</b> public macr
 
 ---
 layout: default
+class: slide-architecture
+---
+
+<div class="arch-slide-wrap">
+
+<div class="section-tag">04 · Standard GNN</div>
+
+# Common GNN Link Prediction
+
+<img src="./public/model_overview.png" class="method-figure arch-figure model-arch-figure mx-auto"/>
+
+<div class="arch-caption max-w-4xl mx-auto">
+Standard approach: first propagate messages over the whole author-paper graph, then use the final author and paper embeddings for link prediction<sup>[9]</sup>.
+</div>
+
+<div class="paper-footer">
+[9] Zhang &amp; Chen, “Link Prediction Based on Graph Neural Networks,” NeurIPS 2018.
+</div>
+
+</div>
+
+---
+layout: default
+class: slide-architecture
+---
+
+<div class="arch-slide-wrap">
+
+<div class="section-tag">05 · CNS-GNN Architecture</div>
+
+# CNS-GNN Model Overview
+
+<img src="./public/cns_gnn_paircentric.png" class="method-figure arch-figure model-arch-figure mx-auto"/>
+
+<div class="arch-caption max-w-4xl mx-auto">
+Candidate pair → local connector instances → instance attention → relation/channel fusion → pair decoder
+</div>
+
+</div>
+
+---
+layout: default
 class: slide-innovation
 ---
 
-<div class="section-tag">04 · Core Model</div>
+<div class="section-tag">06 · Core Model</div>
 
 # Relation-aware CNS-GNN
 
@@ -217,48 +259,6 @@ Within each channel, CNS-GNN attends over connector instances; across channels, 
 
 <div class="paper-footer">
 References: [1] Fu et al., “MAGNN,” WWW 2020. [2] Hang et al., “Paths2Pair,” KDD 2024. [3] Hu et al., “Heterogeneous Graph Transformer,” WWW 2020. [4] Zhu et al., “Relation Structure-Aware Heterogeneous Graph Neural Network,” ICDM 2019. [9] Zhang & Chen, “Link Prediction Based on Graph Neural Networks,” NeurIPS 2018.
-</div>
-
----
-layout: default
-class: slide-architecture
----
-
-<div class="arch-slide-wrap">
-
-<div class="section-tag">05 · Standard GNN</div>
-
-# Common GNN Link Prediction
-
-<img src="./public/model_overview.png" class="method-figure arch-figure model-arch-figure mx-auto"/>
-
-<div class="arch-caption max-w-4xl mx-auto">
-Standard approach: first propagate messages over the whole author-paper graph, then use the final author and paper embeddings for link prediction<sup>[9]</sup>.
-</div>
-
-<div class="paper-footer">
-[9] Zhang &amp; Chen, “Link Prediction Based on Graph Neural Networks,” NeurIPS 2018.
-</div>
-
-</div>
-
----
-layout: default
-class: slide-architecture
----
-
-<div class="arch-slide-wrap">
-
-<div class="section-tag">06 · CNS-GNN Architecture</div>
-
-# CNS-GNN Model Overview
-
-<img src="./public/cns_gnn_paircentric.png" class="method-figure arch-figure model-arch-figure mx-auto"/>
-
-<div class="arch-caption max-w-4xl mx-auto">
-Candidate pair → local connector instances → instance attention → relation/channel fusion → pair decoder
-</div>
-
 </div>
 
 ---
