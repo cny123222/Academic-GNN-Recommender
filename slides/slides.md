@@ -131,12 +131,12 @@ A <b>pure graph-heuristic ensemble</b> — <b>no learning, no embeddings</b>. Fo
 
 <div class="mt-4 idea-card" style="height: auto">
 
-<h3>Heuristic intuition</h3>
+<h3>Signals measured</h3>
 
 <p><b>Author history</b> = papers already cited by the author.</p>
-<p class="mt-2"><b>Overlap:</b> more shared citation neighbors means the candidate paper is closer to the author's past interests.</p>
-<p class="mt-2"><b>Jaccard:</b> overlap divided by total neighborhood size, so large-degree papers do not win only because they cite many papers.</p>
-<p class="mt-2"><b>Hub down-weighting:</b> rare shared connectors give stronger evidence; very popular connectors count less.</p>
+<p class="mt-2"><b>Citation overlap:</b> more shared citation neighbors means the candidate paper is closer to the author's past interests.</p>
+<p class="mt-2"><b>Normalized overlap:</b> divide by neighborhood size so large-degree papers do not win only because they cite many papers.</p>
+<p class="mt-2"><b>Meta-path evidence:</b> short paths connect author history to the candidate paper through intermediate papers.</p>
 
 </div>
 
@@ -146,12 +146,12 @@ A <b>pure graph-heuristic ensemble</b> — <b>no learning, no embeddings</b>. Fo
 
 <div class="idea-card" style="height: auto">
 
-<h3>Heuristics used</h3>
+<h3>Score aggregation</h3>
 
-**Citation overlap** — candidate paper shares citation neighbors with papers the author already cites.<br/>
-**Jaccard normalization** — turns raw overlap into a fair similarity score, not just a degree count.<br/>
-**Hub down-weighting** — rare shared connectors are more informative than very popular shared papers.<br/>
-**Meta-path evidence** — short paths such as author → cited paper → citation neighbor → candidate paper.
+<p><b>1. Compute</b> several similarity scores for the same author-paper pair.</p>
+<p class="mt-2"><b>2. Weight connectors:</b> rare shared connectors count more; very popular hub connectors count less.</p>
+<p class="mt-2"><b>3. Blend scores:</b> normalize each signal, then take a weighted ensemble score.</p>
+<p class="mt-2"><b>4. Predict:</b> apply one calibrated macro-F1 threshold.</p>
 
 </div>
 
