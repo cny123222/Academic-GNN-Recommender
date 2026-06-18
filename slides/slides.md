@@ -178,34 +178,36 @@ class: slide-innovation
 
 <div class="accent-bar text-base">
 
-<b>Encoder:</b> an L-layer relation-aware HGNN — mean-aggregate per edge type, apply a <b>per-relation transform</b><sup>[4]</sup>, then use <b>relation-level attention</b><sup>[3]</sup> to balance coauthor and citation signals. Pair scoring follows <b>meta-path instance</b> aggregation<sup>[1][2]</sup>.
+<b>Core idea:</b> CNS-GNN is <b>pair-centric</b>. For each candidate author-paper pair, it gathers the connector instances that actually link this pair, then learns how much each evidence channel should contribute<sup>[1][2]</sup>.
 
 </div>
 
 <div class="mt-4 idea-card" style="height: auto">
-<h3>Node init</h3>
-<p><b>Paper:</b> 512-d → Linear(256). <b>Author:</b> Embedding(256) + <b>content prior</b> (mean of cited paper features) — warm-starts cold authors.</p>
+<h3>Local evidence channels</h3>
+<p><b>Citation connectors:</b> papers cited by the author and related to the candidate paper.<br/>
+<b>Coauthor connectors:</b> collaborators who cited the candidate paper.<br/>
+<b>Co-citing-author connectors:</b> similar authors who also cited the candidate paper.</p>
 </div>
 
 </div>
 
 <div>
 
-<div class="text-base uppercase tracking-widest opacity-60 mb-2">Decoder (train = val = test)</div>
+<div class="text-base uppercase tracking-widest opacity-60 mb-2">Instance Aggregation → Pair Score</div>
 
 <div class="protocol-box protocol-compact">
 
-$[\,h_a,\; h_p,\; h_a \odot h_p,\; |h_a - h_p|\,]\ \to\ \text{MLP}\ \to\ \text{logit}$
+Connector instances → instance attention → channel representations → relation/channel fusion<sup>[3][4]</sup> → MLP pair decoder
 
 </div>
 
-<div class="compare-row mt-3"><span>Loss</span><span class="compare-score">BCE + hard negs</span></div>
-<div class="compare-row"><span>Optimizer</span><span class="compare-score">Adam + cosine LR</span></div>
-<div class="compare-row"><span>Optional</span><span class="compare-score">SEAL<sup>[9]</sup> residual blend</span></div>
-<div class="compare-row"><span>JK</span><span class="compare-score">shallow + deep</span></div>
+<div class="compare-row mt-3"><span>Paper representation</span><span class="compare-score">text features → projection</span></div>
+<div class="compare-row"><span>Author representation</span><span class="compare-score">profile from cited papers</span></div>
+<div class="compare-row"><span>Pair evidence</span><span class="compare-score">connector attention</span></div>
+<div class="compare-row"><span>Extra pair features</span><span class="compare-score">SEAL-style fusion<sup>[9]</sup></span></div>
 
 <div class="eval-note mt-3">
-<b>Design choice:</b> Same scoring function at train/val/test — aligns optimization with leaderboard metric.
+<b>Why this matters:</b> empty connector sets naturally give weak evidence, while informative connectors let the model condition on content and relation type instead of relying on a fixed heuristic score.
 </div>
 
 </div>
