@@ -28,7 +28,7 @@ python tools/run_experiments.py --exp custom --only base pool n2v_max
 python tools/run_experiments.py --exp custom --fusion blend --blend-w 0.6
 python tools/run_experiments.py --exp custom --only base pool n2v_max --fusion linear --lin-w 0.6 0.1 0.3
 python tools/run_experiments.py --exp custom --fusion gbdt --gbdt-lr 0.1 --gbdt-leaves 63 --gbdt-iter 600 --gbdt-l2 5
-python tools/run_experiments.py --exp custom --seed 3   # 换 split seed
+# NOTE: --seed N (N!=0) needs re-dumped base/pool (logs/*_s<N>.npz); otherwise it errors out.
 ```
 
 Coverage / 覆盖: this script directly computes the Main table (M1-M4), ablations
@@ -178,9 +178,15 @@ Command: `python tools/run_experiments.py --exp custom --fusion gbdt --gbdt-lr 0
 
 **S5. Seed / split-seed stability / 随机种子与划分稳定性.**
 Configs / 对比: (a) ensemble size for base/pool {1,3,5,7} (needs eval_cnsgnn re-dumps with `--ens-seeds`);
-(b) rerun the full blend over split seeds {0,1,2,3,4} and report mean +/- std Macro-F1.
+(b) rerun the full blend over split seeds {0,1,2,3,4}.
+Important / 注意: the held-out base/pool dumps are tied to split seed 0. A real
+multi-seed sweep must FIRST re-dump base/pool for each seed via `tools/eval_cnsgnn.py
+--split-seed <s> --dump ..._s<s>` and `tools/eval_fusion_holdout.py --split-seed <s>`;
+reusing the seed-0 dumps for another seed silently misaligns labels (now guarded with an error).
+held-out 的 base/pool dump 与 split seed 0 绑定；真正的多 seed 扫描必须先用上面两个脚本
+按各 seed 重新 dump，直接复用 seed-0 的 dump 会导致标签错位（现已加报错保护）。
 Metric / 衡量: test Macro-F1 mean +/- std.
-Command: `for s in 0 1 2 3 4; do python tools/run_experiments.py --exp custom --fusion blend --blend-w 0.5 --seed $s; done`
+Command (after re-dumping per seed): `for s in 0 1 2 3 4; do python tools/run_experiments.py --exp custom --fusion blend --blend-w 0.5 --seed $s; done`
 
 ### 5. Supporting analyses / 支撑性分析
 

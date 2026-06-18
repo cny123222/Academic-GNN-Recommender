@@ -396,15 +396,30 @@ def build_context(seed, log):
     a2p, a2p_set, p2a = graph_dicts(train_pos)
 
     log("loading held-out score dumps ...")
-    d13h = np.load("logs/d13_pure_hold.npz"); warm = np.load("logs/cns_warm.npz")
-    cv = np.load("logs/n2vAB_n2v.npz"); mt = np.load("logs/n2vAB_meta.npz"); dp = np.load("logs/n2vAB_drop.npz")
+
+    def _dump(name):
+        # base/pool dumps are split-seed-tied; seed 0 uses the canonical file, other
+        # seeds require a re-dumped logs/<name>_s<seed>.npz (else numbers are invalid).
+        path = f"logs/{name}.npz" if seed == 0 else f"logs/{name}_s{seed}.npz"
+        if not os.path.exists(path):
+            raise FileNotFoundError(
+                f"missing held-out dump '{path}' for split seed {seed}. The base/pool "
+                f"dumps are tied to the split seed; re-dump with tools/eval_cnsgnn.py / "
+                f"tools/eval_fusion_holdout.py using --split-seed {seed} before evaluating "
+                f"this seed (reusing the seed-0 dumps would silently misalign labels).")
+        return np.load(path)
+
+    d13h = _dump("d13_pure_hold"); warm = _dump("cns_warm")
+    cv = _dump("n2vAB_n2v"); mt = _dump("n2vAB_meta"); dp = _dump("n2vAB_drop")
     base_s = 0.5 * (mr(d13h, "sel") + mr(warm, "sel"))
     base_t = 0.5 * (mr(d13h, "tst") + mr(warm, "tst"))
     pool_s = np.mean([mr(x, "sel") for x in (cv, mt, dp)], axis=0)
     pool_t = np.mean([mr(x, "tst") for x in (cv, mt, dp)], axis=0)
 
     ctx = {"raw": raw, "n2v": n2v, "content": content, "p2p": p2p,
-           "cite_deg": cite_deg, "coauth": coauth, "sel_y": sel_y, "tst_y": tst_y}
+           "cite_deg": cite_deg, "coauth": coauth, "sel_y": sel_y, "tst_y": tst_y,
+           "sel_pairs": sel_pairs, "tst_pairs": tst_pairs, "train_pos": train_pos,
+           "seed": seed}
     log("computing signal columns (select) ...")
     ctx["cols_s"] = build_columns(sel_pairs, base_s, pool_s, a2p, a2p_set, p2a, ctx)
     log("computing signal columns (test) ...")
