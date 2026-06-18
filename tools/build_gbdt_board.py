@@ -133,7 +133,7 @@ poolb = np.mean([rk(np.load(f"outputs/scores/v45_n2vfeat_{m}.npy").astype(np.flo
 Xb, nmax_b = feats(tref, d13b, poolb, bd_a2p, bd_a2p_set, bd_p2a)
 gb_b = gb.predict_proba(Xb)[:, 1]
 lin_b = 0.55 * (0.8 * d13b + 0.2 * nmax_b) + 0.45 * poolb  # v50-style linear anchor
-for bw in (0.3, 0.5):
+for bw in (0.55, 0.6, 0.65, 0.7):
     final = (1 - bw) * rk(lin_b) + bw * rk(gb_b)
     g = (final >= threshold_for_pos_rate(final, 0.4952)).astype(int)
     name = f"v51_gbdt_bw{int(bw*100):02d}"
