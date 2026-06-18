@@ -3,7 +3,7 @@ theme: seriph
 title: Academic Paper Recommendation with Heterogeneous GNNs
 info: |
   SJTU CS3319 Final Project — Group 01
-  Academic-GNN-Recommender — Slides v2 (FINAL_SUMMARY)
+  Academic Paper Recommendation — Final Slides
 transition: slide-left
 duration: 7min
 drawings:
@@ -33,12 +33,8 @@ CNS-GNN + Node2Vec + GBDT Meta-Fusion · Public LB <b>0.96452</b>
   </div>
 </div>
 
-<div class="abs-br m-8 text-base opacity-60 tracking-wide">
-  github.com/cny123222/Academic-GNN-Recommender
-</div>
-
 <!--
-v2 deck: final system v51_gbdt_bw50 at Public LB 0.96452. We walk through CNS-GNN, decorrelated Node2Vec signal, and GBDT connectivity gating.
+Final deck: CNS-GNN, decorrelated Node2Vec signal, and GBDT connectivity gating.
 -->
 
 ---
@@ -174,7 +170,7 @@ class: slide-innovation
 
 <div class="section-tag">04 · Core Model</div>
 
-# HeteroRecommender (CNS-GNN)
+# Relation-aware CNS-GNN
 
 <div class="grid grid-cols-2 gap-6 mt-3">
 
@@ -182,7 +178,7 @@ class: slide-innovation
 
 <div class="accent-bar text-base">
 
-<b>Encoder:</b> L-layer <code>HeteroMeanConv</code> — mean-aggregate per edge type, a <b>per-relation transform</b><sup>[4]</sup> on each, then <b>relation-level attention</b><sup>[3]</sup> (down-weight noisy coauthor, up-weight citations). Pair scoring follows <b>meta-path instance</b> aggregation<sup>[1][2]</sup>.
+<b>Encoder:</b> an L-layer relation-aware HGNN — mean-aggregate per edge type, apply a <b>per-relation transform</b><sup>[4]</sup>, then use <b>relation-level attention</b><sup>[3]</sup> to balance coauthor and citation signals. Pair scoring follows <b>meta-path instance</b> aggregation<sup>[1][2]</sup>.
 
 </div>
 
@@ -216,7 +212,9 @@ $[\,h_a,\; h_p,\; h_a \odot h_p,\; |h_a - h_p|\,]\ \to\ \text{MLP}\ \to\ \text{l
 
 </div>
 
-<div class="text-xs opacity-50 mt-3">[1] MAGNN · [2] Paths2Pair · [3] HGT · [4] R-HGNN · [9] SEAL</div>
+<div class="paper-footer">
+[1] Fu et al., “MAGNN: Metapath Aggregated Graph Neural Network for Heterogeneous Graph Embedding,” WWW 2020. [2] Hang et al., “Paths2Pair: Meta-path Based Link Prediction in Billion-Scale Commercial Heterogeneous Graphs,” KDD 2024. [3] Hu et al., “Heterogeneous Graph Transformer,” WWW 2020. [4] Zhu et al., “Relation Structure-Aware Heterogeneous Graph Neural Network,” ICDM 2019. [9] Zhang & Chen, “Link Prediction Based on Graph Neural Networks,” NeurIPS 2018.
+</div>
 
 ---
 layout: default
@@ -232,7 +230,7 @@ class: slide-architecture
 <img src="./public/model_overview.png" class="method-figure arch-figure model-arch-figure mx-auto"/>
 
 <div class="arch-caption max-w-3xl mx-auto">
-Heterogeneous graph → relation-aware encoder (mean-agg · relation transform · relation attention) → MLP pair decoder — <code>src/models/hgnn.py</code>
+Heterogeneous graph → relation-aware encoder (mean aggregation · relation transform · relation attention) → MLP pair decoder
 </div>
 
 </div>
@@ -251,7 +249,7 @@ class: slide-architecture
 <img src="./public/system_overview.png" class="method-figure arch-figure mx-auto"/>
 
 <div class="arch-caption max-w-4xl mx-auto">
-<b>①</b> CNS-GNN base · <b>②</b> Node2Vec MAX-axis · <b>③</b> n2v feature-fusion pool · <b>④</b> pair-level similarity &amp; connectivity — fused by a <b>connectivity-aware GBDT</b> meta-stacker → Public LB <b>0.96452</b>
+<b>①</b> CNS-GNN ensemble · <b>②</b> Node2Vec MAX similarity · <b>③</b> Node2Vec-enhanced GNN ensemble · <b>④</b> pair-level similarity &amp; connectivity — fused by a <b>connectivity-aware GBDT</b> meta-stacker → Public LB <b>0.96452</b>
 </div>
 
 </div>
@@ -275,7 +273,7 @@ class: slide-innovation
 
 <div class="mt-4 idea-card" style="height: auto">
 <div class="idea-num">②</div>
-<h3>Output axis — n2v MAX</h3>
+<h3>Output axis — Node2Vec MAX</h3>
 <p>Author profile = embeddings of cited papers. Score a candidate by its <b>MAX cosine</b> to the author's papers — <b>not the mean</b> (mean dilutes a single strong match). A score axis <b>blended directly</b> into the final ranking.</p>
 </div>
 
@@ -286,7 +284,7 @@ class: slide-innovation
 <div class="idea-card" style="height: auto">
 <div class="idea-num">③</div>
 <h3>Feature-fusion pool</h3>
-<p>The same embeddings <b>injected into the GNN as node features</b>, retrained as 3 self-supervised members — <b>crossview</b><sup>[6]</sup> / <b>meta</b><sup>[7]</sup> / <b>dropout-view</b><sup>[5]</sup>. Their rank-mean is a second, <b>model-level</b> Node2Vec signal that complements the base.</p>
+<p>The same embeddings are <b>injected into the GNN as node features</b>, then retrained as three self-supervised members: schema-contrast<sup>[6]</sup>, meta-network contrast<sup>[7]</sup>, and dropout-view contrast<sup>[5]</sup>. Their rank-mean forms a second, <b>model-level</b> Node2Vec signal that complements the supervised GNN ensemble.</p>
 </div>
 
 <div class="eval-note mt-3">
@@ -297,7 +295,9 @@ class: slide-innovation
 
 </div>
 
-<div class="text-xs opacity-50 mt-3">[5] SGL · [6] HeCo · [7] HGCL · [8] node2vec / DeepWalk</div>
+<div class="paper-footer">
+[5] Wu et al., “Self-supervised Graph Learning for Recommendation,” SIGIR 2021; arXiv:2010.10783. [6] Wang et al., “Self-supervised Heterogeneous Graph Neural Network with Co-contrastive Learning,” KDD 2021. [7] Chen et al., “Heterogeneous Graph Contrastive Learning for Recommendation,” WSDM 2023. [8] Grover & Leskovec, “node2vec: Scalable Feature Learning for Networks,” KDD 2016; Perozzi et al., “DeepWalk: Online Learning of Social Representations,” KDD 2014.
+</div>
 
 ---
 layout: default
@@ -320,14 +320,14 @@ class: slide-innovation
 
 <div class="mt-3 protocol-box protocol-compact">
 
-**Linear anchor** (signals ①②③, v50 = 0.96416):<br/>
-$0.55\,(0.8\,\text{base} + 0.2\,\text{n2v}_{\max}) + 0.45\,\text{pool}$
+**Linear anchor** (signals ①②③, Public LB = 0.96416):<br/>
+$0.55\,(0.8\,s_{\mathrm{GNN}} + 0.2\,s_{\mathrm{Node2Vec}}) + 0.45\,s_{\mathrm{FusionPool}}$
 
 </div>
 
 <div class="mt-3 idea-card" style="height: auto">
 <h3>GBDT meta-learner — signal ④</h3>
-<p><code>HistGradientBoostingClassifier</code> adds <b>pair-level features</b> on top of base / pool / n2v: content sim (mean/max) + connectors (overlap, coauthor, cociteauthor, total links, <b>is_cold</b>).</p>
+<p>A gradient-boosted tree model adds <b>pair-level features</b> on top of the ranking signals: content similarity (mean / max) + connectors (citation overlap, coauthor links, co-citing-author links, total links, <b>cold-start flag</b>).</p>
 <p class="mt-2"><b>Connectivity gating:</b> connected pair → trust GNN base; cold-start (zero connectors) → trust content / structure similarity.</p>
 </div>
 
@@ -339,21 +339,21 @@ $0.55\,(0.8\,\text{base} + 0.2\,\text{n2v}_{\max}) + 0.45\,\text{pool}$
 
 <table class="ablation-table ablation-compact">
 <thead>
-<tr><th>Submit</th><th>Method</th><th>Public LB</th></tr>
+<tr><th>Stage</th><th>Method</th><th>Public LB</th></tr>
 </thead>
 <tbody>
 <tr>
-  <td>v49</td>
-  <td>MAX-only n2v axis</td>
+  <td>Step 1</td>
+  <td>MAX-only Node2Vec signal</td>
   <td class="metric-mono">0.96411</td>
 </tr>
 <tr>
-  <td>v50</td>
+  <td>Step 2</td>
   <td>Retuned linear fusion</td>
   <td class="metric-mono">0.96416</td>
 </tr>
 <tr class="best-row">
-  <td><b>v51</b></td>
+  <td><b>Final</b></td>
   <td><b>+ GBDT meta-stack</b></td>
   <td class="metric-mono"><b>0.96452</b></td>
 </tr>
@@ -421,39 +421,7 @@ layout: default
 class: slide-fit
 ---
 
-<div class="section-tag">11 · References</div>
-
-# Models We Build On
-
-<div class="grid grid-cols-2 gap-x-8 gap-y-1 mt-3 text-sm leading-snug">
-
-<div>
-<p><b>[1]</b> Fu et al. <i>MAGNN: Metapath Aggregated GNN.</i> WWW 2020.</p>
-<p><b>[2]</b> <i>Paths2Pair</i> — pair-level path-instance prediction.</p>
-<p><b>[3]</b> Hu et al. <i>Heterogeneous Graph Transformer (HGT).</i> WWW 2020.</p>
-<p><b>[4]</b> <i>R-HGNN</i> — HG representation learning with relation awareness.</p>
-<p><b>[5]</b> Wu et al. <i>Self-supervised Graph Learning (SGL).</i> arXiv:2010.10783.</p>
-</div>
-
-<div>
-<p><b>[6]</b> Wang et al. <i>HeCo: Self-supervised HGNN with co-contrastive learning.</i> KDD 2021.</p>
-<p><b>[7]</b> <i>HGCL</i> — Heterogeneous Graph Contrastive Learning.</p>
-<p><b>[8]</b> Grover &amp; Leskovec. <i>node2vec.</i> KDD 2016 · Perozzi et al. <i>DeepWalk.</i> KDD 2014.</p>
-<p><b>[9]</b> Zhang &amp; Chen. <i>Link Prediction with GNNs (SEAL).</i> NeurIPS 2018.</p>
-</div>
-
-</div>
-
-<div class="eval-note mt-4">
-Our final system stands on <b>MAGNN / Paths2Pair</b> (instance aggregation) + <b>HGT / R-HGNN</b> (relation attention &amp; transform), a <b>SGL / HeCo / HGCL</b> self-supervised fusion pool, a <b>node2vec</b> decorrelated signal, <b>SEAL</b>-style feature-fusion decoding, and <b>GBDT</b> connectivity gating.
-</div>
-
----
-layout: center
-class: closing-slide text-center
----
-
-<div class="section-tag" style="color: #c9a227">12 · Conclusion</div>
+<div class="section-tag" style="color: #c9a227">11 · Conclusion</div>
 
 # Takeaways
 
@@ -472,7 +440,7 @@ class: closing-slide text-center
 </div>
 
 <div class="takeaway-item opacity-70 text-lg">
-<b>One sentence:</b> GNN ranks, Node2Vec decorrelates, GBDT gates — reproducible in <code>FINAL_SUMMARY.md</code>
+<b>One sentence:</b> GNN ranks, Node2Vec decorrelates, and GBDT gates the final decision.
 </div>
 
 </div>
