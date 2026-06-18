@@ -88,6 +88,9 @@ SIGNAL_DESC = {
 }
 # linear anchor weights (0.55*0.8, 0.55*0.2, 0.45); renormalized over enabled subset
 LINEAR_W = {"base": 0.44, "n2v_max": 0.11, "pool": 0.45}
+# GBDT meta-stacker hyperparameters (overridable from the CLI for sensitivity sweeps)
+GBDT_PARAMS = {"learning_rate": 0.05, "max_leaf_nodes": 31, "max_iter": 300,
+               "l2_regularization": 1.0}
 
 
 # ----------------------------- helpers -----------------------------
@@ -178,10 +181,7 @@ def gbdt_scores(enabled, cols_s, cols_t, sel_y):
         return None, None, []
     Xs = np.column_stack([cols_s[n] for n in names])
     Xt = np.column_stack([cols_t[n] for n in names])
-    gb = HistGradientBoostingClassifier(
-        learning_rate=0.05, max_leaf_nodes=31, max_iter=300,
-        l2_regularization=1.0, random_state=0,
-    ).fit(Xs, sel_y)
+    gb = HistGradientBoostingClassifier(random_state=0, **GBDT_PARAMS).fit(Xs, sel_y)
     return gb.predict_proba(Xs)[:, 1], gb.predict_proba(Xt)[:, 1], names
 
 
@@ -335,9 +335,7 @@ def exp_e6_importance(ctx, log):
     names = list(SIGNAL_ORDER)
     Xs = np.column_stack([cols_s[n] for n in names])
     Xt = np.column_stack([cols_t[n] for n in names])
-    gb = HistGradientBoostingClassifier(
-        learning_rate=0.05, max_leaf_nodes=31, max_iter=300,
-        l2_regularization=1.0, random_state=0).fit(Xs, sel_y)
+    gb = HistGradientBoostingClassifier(random_state=0, **GBDT_PARAMS).fit(Xs, sel_y)
     r = permutation_importance(gb, Xt, tst_y, n_repeats=5, random_state=0,
                                scoring="roc_auc")
     order = np.argsort(r.importances_mean)[::-1]
@@ -437,6 +435,14 @@ def main():
     ap.add_argument("--fusion", default="blend", choices=["linear", "gbdt", "blend"])
     ap.add_argument("--blend-w", type=float, default=0.5)
     ap.add_argument("--seed", type=int, default=0)
+    # sensitivity knobs (linear-anchor weights + GBDT hyperparameters)
+    ap.add_argument("--lin-w", nargs=3, type=float, default=None,
+                    metavar=("W_BASE", "W_N2VMAX", "W_POOL"),
+                    help="override linear-anchor weights for base / n2v_max / pool")
+    ap.add_argument("--gbdt-lr", type=float, default=None)
+    ap.add_argument("--gbdt-leaves", type=int, default=None)
+    ap.add_argument("--gbdt-iter", type=int, default=None)
+    ap.add_argument("--gbdt-l2", type=float, default=None)
     ap.add_argument("--enable", nargs="*", default=[], metavar="SIGNAL",
                     help="explicitly enable signals (others default on unless --disable)")
     ap.add_argument("--disable", nargs="*", default=[], metavar="SIGNAL",
@@ -457,6 +463,17 @@ def main():
     for s in args.enable + args.disable + args.only:
         if s not in SIGNAL_ORDER:
             ap.error(f"unknown signal '{s}'. Valid: {', '.join(SIGNAL_ORDER)}")
+
+    if args.lin_w is not None:
+        LINEAR_W["base"], LINEAR_W["n2v_max"], LINEAR_W["pool"] = args.lin_w
+    if args.gbdt_lr is not None:
+        GBDT_PARAMS["learning_rate"] = args.gbdt_lr
+    if args.gbdt_leaves is not None:
+        GBDT_PARAMS["max_leaf_nodes"] = args.gbdt_leaves
+    if args.gbdt_iter is not None:
+        GBDT_PARAMS["max_iter"] = args.gbdt_iter
+    if args.gbdt_l2 is not None:
+        GBDT_PARAMS["l2_regularization"] = args.gbdt_l2
 
     if args.only:
         enabled = {n: (n in args.only) for n in SIGNAL_ORDER}

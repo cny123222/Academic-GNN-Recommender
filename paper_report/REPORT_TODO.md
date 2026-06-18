@@ -20,55 +20,179 @@ Fusion modes / 融合方式: `linear` (linear anchor), `gbdt` (meta-stacker), `b
 
 ```bash
 python tools/run_experiments.py --list-signals          # 查看所有信号通路
-python tools/run_experiments.py --exp e1                # E1 ablation
+python tools/run_experiments.py --exp e1                # signal ablation
 python tools/run_experiments.py --exp all --out outputs/experiments/run.md
 python tools/run_experiments.py --exp custom --disable pool n2v_max --fusion linear
 python tools/run_experiments.py --exp custom --only base pool n2v_max
+# sensitivity knobs / 敏感度旋钮:
+python tools/run_experiments.py --exp custom --fusion blend --blend-w 0.6
+python tools/run_experiments.py --exp custom --only base pool n2v_max --fusion linear --lin-w 0.6 0.1 0.3
+python tools/run_experiments.py --exp custom --fusion gbdt --gbdt-lr 0.1 --gbdt-leaves 63 --gbdt-iter 600 --gbdt-l2 5
+python tools/run_experiments.py --exp custom --seed 3   # 换 split seed
 ```
 
-Coverage / 覆盖: this script directly computes E1, E2, E3, E4, E6, E8 below.
-E5 (feature-fusion inside the encoder) still needs encoder retraining via
-`tools/eval_cnsgnn.py`; E7 and E9 are cross-submission meta-analyses done manually.
-该脚本可直接计算下面的 E1、E2、E3、E4、E6、E8；E5 仍需用 `tools/eval_cnsgnn.py`
-重训编码器；E7、E9 是跨提交版本的人工汇总分析。
+Coverage / 覆盖: this script directly computes the Main table (M1-M4), ablations
+A1/A2/A3, analyses B1/B2/B3, and sensitivities S1/S2/S3/S4/S5 (see the plan below).
+M0 comes from `tools/eval_fusion_holdout.py`; A4 (E5, feature-fusion in the encoder)
+needs retraining via `tools/eval_cnsgnn.py`; C1/C2 (E7/E9) are manual cross-submission analyses.
+该脚本可直接计算主表 M1-M4、消融 A1/A2/A3、分析 B1/B2/B3 和敏感度 S1-S5（见下方计划）；
+M0 由 `tools/eval_fusion_holdout.py` 给出；A4（E5，编码器内特征融合）需用
+`tools/eval_cnsgnn.py` 重训；C1/C2（E7/E9）为人工跨提交分析。
 
-## Experiments To Add / 待补实验
+## Experiment Plan / 实验计划
 
-E1. Full ablation table / 完整消融实验表  
-Isolate the marginal contribution of the structural baseline, pair-centric GNN base, node2vec MAX axis, self-supervised pool, linear anchor, and GBDT stacker.  
-分别验证结构 baseline、pair-centric GNN base、node2vec MAX 轴、自监督 pool、linear anchor 和 GBDT stacker 的边际贡献。
+Status / 状态: none of the experiments below have been run for real yet (only quick
+smoke checks). Run them in the order Main -> Ablation -> Analysis -> Sensitivity.
+下面的实验都还没有正式跑过（只做过冒烟测试）。建议按 主实验 -> 消融 -> 分析 -> 敏感度 的顺序进行。
 
-E2. Connector-regime analysis / Connector 分区表现分析  
-Report results by citation-overlap count, coauthor connector count, co-citing-author connector count, total connector count, and zero-connectivity cases.  
-按照 citation overlap 数量、coauthor connector 数量、co-citing-author connector 数量、总连接数以及零连接样本分别报告结果。
+### 0. Common protocol / 通用实验协议
 
-E3. Cold/warm split / 冷启动与非冷启动划分实验  
-Evaluate separately for authors with few references, authors with many references, sparse candidate pairs, and dense candidate pairs.  
-分别评估引用很少的作者、引用较多的作者、稀疏候选 pair 和密集候选 pair 上的表现。
+These settings are shared by every experiment unless stated otherwise.
+以下设置为所有实验默认共享，除非单独说明。
 
-E4. Self-supervised member contribution / 自监督成员贡献分析  
-Measure the standalone and ensemble performance of the dropout, cross-view, and meta-network variants.  
-分别测试 dropout、cross-view 和 meta-network 三个自监督成员的单独效果以及 ensemble 后的增益。
+- Split / 数据划分: per-author disjoint train/select/test = 80% / 10% / 10%
+  (`three_way_split`, split seed 0); authors with < 3 positives stay in train only.
+  按作者把正样本划成 train/select/test = 80/10/10，少于 3 个正样本的作者只进 train。
+- Negatives / 负样本: `NegativeSampler` random, seed 0; select/test are balanced
+  (1 negative per positive, pos_rate ~ 0.5); training uses neg-ratio 2.
+  评测集每个正样本配 1 个随机负样本（正例率约 0.5），训练用 neg-ratio=2。
+- Primary metric / 主指标: **Macro-F1** (competition metric). Threshold chosen on
+  `select` (best Macro-F1) and reported on `test`. Secondary: ROC-AUC and the
+  best-threshold (oracle) Macro-F1 for upper-bound reference.
+  主指标是 Macro-F1（比赛指标）：阈值在 select 上选、在 test 上报告；辅以 ROC-AUC 和
+  test 上的 oracle 最优阈值 Macro-F1 作为上界参考。
+- Leaderboard threshold / 排行榜阈值: fixed positive rate 0.4952 (`threshold_for_pos_rate`).
+  正式提交用固定正例率 0.4952 定阈值。
+- Reused held-out signals / 复用的 held-out 信号: base = 0.5 * (d13_pure_hold + cns_warm);
+  pool = mean(crossview, meta, drop); similarity axes from `n2v_paper_emb.npy` and the
+  USE content features; connectors recomputed on the train graph.
 
-E5. Feature-fusion ablation / 特征融合消融实验  
-Compare paper content only, node2vec only, and content plus node2vec feature fusion inside the pair-centric encoder.  
-比较只用论文内容特征、只用 node2vec 特征、以及内容特征加 node2vec 融合特征时 pair-centric encoder 的效果。
+### 1. Main experiments / 主实验
 
-E6. GBDT interpretability / GBDT 可解释性分析  
-Add feature importance, partial dependence, or grouped gain analysis to support the claim of connectivity-aware gating.  
-补充 feature importance、partial dependence 或 grouped gain 分析，用来支撑 connectivity-aware gating 的论断。
+**M-table. Progressive system build-up / 系统逐级搭建主表.**
+Goal / 目标: show each stage's contribution to the final score.
+Configurations compared / 对比配置 (held-out test Macro-F1):
 
-E7. Validation alignment / 本地验证与 leaderboard 对齐分析  
-Quantify how well the local ruler predicts public leaderboard movement across the main submissions.  
-量化 local ruler 对主要提交版本在 public leaderboard 上涨跌方向和幅度的预测能力。
+| ID | Configuration / 配置 | Signals / 信号 | Fusion |
+|----|----------------------|----------------|--------|
+| M0 | Structural baseline (no GNN) / 纯结构 baseline | 0.2 jaccard + 0.4 metapath_ra + 0.4 metapath_cocite | weighted sum |
+| M1 | CNS-GNN base only / 仅 GNN base | base | linear |
+| M2 | + SSL pool / 加自监督池 | base, pool | linear |
+| M3 | Linear anchor (+ n2v MAX) / 线性锚 | base, pool, n2v_max | linear |
+| M4 | **Full meta-stack (final) / 最终元堆叠** | all 11 signals | blend (0.5 linear + 0.5 GBDT) |
 
-E8. Threshold sensitivity / 阈值敏感性实验  
-Show Macro-F1 sensitivity around the selected operating point and report whether the best threshold is stable across validation splits.  
-展示 Macro-F1 在最终阈值附近的敏感性，并报告最优阈值在不同 validation split 上是否稳定。
+Parameters / 参数: linear-anchor weights base:n2v_max:pool = 0.44:0.11:0.45
+(i.e. 0.55*(0.8 base + 0.2 n2v_max) + 0.45 pool); blend weight 0.5; GBDT
+learning_rate 0.05, max_leaf_nodes 31, max_iter 300, l2 1.0; base/pool each = 3-seed
+ensemble (seeds 0,1,2).
+Metric / 衡量: held-out test Macro-F1 (select-thr) + ROC-AUC; plus public-LB Macro-F1 where a submission exists.
+Commands / 命令:
 
-E9. Failed-model evidence / 无增益模型证据整理  
-Summarize why LightGCN-style variants and extra hand-crafted axes did not add value after fusion.  
-总结 LightGCN 类模型和额外手工特征轴在融合后没有带来增益的原因和证据。
+```bash
+# M0 is printed by the structural-blend line of:
+python tools/eval_fusion_holdout.py
+python tools/run_experiments.py --exp custom --only base --fusion linear              # M1
+python tools/run_experiments.py --exp custom --only base pool --fusion linear         # M2
+python tools/run_experiments.py --exp custom --only base pool n2v_max --fusion linear # M3
+python tools/run_experiments.py --exp custom --fusion blend --blend-w 0.5             # M4 (all signals)
+```
+
+### 2. Ablation experiments / 消融实验
+
+**A1. Signal-pathway ablation / 信号通路消融 (E1).**
+Configs / 对比: full set vs leave-one-out (remove one of the 11 signals) vs cumulative add.
+Metric / 衡量: test best-thr Macro-F1 and delta vs full.
+Command: `python tools/run_experiments.py --exp e1 --fusion blend --blend-w 0.5`
+
+**A2. Fusion-mode ablation / 融合方式消融.**
+Configs / 对比: linear anchor only / GBDT only / blend, all on the full signal set.
+Metric / 衡量: test Macro-F1.
+Commands:
+```bash
+python tools/run_experiments.py --exp custom --fusion linear
+python tools/run_experiments.py --exp custom --fusion gbdt
+python tools/run_experiments.py --exp custom --fusion blend --blend-w 0.5
+```
+
+**A3. Self-supervised member ablation / 自监督成员消融 (E4).**
+Configs / 对比: dropout, cross-view, meta-network standalone vs their ensemble (= pool).
+Metric / 衡量: test best-thr Macro-F1 + ROC-AUC.
+Command: `python tools/run_experiments.py --exp e4`
+
+**A4. Feature-fusion ablation / 特征融合消融 (E5, needs retraining).**
+Configs / 对比 inside the pair-centric encoder: content-only vs content + node2vec
+(node2vec-only requires a small code edit to drop the content branch).
+Parameters / 参数: epochs 40, lr 2e-3, wd 1e-5, hidden 128, dropout 0.3, batch 16384,
+neg-ratio 2, ens-seeds 0,1,2.
+Metric / 衡量: held-out test Macro-F1.
+Commands:
+```bash
+python tools/eval_cnsgnn.py --dump ff_content                                  # content only
+python tools/eval_cnsgnn.py --n2v-emb outputs/scores/n2v_paper_emb.npy --dump ff_content_n2v  # content + n2v
+```
+
+### 3. Analysis experiments / 分析实验
+
+**B1. Connector-regime breakdown / Connector 分区分析 (E2).**
+Configs / 分组: bins {0, 1, 2-3, 4-7, 8+} for overlap / coauthor / cociteauthor / nc.
+Metric / 衡量: within-bin Macro-F1 at the global threshold, plus bin size and pos_rate.
+Command: `python tools/run_experiments.py --exp e2`
+
+**B2. Cold/warm breakdown / 冷启动—活跃分析 (E3).**
+Configs / 分组: author reference-degree bins {1-2, 3-5, 6-10, 11-25, 26+} and total-connectivity bins {0,1,2-3,4-7,8+}.
+Metric / 衡量: within-bin Macro-F1 at the global threshold.
+Command: `python tools/run_experiments.py --exp e3`
+
+**B3. GBDT interpretability / GBDT 可解释性 (E6).**
+Configs / 内容: permutation feature importance over the 11 signals (optionally add partial-dependence later).
+Parameters / 参数: scoring ROC-AUC, n_repeats 5, GBDT as in the main table.
+Metric / 衡量: mean +/- std AUC drop per signal (supports the connectivity-aware gating claim).
+Command: `python tools/run_experiments.py --exp e6`
+
+### 4. Sensitivity experiments / 敏感度实验
+
+**S1. Threshold sensitivity / 阈值敏感性 (E8).**
+Configs / 对比: best threshold +/- {0.01, 0.02, 0.05, 0.10}; also report whether the
+select-chosen threshold matches the test-optimal one, and its stability across split seeds.
+Metric / 衡量: test Macro-F1 vs threshold offset.
+Commands:
+```bash
+python tools/run_experiments.py --exp e8
+for s in 0 1 2 3 4; do python tools/run_experiments.py --exp e8 --seed $s; done   # 阈值跨 split 稳定性
+```
+
+**S2. Blend-weight sensitivity / 融合权重敏感性.**
+Configs / 对比: blend weight in {0.0, 0.3, 0.5, 0.55, 0.6, 0.65, 0.7, 1.0} (0 = pure linear, 1 = pure GBDT).
+Metric / 衡量: test Macro-F1.
+Command: `for w in 0.0 0.3 0.5 0.55 0.6 0.65 0.7 1.0; do python tools/run_experiments.py --exp custom --fusion blend --blend-w $w; done`
+
+**S3. Linear-anchor weight sensitivity / 线性锚权重敏感性.**
+Configs / 对比: vary base:n2v_max:pool weights, e.g. {0.44:0.11:0.45 (default), 0.6:0.1:0.3, 0.5:0.0:0.5, 0.33:0.33:0.33}.
+Metric / 衡量: test Macro-F1.
+Command: `python tools/run_experiments.py --exp custom --only base pool n2v_max --fusion linear --lin-w 0.6 0.1 0.3`
+
+**S4. GBDT hyperparameter sensitivity / GBDT 超参敏感性.**
+Configs / 对比: learning_rate {0.03, 0.05, 0.1}, max_leaf_nodes {15, 31, 63}, max_iter {150, 300, 600}, l2 {0, 1, 5} (one-at-a-time).
+Metric / 衡量: test Macro-F1.
+Command: `python tools/run_experiments.py --exp custom --fusion gbdt --gbdt-lr 0.1 --gbdt-leaves 63 --gbdt-iter 600 --gbdt-l2 5`
+
+**S5. Seed / split-seed stability / 随机种子与划分稳定性.**
+Configs / 对比: (a) ensemble size for base/pool {1,3,5,7} (needs eval_cnsgnn re-dumps with `--ens-seeds`);
+(b) rerun the full blend over split seeds {0,1,2,3,4} and report mean +/- std Macro-F1.
+Metric / 衡量: test Macro-F1 mean +/- std.
+Command: `for s in 0 1 2 3 4; do python tools/run_experiments.py --exp custom --fusion blend --blend-w 0.5 --seed $s; done`
+
+### 5. Supporting analyses / 支撑性分析
+
+**C1. Validation alignment / 本地验证与排行榜对齐 (E7).**
+Quantify how well the local held-out ruler predicts public-LB movement across the main
+submissions (direction + magnitude). Cross-submission, done manually from the logs.
+量化 local ruler 对主要提交版本在 public LB 上涨跌方向和幅度的预测能力（人工汇总）。
+
+**C2. Failed-model evidence / 无增益模型证据 (E9).**
+Summarize why LightGCN-style variants and extra hand-crafted axes did not add value after
+fusion (use the existing `logs/*` runs as evidence). Cross-submission, manual.
+总结 LightGCN 类模型与额外手工特征轴在融合后没有增益的原因和证据（人工汇总）。
 
 ## Figures To Add Or Redraw / 待补或重画图片
 
