@@ -178,16 +178,16 @@ class: slide-innovation
 
 <div class="accent-bar text-base">
 
-<b>CNS-GNN is our final model name.</b> It is not an off-the-shelf model copied from one paper. The design borrows meta-path instance aggregation from MAGNN / Paths2Pair, relation attention from HGT / R-HGNN, and pair-feature decoding from SEAL<sup>[1][2][3][4][9]</sup>.
+<b>CNS-GNN models each candidate author-paper pair directly.</b> Instead of first smoothing the whole graph, it asks which local connector instances support this pair, then learns how to aggregate them into a recommendation score<sup>[1][2][3][4][9]</sup>.
 
 </div>
 
 <div class="mt-4 idea-card" style="height: auto">
-<h3>Endpoint inputs</h3>
-<p>The model still needs representations for the two endpoints of each candidate pair:</p>
-<div class="compare-row mt-2"><span>Paper</span><span class="compare-score">text features → paper vector</span></div>
-<div class="compare-row"><span>Author</span><span class="compare-score">profile aggregated from cited papers</span></div>
-<p class="mt-2">These are used by connector attention and the final pair decoder; they are not a standalone prediction.</p>
+<h3>Pair-centered workflow</h3>
+<div class="compare-row mt-2"><span>1. Candidate pair</span><span class="compare-score">author a + paper p</span></div>
+<div class="compare-row"><span>2. Local evidence</span><span class="compare-score">only connectors linking a and p</span></div>
+<div class="compare-row"><span>3. Neural aggregation</span><span class="compare-score">instance attention + channel fusion</span></div>
+<div class="compare-row"><span>4. Pair decoder</span><span class="compare-score">recommendation score</span></div>
 </div>
 
 </div>
@@ -204,7 +204,7 @@ class: slide-innovation
 </div>
 
 <div class="eval-note mt-3">
-<b>Pair-centric idea:</b> for each candidate author-paper pair, gather only the local connector instances that link this pair, attend within each evidence channel, then fuse the channels before decoding.
+Within each channel, CNS-GNN attends over connector instances; across channels, relation attention decides whether citation, coauthor, or co-citing-author evidence is most useful for this pair.
 </div>
 
 <div class="eval-note mt-3">
@@ -216,7 +216,7 @@ class: slide-innovation
 </div>
 
 <div class="paper-footer">
-CNS-GNN is our model name. References: [1] Fu et al., “MAGNN,” WWW 2020. [2] Hang et al., “Paths2Pair,” KDD 2024. [3] Hu et al., “Heterogeneous Graph Transformer,” WWW 2020. [4] Zhu et al., “Relation Structure-Aware Heterogeneous Graph Neural Network,” ICDM 2019. [9] Zhang & Chen, “Link Prediction Based on Graph Neural Networks,” NeurIPS 2018.
+References: [1] Fu et al., “MAGNN,” WWW 2020. [2] Hang et al., “Paths2Pair,” KDD 2024. [3] Hu et al., “Heterogeneous Graph Transformer,” WWW 2020. [4] Zhu et al., “Relation Structure-Aware Heterogeneous Graph Neural Network,” ICDM 2019. [9] Zhang & Chen, “Link Prediction Based on Graph Neural Networks,” NeurIPS 2018.
 </div>
 
 ---
