@@ -21,8 +21,8 @@ pnpm run dev
 
 ```bash
 pnpm run export:v2
-# → releases/v2/academic-gnn-v2.pptx
-# → releases/v2/academic-gnn-v2.pdf
+# → releases/v2/academic-gnn-v2.0.1.pptx
+# → releases/v2/academic-gnn-v2.0.1.pdf
 ```
 
 ## Deploy (Netlify)

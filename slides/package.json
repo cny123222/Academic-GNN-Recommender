@@ -9,8 +9,8 @@
     "build": "slidev build",
     "dev": "slidev --open",
     "export": "slidev export",
-    "export:pptx": "slidev export --format pptx --output releases/v2/academic-gnn-v2 --timeout 180000",
-    "export:pdf": "slidev export --format pdf --output releases/v2/academic-gnn-v2 --timeout 180000",
+    "export:pptx": "slidev export --format pptx --output releases/v2/academic-gnn-v2.0.1 --timeout 180000",
+    "export:pdf": "slidev export --format pdf --output releases/v2/academic-gnn-v2.0.1 --timeout 180000",
     "export:v2": "pnpm run export:pptx && pnpm run export:pdf"
   },
   "engines": {
