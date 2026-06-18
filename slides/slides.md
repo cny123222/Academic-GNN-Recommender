@@ -133,10 +133,9 @@ A <b>pure graph-heuristic ensemble</b> — <b>no learning, no embeddings</b>. Fo
 
 <h3>Signals measured</h3>
 
-<p><b>Author history</b> = papers already cited by the author.</p>
-<p class="mt-2"><b>Citation overlap:</b> more shared citation neighbors means the candidate paper is closer to the author's past interests.</p>
-<p class="mt-2"><b>Normalized overlap:</b> divide by neighborhood size so large-degree papers do not win only because they cite many papers.</p>
-<p class="mt-2"><b>Meta-path evidence:</b> short paths connect author history to the candidate paper through intermediate papers.</p>
+<p><b>Jaccard overlap:</b> measures how much the candidate paper's citation neighborhood overlaps with papers related to the author's history, after normalizing for neighborhood size.</p>
+<p class="mt-2"><b>Meta-path RA:</b> measures short connection paths from the author's history to the candidate paper, giving less credit to very popular intermediate papers.</p>
+<p class="mt-2"><b>Meta-path co-citation:</b> measures whether the candidate paper is often cited together with papers in the author's historical interests.</p>
 
 </div>
 
@@ -156,7 +155,7 @@ A <b>pure graph-heuristic ensemble</b> — <b>no learning, no embeddings</b>. Fo
 </div>
 
 <div class="eval-note mt-3">
-Result: <b>without any GNN</b>, these heuristics reach <b>~0.954</b> public macro-F1.
+Result: <b>without any GNN</b>, these three heuristics already reach <span class="big-inline-score">~0.954</span> public macro-F1.
 </div>
 
 </div>

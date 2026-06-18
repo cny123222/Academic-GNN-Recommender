@@ -272,6 +272,13 @@
   margin-top: 0.5rem;
 }
 
+.big-inline-score {
+  color: var(--academic-gold);
+  font-size: 1.35em;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+}
+
 .compare-row {
   display: flex;
   align-items: center;
