@@ -128,6 +128,9 @@ Three findings recur across our experiments. First, the structural foundation of
 \section{Conclusion}
 We presented a connectivity-aware heterogeneous graph recommendation system for academic paper recommendation. The solution combines a pair-centric heterogeneous encoder, a self-supervised feature-fusion pool, a network-embedding similarity axis, structural and content features, and a gradient-boosted meta-stacker, bringing together ideas from graph recommendation, heterogeneous graph learning, citation-network embeddings, and classical bibliometrics~\cite{gnnrecsurvey,magnn,node2vec,cocitation}. Its guiding principle is to treat graph connectivity as a regime variable: rely on graph-neural evidence when connector subgraphs are informative, and fall back on dense structural or semantic similarities when direct evidence is weak. We believe this connectivity-conditioned view of signal fusion is broadly applicable to recommendation tasks that mix richly and sparsely connected entities.
 
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{references}
+
 \appendix
 
 \section{Implementation and Hyperparameters}
@@ -163,9 +166,6 @@ For a score vector $\mathbf{s}$ over candidate pairs, $r(\mathbf{s})$ assigns to
 
 \section{Missing Experiments and Figures}
 \label{app:todo}
-Several analyses would strengthen the empirical story and are planned but not yet complete: a full ablation table isolating the marginal contribution of each path; a breakdown of performance by connectivity regime (cold versus warm pairs); per-member contributions of the three self-supervised variants; GBDT feature-importance and partial-dependence analysis to make the connectivity-aware gating explicit; and a quantitative alignment study between the local ruler and the public leaderboard. On the figure side, we plan a redrawn pair-centric encoder schematic, a connector-selection illustration, a depiction of the meta-stacker's gating behavior, and an ablation gain chart. These items are tracked in the project's report to-do list.
-
-\bibliographystyle{ACM-Reference-Format}
-\bibliography{references}
+Several analyses would strengthen the empirical story and are planned but not yet complete. The main missing experiments are: (E1) a full ablation table isolating the marginal contribution of each path; (E2) connector-regime analysis over citation, coauthor, co-citing-author, total-connectivity, and zero-connectivity cases; (E3) cold/warm split evaluation over sparse and dense author--pair regimes; (E4) standalone and ensemble contributions of the three self-supervised variants; (E5) feature-fusion ablations comparing content-only, embedding-only, and combined feature initialization; (E6) GBDT feature-importance or partial-dependence analysis; (E7) validation-to-leaderboard alignment analysis; (E8) threshold-sensitivity analysis around the selected operating point; and (E9) evidence for failed or non-additive model families. On the figure side, we plan a redrawn pair-centric encoder schematic, a connector-selection illustration, a depiction of the meta-stacker's gating behavior, and an ablation gain chart. These items are tracked in the project's report to-do list.
 
 \end{document}
