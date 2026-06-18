@@ -17,7 +17,7 @@ class: academic-cover
 # Academic Paper Recommendation<br/>with Heterogeneous GNNs
 
 <div class="mt-2 cover-tagline opacity-80 font-light">
-CNS-GNN + Node2Vec + GBDT Meta-Fusion · Public LB <b>0.96452</b>
+CNS-GNN + Node2Vec + GBDT Meta-Fusion · Public LB <b>0.96460</b>
 </div>
 
 <div class="flex justify-center gap-14 mt-8">
@@ -107,7 +107,7 @@ class: slide-challenges
     <div class="challenge-metric-label">Test pairs</div>
   </div>
   <div class="challenge-metric">
-    <div class="challenge-metric-num">0.96452</div>
+    <div class="challenge-metric-num">0.96460</div>
     <div class="challenge-metric-label">Final public LB</div>
   </div>
 </div>
@@ -249,7 +249,7 @@ class: slide-architecture
 <img src="./public/system_overview.png" class="method-figure arch-figure mx-auto"/>
 
 <div class="arch-caption max-w-4xl mx-auto">
-<b>①</b> CNS-GNN ensemble · <b>②</b> Node2Vec MAX similarity · <b>③</b> Node2Vec-enhanced GNN ensemble · <b>④</b> pair-level similarity &amp; connectivity — fused by a <b>connectivity-aware GBDT</b> meta-stacker → Public LB <b>0.96452</b>
+<b>①</b> CNS-GNN ensemble · <b>②</b> Node2Vec MAX similarity · <b>③</b> Node2Vec-enhanced GNN ensemble · <b>④</b> pair-level similarity &amp; connectivity — fused by a <b>connectivity-aware GBDT</b> meta-stacker → Public LB <b>0.96460</b>
 </div>
 
 </div>
@@ -328,7 +328,7 @@ $0.55\,(0.8\,s_{\mathrm{GNN}} + 0.2\,s_{\mathrm{Node2Vec}}) + 0.45\,s_{\mathrm{F
 <div class="mt-3 idea-card" style="height: auto">
 <h3>GBDT meta-learner — signal ④</h3>
 <p>A gradient-boosted tree model adds <b>pair-level features</b> on top of the ranking signals: content similarity (mean / max) + connectors (citation overlap, coauthor links, co-citing-author links, total links, <b>cold-start flag</b>).</p>
-<p class="mt-2"><b>Connectivity gating:</b> connected pair → trust GNN base; cold-start (zero connectors) → trust content / structure similarity.</p>
+<p class="mt-2"><b>Connectivity gating:</b> connected pair → trust the supervised GNN signal; cold-start (zero connectors) → trust content / structure similarity.</p>
 </div>
 
 </div>
@@ -352,16 +352,21 @@ $0.55\,(0.8\,s_{\mathrm{GNN}} + 0.2\,s_{\mathrm{Node2Vec}}) + 0.45\,s_{\mathrm{F
   <td>Retuned linear fusion</td>
   <td class="metric-mono">0.96416</td>
 </tr>
+<tr>
+  <td>Step 3</td>
+  <td>+ GBDT meta-fusion</td>
+  <td class="metric-mono">0.96452</td>
+</tr>
 <tr class="best-row">
   <td><b>Final</b></td>
-  <td><b>+ GBDT meta-stack</b></td>
-  <td class="metric-mono"><b>0.96452</b></td>
+  <td><b>+ calibrated threshold</b></td>
+  <td class="metric-mono"><b>0.96460</b></td>
 </tr>
 </tbody>
 </table>
 
 <div class="result-highlight result-compact mt-4">
-  <div class="big-score">0.96452</div>
+  <div class="big-score">0.96460</div>
   <div class="score-label">Best public macro-F1</div>
   <div class="score-sub">calibrated threshold · Kaggle keep-best</div>
 </div>
@@ -413,7 +418,7 @@ class: slide-fit
 <img src="./public/ablation_gains.png" class="ablation-figure mx-auto mt-3"/>
 
 <div class="eval-note mt-4">
-Public-LB macro-F1 (zoomed axis). The biggest single lift is <b>heuristics → CNS-GNN (+0.007)</b>; on top, the <b>decorrelated</b> Node2Vec MAX-axis is the largest late-stage transferable gain and GBDT connectivity gating adds the final increment — each a real signal, not threshold tuning.
+Public-LB macro-F1 (zoomed axis). The biggest single lift is <b>heuristics → CNS-GNN (+0.007)</b>; on top, the <b>decorrelated</b> Node2Vec MAX-axis is the largest late-stage transferable gain, while GBDT gating plus final threshold calibration provides the last increment.
 </div>
 
 ---
@@ -436,7 +441,7 @@ class: slide-fit
 </div>
 
 <div class="takeaway-item">
-<b>GBDT meta-fusion</b> — connectivity-aware gating → <b>Public LB 0.96452</b>
+<b>GBDT meta-fusion</b> — connectivity-aware gating → <b>Public LB 0.96460</b>
 </div>
 
 <div class="takeaway-item opacity-70 text-lg">
