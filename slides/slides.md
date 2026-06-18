@@ -131,12 +131,12 @@ A <b>pure graph-heuristic ensemble</b> — <b>no learning, no embeddings</b>. Fo
 
 <div class="mt-4 idea-card" style="height: auto">
 
-<h3>Simple scoring formulas</h3>
+<h3>Heuristic intuition</h3>
 
-<p><b>Overlap</b> = number of shared connectors between author history and candidate paper.</p>
-<p class="mt-2"><b>Jaccard</b> = overlap / union size.</p>
-<p class="mt-2"><b>AA / RA</b> = sum over shared connectors of 1 / log(degree) or 1 / degree.</p>
-<p class="mt-2"><b>Final score</b> = normalized weighted blend, then macro-F1 threshold.</p>
+<p><b>Author history</b> = papers already cited by the author.</p>
+<p class="mt-2"><b>Overlap:</b> more shared citation neighbors means the candidate paper is closer to the author's past interests.</p>
+<p class="mt-2"><b>Jaccard:</b> overlap divided by total neighborhood size, so large-degree papers do not win only because they cite many papers.</p>
+<p class="mt-2"><b>Hub down-weighting:</b> rare shared connectors give stronger evidence; very popular connectors count less.</p>
 
 </div>
 
@@ -150,7 +150,7 @@ A <b>pure graph-heuristic ensemble</b> — <b>no learning, no embeddings</b>. Fo
 
 **Citation overlap** — candidate paper shares citation neighbors with papers the author already cites.<br/>
 **Jaccard normalization** — turns raw overlap into a fair similarity score, not just a degree count.<br/>
-**Hub down-weighting** — Adamic–Adar / Resource Allocation give less credit to very popular shared papers.<br/>
+**Hub down-weighting** — rare shared connectors are more informative than very popular shared papers.<br/>
 **Meta-path evidence** — short paths such as author → cited paper → citation neighbor → candidate paper.
 
 </div>
@@ -226,10 +226,10 @@ class: slide-innovation
 
 <div class="mt-4 idea-card" style="height: auto">
 <h3>Pair-centered workflow</h3>
-<p><b>Start from one candidate pair:</b> author <i>a</i> and paper <i>p</i>.</p>
-<p class="mt-2"><b>Retrieve local evidence:</b> only the connector instances that actually link this author to this paper.</p>
-<p class="mt-2"><b>Aggregate evidence:</b> attend over instances inside each channel, then fuse channels by relation importance.</p>
-<p class="mt-2"><b>Decode the pair:</b> combine connector evidence with pair-level features to output a recommendation score.</p>
+<p><b>1. Start from one candidate pair:</b> author <i>a</i> and paper <i>p</i>.</p>
+<p class="mt-2"><b>2. Retrieve local evidence:</b> only the connector instances that actually link this author to this paper.</p>
+<p class="mt-2"><b>3. Aggregate evidence:</b> attend over instances inside each channel, then fuse channels by relation importance.</p>
+<p class="mt-2"><b>4. Decode the pair:</b> combine connector evidence with pair-level features to output a recommendation score.</p>
 </div>
 
 </div>
