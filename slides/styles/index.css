@@ -698,6 +698,19 @@
   margin-top: 0.25rem;
 }
 
+.final-score-compact {
+  padding: 0.65rem 0.9rem !important;
+}
+
+.final-score-compact .big-score {
+  font-size: 1.8rem !important;
+}
+
+.final-score-compact .score-label {
+  font-size: 0.68rem !important;
+  margin-top: 0.25rem;
+}
+
 .waterfall-compact {
   height: 100px !important;
   margin-top: 2.5rem !important;

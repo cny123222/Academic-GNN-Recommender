@@ -184,9 +184,9 @@ class: slide-innovation
 
 <div class="mt-4 idea-card" style="height: auto">
 <h3>Representation first</h3>
-<p><b>Paper:</b> text features are projected into a dense representation.<br/>
-<b>Author:</b> profile is built from papers the author has cited.<br/>
-These two endpoints define the query for the candidate pair.</p>
+<div class="compare-row mt-2"><span>Paper</span><span class="compare-score">text features → dense vector</span></div>
+<div class="compare-row"><span>Author</span><span class="compare-score">profile from cited papers</span></div>
+<div class="compare-row"><span>Candidate pair</span><span class="compare-score">author query + paper target</span></div>
 </div>
 
 </div>
@@ -195,16 +195,16 @@ These two endpoints define the query for the candidate pair.</p>
 
 <div class="text-base uppercase tracking-widest opacity-60 mb-2">Evidence → Aggregation → Pair Score</div>
 
-<div class="protocol-box protocol-compact">
-
-Connector instances → instance attention → channel representations → relation/channel fusion<sup>[3][4]</sup> → MLP pair decoder
-
+<div class="idea-card" style="height: auto">
+<h3>Local evidence channels</h3>
+<p><b>Citation connectors:</b> papers cited by the author and related to the candidate paper.<br/>
+<b>Coauthor connectors:</b> collaborators who cited the candidate paper.<br/>
+<b>Co-citing-author connectors:</b> similar authors who also cited the candidate paper.</p>
 </div>
 
-<div class="compare-row mt-3"><span>Citation evidence</span><span class="compare-score">shared paper connectors</span></div>
-<div class="compare-row"><span>Coauthor evidence</span><span class="compare-score">collaborators citing paper</span></div>
-<div class="compare-row"><span>Co-citing evidence</span><span class="compare-score">similar authors citing paper</span></div>
-<div class="compare-row"><span>Extra pair features</span><span class="compare-score">SEAL-style fusion<sup>[9]</sup></span></div>
+<div class="eval-note mt-3">
+Connector instances → <b>instance attention</b> → channel representations → <b>relation/channel fusion</b><sup>[3][4]</sup> → MLP pair decoder. SEAL-style pair features<sup>[9]</sup> are added as extra evidence.
+</div>
 
 <div class="eval-note mt-3">
 <b>Why this matters:</b> empty connector sets naturally give weak evidence, while informative connectors let the model condition on content and relation type instead of relying on a fixed heuristic score.
@@ -335,41 +335,33 @@ class: slide-innovation
 
 <div class="accent-bar text-base">
 
-**Final score** $=\ 0.5\,\mathrm{rank}(\text{linear}) + 0.5\,\mathrm{rank}(\text{GBDT})$ — a stable linear blend + learned non-linearity.
-
-</div>
-
-<div class="mt-3 protocol-box protocol-compact">
-
-**Linear anchor** (signals ①②③):<br/>
-$0.55\,(0.8\,s_{\mathrm{GNN}} + 0.2\,s_{\mathrm{Node2Vec}}) + 0.45\,s_{\mathrm{FusionPool}}$
+**Goal:** combine a stable linear ranking with a non-linear correction that adapts to each pair's connectivity.
 
 </div>
 
 <div class="mt-3 idea-card" style="height: auto">
-<h3>GBDT meta-learner — signal ④</h3>
-<p>A gradient-boosted tree model adds <b>pair-level features</b> on top of the ranking signals: content similarity (mean / max) + connectors (citation overlap, coauthor links, co-citing-author links, total links, <b>cold-start flag</b>).</p>
-<p class="mt-2"><b>Connectivity gating:</b> connected pair → trust the supervised GNN signal; cold-start (zero connectors) → trust content / structure similarity.</p>
+<h3>Linear anchor: signals ①②③</h3>
+<p>First average the strong supervised GNN ensemble, the Node2Vec MAX signal, and the Node2Vec-enhanced GNN pool into a stable ranking.</p>
+<p class="mt-2">$0.55\,(0.8\,s_{\mathrm{GNN}} + 0.2\,s_{\mathrm{Node2Vec}}) + 0.45\,s_{\mathrm{FusionPool}}$</p>
 </div>
 
 </div>
 
 <div>
 
-<div class="text-base uppercase tracking-widest opacity-60 mb-2">Why GBDT Helps</div>
+<div class="text-base uppercase tracking-widest opacity-60 mb-2">Non-linear Correction</div>
 
 <div class="idea-card" style="height: auto">
-<h3>Signal ④: connectivity-aware correction</h3>
-<p>The tree model learns when to trust each signal. If the candidate pair has strong graph connectors, it can rely more on the supervised GNN score; if the pair is weakly connected or cold-start, it shifts toward content and structural similarity.</p>
+<h3>Signal ④: pair-level gating</h3>
+<p>GBDT sees content similarity plus connector features: citation overlap, coauthor links, co-citing-author links, total connectivity, and a cold-start flag.</p>
+<p class="mt-2">It learns when to trust GNN rankings and when to shift toward content / structural similarity.</p>
 </div>
 
-<div class="mt-3 protocol-box protocol-compact">
-
-Final decision = rank-average of the stable linear anchor and the GBDT correction, then one calibrated threshold.
-
+<div class="eval-note mt-3">
+Final decision: rank-average the linear anchor and GBDT correction, then apply one calibrated threshold.
 </div>
 
-<div class="result-highlight result-compact mt-3">
+<div class="result-highlight result-compact mt-3 final-score-compact">
   <div class="big-score">0.96460</div>
   <div class="score-label">Final public macro-F1</div>
 </div>
