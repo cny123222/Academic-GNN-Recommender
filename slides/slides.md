@@ -196,7 +196,7 @@ class: slide-architecture
 
 # CNS-GNN Model Overview
 
-<img src="./public/cns_gnn_paircentric.png" class="method-figure arch-figure model-arch-figure mx-auto"/>
+<img src="./public/cns_gnn_paircentric.png" class="method-figure arch-figure model-arch-figure cns-gnn-figure mx-auto"/>
 
 <div class="arch-caption max-w-4xl mx-auto">
 Candidate pair → local connector instances → instance attention → relation/channel fusion → pair decoder
