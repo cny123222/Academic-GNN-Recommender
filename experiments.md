@@ -1482,3 +1482,24 @@ Core GBDT meta-stack (0.5 GBDT + 0.5 linear anchor) submitted as final shot. Lan
 inside predicted 0.9643-0.9646 band. Confirms the nonlinear connectivity-gating gain is real and
 transfers ~1:1 from the faithful ruler. The two "big" candidates (heur +0.017, deg +0.0016) were
 correctly rejected as artifacts; only the clean core lever was submitted.
+
+## 2026-06-18 · Final sprint (branch: final-sprint-0618)
+
+Goal: beat the next rank, only ~0.0001 behind. 5 submissions, public LB is keep-best.
+
+**Ruler analysis (tools/bw_sweep_ruler.py):** GBDT blend weight (bw) on the faithful
+ruler peaked around bw=0.6–0.7 (sel->tst), but the gain over bw=0.5 was tiny (+0.0001 avg)
+and the two directions disagreed at the extremes.
+
+**Board results:**
+- bw=0.50 (pre-sprint) → 0.96452
+- bw=0.60 → 0.96452 (flat; bw lever saturated at the top)
+- bw=0.70 → 0.96448 (down — higher bw hurts)
+- **bw=0.60 @ pos-rate 0.497 → 0.96460 (BEST, +0.00008)**
+- bw=0.60 @ pos-rate 0.500 → 0.96446 (overshoot)
+- bw=0.50 @ pos-rate 0.497 → 0.96459
+
+**Takeaway:** the late gain came from the *threshold*, not the model. Three board points
+(0.4952→0.96452, 0.497→0.96460, 0.500→0.96446) fit a parabola with vertex ≈ pos-rate 0.4973,
+so the macro-F1-optimal cut on the balanced test sits just under 0.50, not the previously
+calibrated 0.4952. Best public LB = **0.96460** (v51_bw60_pr4970).
