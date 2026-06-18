@@ -865,6 +865,12 @@
   padding: 0.25rem;
 }
 
+.slide-architecture .model-arch-figure {
+  max-height: calc(100vh - 9.5rem) !important;
+  max-width: 99% !important;
+  padding: 0.15rem;
+}
+
 .slide-architecture .arch-caption {
   flex-shrink: 0;
   font-size: 0.68rem !important;
@@ -873,6 +879,17 @@
   padding-bottom: 0.2rem;
   text-align: center;
   opacity: 0.6;
+}
+
+.ablation-figure {
+  display: block;
+  max-height: 56vh;
+  max-width: 96%;
+  object-fit: contain;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  box-shadow: 0 8px 28px rgba(30, 58, 95, 0.10);
+  background: #fff;
 }
 
 /* Repository slide */

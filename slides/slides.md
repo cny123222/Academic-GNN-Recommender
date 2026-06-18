@@ -116,10 +116,6 @@ class: slide-challenges
   </div>
 </div>
 
-<div class="eval-note mt-3">
-<b>Anti-leakage:</b> Message passing uses <b>train positives only</b> — val/test edges never enter the graph.
-</div>
-
 ---
 layout: default
 class: slide-fit
@@ -233,7 +229,7 @@ class: slide-architecture
 
 # CNS-GNN Model Overview
 
-<img src="./public/model_overview.png" class="method-figure arch-figure mx-auto"/>
+<img src="./public/model_overview.png" class="method-figure arch-figure model-arch-figure mx-auto"/>
 
 <div class="arch-caption max-w-3xl mx-auto">
 Heterogeneous graph → relation-aware encoder (mean-agg · relation transform · relation attention) → MLP pair decoder — <code>src/models/hgnn.py</code>
@@ -310,7 +306,7 @@ class: slide-innovation
 
 <div class="section-tag">08 · Final Fusion</div>
 
-# v51_gbdt_bw50
+# Final Meta-Fusion
 
 <div class="grid grid-cols-2 gap-6 mt-3">
 
@@ -414,38 +410,7 @@ class: slide-fit
 
 # Where the Gains Come From
 
-<div class="gain-waterfall mt-5" style="height: 240px; gap: 1.6rem">
-  <div class="waterfall-bar">
-    <div class="waterfall-delta">no GNN</div>
-    <div class="waterfall-fill" style="height: 26px"></div>
-    <div class="waterfall-value">~0.954</div>
-    <div class="waterfall-label">Heuristics only</div>
-  </div>
-  <div class="waterfall-bar">
-    <div class="waterfall-delta">+0.007</div>
-    <div class="waterfall-fill" style="height: 123px"></div>
-    <div class="waterfall-value">0.9614</div>
-    <div class="waterfall-label">+ CNS-GNN</div>
-  </div>
-  <div class="waterfall-bar">
-    <div class="waterfall-delta">+0.0006</div>
-    <div class="waterfall-fill" style="height: 131px"></div>
-    <div class="waterfall-value">0.962</div>
-    <div class="waterfall-label">+ Multi-config pool</div>
-  </div>
-  <div class="waterfall-bar">
-    <div class="waterfall-delta">+0.002</div>
-    <div class="waterfall-fill waterfall-fill-gold" style="height: 159px"></div>
-    <div class="waterfall-value">0.96416</div>
-    <div class="waterfall-label">+ Node2Vec MAX-axis</div>
-  </div>
-  <div class="waterfall-bar">
-    <div class="waterfall-delta">+0.0004</div>
-    <div class="waterfall-fill waterfall-fill-gold" style="height: 164px"></div>
-    <div class="waterfall-value">0.96452</div>
-    <div class="waterfall-label">+ GBDT gating</div>
-  </div>
-</div>
+<img src="./public/ablation_gains.png" class="ablation-figure mx-auto mt-3"/>
 
 <div class="eval-note mt-4">
 Public-LB macro-F1 (zoomed axis). The biggest single lift is <b>heuristics → CNS-GNN (+0.007)</b>; on top, the <b>decorrelated</b> Node2Vec MAX-axis is the largest late-stage transferable gain and GBDT connectivity gating adds the final increment — each a real signal, not threshold tuning.
