@@ -180,7 +180,7 @@ class: slide-innovation
 
 <div class="accent-bar text-base">
 
-<b>Encoder:</b> L-layer <code>HeteroMeanConv</code> with <b>relation-level attention</b> — mean-aggregate per edge type, then softmax-weight relations (down-weight noisy coauthor, up-weight citations).
+<b>Encoder:</b> L-layer <code>HeteroMeanConv</code> — mean-aggregate per edge type, a <b>per-relation transform</b><sup>[4]</sup> on each, then <b>relation-level attention</b><sup>[3]</sup> (down-weight noisy coauthor, up-weight citations). Pair scoring follows <b>meta-path instance</b> aggregation<sup>[1][2]</sup>.
 
 </div>
 
@@ -201,7 +201,7 @@ class: slide-innovation
 
 <div class="compare-row mt-3"><span>Loss</span><span class="compare-score">BCE + hard negs</span></div>
 <div class="compare-row"><span>Optimizer</span><span class="compare-score">Adam + cosine LR</span></div>
-<div class="compare-row"><span>Optional</span><span class="compare-score">SEAL residual blend</span></div>
+<div class="compare-row"><span>Optional</span><span class="compare-score">SEAL<sup>[9]</sup> residual blend</span></div>
 <div class="compare-row"><span>JK</span><span class="compare-score">shallow + deep</span></div>
 
 <div class="eval-note mt-3">
@@ -211,6 +211,8 @@ class: slide-innovation
 </div>
 
 </div>
+
+<div class="text-xs opacity-50 mt-3">[1] MAGNN · [2] Paths2Pair · [3] HGT · [4] R-HGNN · [9] SEAL</div>
 
 ---
 layout: default
@@ -264,7 +266,7 @@ class: slide-innovation
 <div>
 
 <div class="accent-bar text-base">
-<b>Unsupervised</b> Node2Vec / DeepWalk on the <b>citation graph</b> — random-walk embeddings capture topology the supervised GNN never optimizes for directly. We use them <b>two ways</b>.
+<b>Unsupervised</b> Node2Vec / DeepWalk<sup>[8]</sup> on the <b>citation graph</b> — random-walk embeddings capture topology the supervised GNN never optimizes for directly. We use them <b>two ways</b>.
 </div>
 
 <div class="mt-4 idea-card" style="height: auto">
@@ -280,7 +282,7 @@ class: slide-innovation
 <div class="idea-card" style="height: auto">
 <div class="idea-num">③</div>
 <h3>Feature-fusion pool</h3>
-<p>The same embeddings <b>injected into the GNN as node features</b>, retrained as 3 members (<b>crossview / meta / dropout-view</b>). Their rank-mean is a second, <b>model-level</b> Node2Vec signal that complements the base.</p>
+<p>The same embeddings <b>injected into the GNN as node features</b>, retrained as 3 self-supervised members — <b>crossview</b><sup>[6]</sup> / <b>meta</b><sup>[7]</sup> / <b>dropout-view</b><sup>[5]</sup>. Their rank-mean is a second, <b>model-level</b> Node2Vec signal that complements the base.</p>
 </div>
 
 <div class="eval-note mt-3">
@@ -290,6 +292,8 @@ class: slide-innovation
 </div>
 
 </div>
+
+<div class="text-xs opacity-50 mt-3">[5] SGL · [6] HeCo · [7] HGCL · [8] node2vec / DeepWalk</div>
 
 ---
 layout: default
@@ -436,11 +440,43 @@ Public-LB macro-F1 (zoomed axis). The biggest single lift is <b>heuristics → C
 </div>
 
 ---
+layout: default
+class: slide-fit
+---
+
+<div class="section-tag">11 · References</div>
+
+# Models We Build On
+
+<div class="grid grid-cols-2 gap-x-8 gap-y-1 mt-3 text-sm leading-snug">
+
+<div>
+<p><b>[1]</b> Fu et al. <i>MAGNN: Metapath Aggregated GNN.</i> WWW 2020.</p>
+<p><b>[2]</b> <i>Paths2Pair</i> — pair-level path-instance prediction.</p>
+<p><b>[3]</b> Hu et al. <i>Heterogeneous Graph Transformer (HGT).</i> WWW 2020.</p>
+<p><b>[4]</b> <i>R-HGNN</i> — HG representation learning with relation awareness.</p>
+<p><b>[5]</b> Wu et al. <i>Self-supervised Graph Learning (SGL).</i> arXiv:2010.10783.</p>
+</div>
+
+<div>
+<p><b>[6]</b> Wang et al. <i>HeCo: Self-supervised HGNN with co-contrastive learning.</i> KDD 2021.</p>
+<p><b>[7]</b> <i>HGCL</i> — Heterogeneous Graph Contrastive Learning.</p>
+<p><b>[8]</b> Grover &amp; Leskovec. <i>node2vec.</i> KDD 2016 · Perozzi et al. <i>DeepWalk.</i> KDD 2014.</p>
+<p><b>[9]</b> Zhang &amp; Chen. <i>Link Prediction with GNNs (SEAL).</i> NeurIPS 2018.</p>
+</div>
+
+</div>
+
+<div class="eval-note mt-4">
+Our final system stands on <b>MAGNN / Paths2Pair</b> (instance aggregation) + <b>HGT / R-HGNN</b> (relation attention &amp; transform), a <b>SGL / HeCo / HGCL</b> self-supervised fusion pool, a <b>node2vec</b> decorrelated signal, <b>SEAL</b>-style feature-fusion decoding, and <b>GBDT</b> connectivity gating.
+</div>
+
+---
 layout: center
 class: closing-slide text-center
 ---
 
-<div class="section-tag" style="color: #c9a227">11 · Conclusion</div>
+<div class="section-tag" style="color: #c9a227">12 · Conclusion</div>
 
 # Takeaways
 
