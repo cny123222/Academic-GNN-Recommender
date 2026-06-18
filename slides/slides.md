@@ -225,7 +225,30 @@ class: slide-architecture
 
 <div class="arch-slide-wrap">
 
-<div class="section-tag">05 · Architecture</div>
+<div class="section-tag">05 · Standard GNN</div>
+
+# Common GNN Link Prediction
+
+<img src="./public/model_overview.png" class="method-figure arch-figure model-arch-figure mx-auto"/>
+
+<div class="arch-caption max-w-4xl mx-auto">
+Standard approach: first propagate messages over the whole author-paper graph, then use the final author and paper embeddings for link prediction<sup>[9]</sup>.
+</div>
+
+<div class="paper-footer">
+[9] Zhang &amp; Chen, “Link Prediction Based on Graph Neural Networks,” NeurIPS 2018.
+</div>
+
+</div>
+
+---
+layout: default
+class: slide-architecture
+---
+
+<div class="arch-slide-wrap">
+
+<div class="section-tag">06 · CNS-GNN Architecture</div>
 
 # CNS-GNN Model Overview
 
@@ -244,14 +267,18 @@ class: slide-architecture
 
 <div class="arch-slide-wrap">
 
-<div class="section-tag">06 · System Overview</div>
+<div class="section-tag">07 · System Overview</div>
 
 # Four Complementary Signals → One Decision
 
-<img src="./public/system_overview.png" class="method-figure arch-figure mx-auto"/>
+<img src="./public/system_overview.png" class="method-figure arch-figure system-overview-figure mx-auto"/>
 
 <div class="arch-caption max-w-4xl mx-auto">
-<b>①</b> CNS-GNN ensemble · <b>②</b> Node2Vec MAX similarity · <b>③</b> Node2Vec-enhanced GNN ensemble · <b>④</b> pair-level similarity &amp; connectivity — fused by a <b>connectivity-aware GBDT</b> meta-stacker → Public LB <b>0.96460</b>
+<b>①</b> CNS-GNN ensemble<sup>[1][2][3][4]</sup> · <b>②</b> Node2Vec MAX similarity<sup>[8]</sup> · <b>③</b> Node2Vec-enhanced self-supervised GNN pool<sup>[5][6][7]</sup> · <b>④</b> pair-level similarity &amp; connectivity — fused by a <b>connectivity-aware GBDT</b> meta-stacker → Public LB <b>0.96460</b>
+</div>
+
+<div class="paper-footer">
+[1] Fu et al., “MAGNN,” WWW 2020. [2] Hang et al., “Paths2Pair,” KDD 2024. [3] Hu et al., “Heterogeneous Graph Transformer,” WWW 2020. [4] Zhu et al., “Relation Structure-Aware Heterogeneous Graph Neural Network,” ICDM 2019. [5] Wu et al., “Self-supervised Graph Learning for Recommendation,” SIGIR 2021. [6] Wang et al., “HeCo,” KDD 2021. [7] Chen et al., “HGCL,” WSDM 2023. [8] Grover &amp; Leskovec, “node2vec,” KDD 2016; Perozzi et al., “DeepWalk,” KDD 2014.
 </div>
 
 </div>
@@ -261,7 +288,7 @@ layout: default
 class: slide-innovation
 ---
 
-<div class="section-tag">07 · Signals ② &amp; ③ · Node2Vec</div>
+<div class="section-tag">08 · Signals ② &amp; ③ · Node2Vec</div>
 
 # Two Decorrelated Node2Vec Signals
 
@@ -306,7 +333,7 @@ layout: default
 class: slide-innovation
 ---
 
-<div class="section-tag">08 · Final Fusion</div>
+<div class="section-tag">09 · Final Fusion</div>
 
 # Final Meta-Fusion
 
@@ -356,7 +383,7 @@ layout: default
 class: slide-fit
 ---
 
-<div class="section-tag">09 · Key Innovations</div>
+<div class="section-tag">10 · Key Innovations</div>
 
 # What Makes This Work
 
@@ -387,7 +414,7 @@ layout: default
 class: slide-fit
 ---
 
-<div class="section-tag">10 · Ablation</div>
+<div class="section-tag">11 · Ablation</div>
 
 # Where the Gains Come From
 
@@ -402,7 +429,7 @@ layout: default
 class: slide-fit
 ---
 
-<div class="section-tag" style="color: #c9a227">11 · Conclusion</div>
+<div class="section-tag" style="color: #c9a227">12 · Conclusion</div>
 
 # Takeaways
 
