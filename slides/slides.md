@@ -138,11 +138,14 @@ A <b>pure graph-heuristic ensemble</b> — <b>no learning, no embeddings</b>. Fo
 </div>
 
 <div class="mt-4 idea-card" style="height: auto">
+
 <h3>Scoring pipeline</h3>
-<p><b>1.</b> Take author <i>a</i>'s cited-paper set <code>C(a)</code>.<br/>
-<b>2.</b> Score candidate <i>p</i> by graph similarity to <code>C(a)</code> (heuristics →).<br/>
-<b>3.</b> Linearly blend, then <b>per-author &amp; global min-max</b> normalize.<br/>
-<b>4.</b> Cut at the <b>macro-F1-optimal threshold</b>.</p>
+
+**1.** Take author $a$'s cited-paper set $C(a)$.<br/>
+**2.** Score candidate $p$ by graph similarity to $C(a)$ (heuristics →).<br/>
+**3.** Linearly blend, then **per-author & global min-max** normalize.<br/>
+**4.** Cut at the **macro-F1-optimal threshold**.
+
 </div>
 
 </div>
@@ -150,11 +153,14 @@ A <b>pure graph-heuristic ensemble</b> — <b>no learning, no embeddings</b>. Fo
 <div>
 
 <div class="idea-card" style="height: auto">
+
 <h3>Heuristics used</h3>
-<p><b>Common Neighbors / Jaccard</b> — <code>|Γ(p) ∩ C(a)|</code> (÷ union): shared citation neighborhood.<br/>
-<b>Adamic–Adar</b> — <code>Σ 1 / log deg(c)</code>: rare shared neighbors weigh more.<br/>
-<b>Resource Allocation</b> — <code>Σ 1 / deg(c)</code>: stronger hub penalty.<br/>
-<b>Meta-path counts</b> — <code>a→ref→p′→cite→p</code> path counts (AA / RA / co-citation variants).</p>
+
+**Common Neighbors / Jaccard** — $|\,\Gamma(p)\cap C(a)\,|$ (÷ union): shared citation neighborhood.<br/>
+**Adamic–Adar** — $\sum 1/\log\deg(c)$: rare shared neighbors weigh more.<br/>
+**Resource Allocation** — $\sum 1/\deg(c)$: stronger hub penalty.<br/>
+**Meta-path counts** — $a\!\to\!\text{ref}\!\to\!p'\!\to\!\text{cite}\!\to\!p$ path counts (AA / RA / co-citation variants).
+
 </div>
 
 <div class="eval-note mt-3">
@@ -196,7 +202,9 @@ class: slide-innovation
 <div class="text-base uppercase tracking-widest opacity-60 mb-2">Decoder (train = val = test)</div>
 
 <div class="protocol-box protocol-compact">
-<code>[h_a, h_p, h_a⊙h_p, |h_a−h_p|] → MLP → logit</code>
+
+$[\,h_a,\; h_p,\; h_a \odot h_p,\; |h_a - h_p|\,]\ \to\ \text{MLP}\ \to\ \text{logit}$
+
 </div>
 
 <div class="compare-row mt-3"><span>Loss</span><span class="compare-score">BCE + hard negs</span></div>
@@ -309,12 +317,16 @@ class: slide-innovation
 <div>
 
 <div class="accent-bar text-base">
-<b>Final score</b> = <code>0.5·rank(linear anchor) + 0.5·rank(GBDT)</code> — a stable linear blend + learned non-linearity.
+
+**Final score** $=\ 0.5\,\mathrm{rank}(\text{linear}) + 0.5\,\mathrm{rank}(\text{GBDT})$ — a stable linear blend + learned non-linearity.
+
 </div>
 
 <div class="mt-3 protocol-box protocol-compact">
-<b>Linear anchor</b> (signals ①②③, v50 = 0.96416):<br/>
-<code>0.55·(0.8·base + 0.2·n2v_max) + 0.45·pool</code>
+
+**Linear anchor** (signals ①②③, v50 = 0.96416):<br/>
+$0.55\,(0.8\,\text{base} + 0.2\,\text{n2v}_{\max}) + 0.45\,\text{pool}$
+
 </div>
 
 <div class="mt-3 idea-card" style="height: auto">
