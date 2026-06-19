@@ -646,6 +646,9 @@ def main():
     ap.add_argument("--k-overlap", type=int, default=None,
                     help="override the citation-connector cap K (default 24); a different data view "
                          "for pool diversity (smaller K = only the most informative connectors)")
+    ap.add_argument("--split-seed", type=int, default=0,
+                    help="seed for the per-author three-way split and held-out eval negatives "
+                         "(for split-seed stability studies; default 0 matches the main table)")
     ap.add_argument("--neg-seed", type=int, default=None,
                     help="separate RNG seed for the TRAINING negatives only (bagging member for the "
                          "diverse pool); select/test negatives are untouched so dumps stay comparable")
@@ -700,7 +703,7 @@ def main():
         print(f"COLD-RULER: cold_papers={len(cold_papers)} cold_pos={len(cold_pos)} "
               f"citation {len(cit)}->{int(keep.sum())}", flush=True)
     else:
-        train_pos, sel_pos, tst_pos = three_way_split(raw, seed=0)
+        train_pos, sel_pos, tst_pos = three_way_split(raw, seed=args.split_seed)
     print(f"train={len(train_pos)} select={len(sel_pos)} test={len(tst_pos)} device={device}", flush=True)
 
     # ---- graph adjacency from TRAIN positives only (no leak) ----
@@ -821,7 +824,7 @@ def main():
         outdeg[k] = len(v)
     outdeg_dev = torch.tensor(outdeg, dtype=torch.float, device=device)
 
-    sampler = NegativeSampler(raw, raw.train_refs, seed=cfg.seed)
+    sampler = NegativeSampler(raw, raw.train_refs, seed=args.split_seed)
     sel_neg = sampler.sample_random(sel_pos[:, 0]); tst_neg = sampler.sample_random(tst_pos[:, 0])
     if args.neg_seed is not None:                       # bagging: resample TRAINING negatives only
         sampler = NegativeSampler(raw, raw.train_refs, seed=args.neg_seed)

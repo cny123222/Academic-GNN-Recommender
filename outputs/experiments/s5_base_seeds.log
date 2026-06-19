@@ -1,0 +1,35 @@
+=== S5 base encoder split-seed 1 ===
+train=545837 select=68292 test=68292 device=cuda:0
+overlap precompute 6.0s  tr_nonempty=0.255
+coauthor precompute 4.4s tr_nonempty=0.194
+cociteauthor precompute 248.3s tr_nonempty=0.500
+structural blend: TEST_mF1=0.9387 auc=0.9706
+  seed 0: select_mF1=0.9477 TEST_mF1=0.9453 test_auc=0.9870
+  seed 1: select_mF1=0.9476 TEST_mF1=0.9456 test_auc=0.9871
+  seed 2: select_mF1=0.9478 TEST_mF1=0.9459 test_auc=0.9873
+dumped scores -> logs/d13_pure_hold_s1.npz
+
+--- ENSEMBLE(3) aggregation comparison ---
+  agg=mean  TEST_mF1=0.9466 test_auc=0.9876
+  agg=rank  TEST_mF1=0.9466 test_auc=0.9876
+  agg=logit TEST_mF1=0.9466 test_auc=0.9876
+BEST agg=logit select-tuned_mF1=0.9466 oracle_mF1=0.9467
+score sharpness (mean-agg): frac in [0.4,0.6]=0.022 (blend=0.001)
+=== S5 base encoder split-seed 2 ===
+train=545837 select=68292 test=68292 device=cuda:0
+overlap precompute 6.2s  tr_nonempty=0.255
+coauthor precompute 4.5s tr_nonempty=0.194
+cociteauthor precompute 250.0s tr_nonempty=0.500
+structural blend: TEST_mF1=0.9386 auc=0.9708
+  seed 0: select_mF1=0.9462 TEST_mF1=0.9474 test_auc=0.9874
+  seed 1: select_mF1=0.9462 TEST_mF1=0.9472 test_auc=0.9876
+  seed 2: select_mF1=0.9463 TEST_mF1=0.9475 test_auc=0.9874
+dumped scores -> logs/d13_pure_hold_s2.npz
+
+--- ENSEMBLE(3) aggregation comparison ---
+  agg=mean  TEST_mF1=0.9481 test_auc=0.9879
+  agg=rank  TEST_mF1=0.9481 test_auc=0.9879
+  agg=logit TEST_mF1=0.9482 test_auc=0.9879
+BEST agg=logit select-tuned_mF1=0.9482 oracle_mF1=0.9482
+score sharpness (mean-agg): frac in [0.4,0.6]=0.021 (blend=0.001)
+=== S5 DONE ===
