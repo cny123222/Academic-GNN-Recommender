@@ -15,11 +15,11 @@
 
 \author{Nuoyan Chen}
 \affiliation{%
-  \institution{Course Project}
+  \institution{Shanghai Jiao Tong University}
   \country{}}
 \author{Shijie Chen}
 \affiliation{%
-  \institution{Course Project}
+  \institution{Shanghai Jiao Tong University}
   \country{}}
 
 \begin{abstract}
@@ -40,7 +40,7 @@ Concretely, our system fuses four complementary paths: an ensemble of pair-centr
 
 \begin{figure*}[t]
   \centering
-  \includegraphics[width=\textwidth]{figures/system_overview.png}
+  \includegraphics[width=0.94\textwidth]{figures/system_overview.png}
   \Description{A high-level system diagram with four recommendation signal paths feeding into a connectivity-aware gradient-boosted meta-stacker.}
   \caption{Overview of the final recommendation system. Four complementary score paths are rank-normalized and fused: a pair-centric graph neural network ensemble, a network-embedding similarity axis, a feature-fusion graph neural network pool, and pair-level connectivity and content features. A gradient-boosted meta-stacker learns nonlinear, connectivity-aware gating among the paths.}
   \label{fig:system}
@@ -73,7 +73,7 @@ Our central learned model is a pair-centric heterogeneous graph neural network. 
 
 \begin{figure*}[t]
   \centering
-  \includegraphics[width=\textwidth]{figures/cns_gnn_paircentric.png}
+  \includegraphics[width=0.94\textwidth]{figures/cns_gnn_paircentric.png}
   \Description{A three-panel schematic: the candidate author-paper pair with citation, coauthor, and co-citing-author connectors; per-channel instance attention and relation fusion; and an MLP pair decoder producing a recommendation score.}
   \caption{The pair-centric heterogeneous encoder. Left: for a candidate author--paper pair, three connector channels (citation, coauthor, co-citing-author) gather the local evidence that links the pair. Middle: each channel aggregates its connector instances with query-conditioned attention, and the channel representations are merged by relation attention. Right: an MLP decoder combines the endpoint representations, the fused connector evidence, and pair-level features into the recommendation score.}
   \label{fig:encoder}
@@ -125,7 +125,7 @@ Three observations stand out. First, the structural foundation of Eq.~\eqref{eq:
 
 \begin{figure}[t]
   \centering
-  \includegraphics[width=\columnwidth]{figures/results_main.png}
+  \includegraphics[width=0.92\columnwidth]{figures/results_main.png}
   \Description{Bar chart of held-out Macro-F1 for external baselines and our system stages, increasing from left to right.}
   \caption{Held-out Macro-F1 ladder. External and structural baselines (grey) are surpassed by our pair-centric encoder (M1) and the full meta-stacked system (M4). The dashed line marks the training-free structural foundation.}
   \label{fig:main}
@@ -145,7 +145,7 @@ Figure~\ref{fig:importance} confirms how the stacker exploits this structure. A 
 
 \begin{figure}[t]
   \centering
-  \includegraphics[width=\columnwidth]{figures/analysis_regime.png}
+  \includegraphics[width=0.92\columnwidth]{figures/analysis_regime.png}
   \Description{Line plot of within-bin Macro-F1 against connector count, peaking at intermediate connectivity and decreasing at both extremes.}
   \caption{Within-regime held-out Macro-F1 as a function of local connectivity. Performance peaks at intermediate connector counts and degrades for both disconnected and densely connected pairs, motivating connectivity-aware fusion.}
   \label{fig:regime}
@@ -153,7 +153,7 @@ Figure~\ref{fig:importance} confirms how the stacker exploits this structure. A 
 
 \begin{figure}[t]
   \centering
-  \includegraphics[width=\columnwidth]{figures/ablation_importance.png}
+  \includegraphics[width=0.92\columnwidth]{figures/ablation_importance.png}
   \Description{Horizontal bar chart of permutation importance, dominated by the encoder base, then embedding and pool signals.}
   \caption{GBDT permutation importance (AUC drop) of the fused signal paths on the held-out test partition. The encoder base dominates, followed by the embedding axis and the self-supervised pool.}
   \label{fig:importance}
@@ -164,7 +164,7 @@ Finally, we verify that the system is robust to its principal hyperparameters. F
 
 \begin{figure*}[t]
   \centering
-  \includegraphics[width=0.82\textwidth]{figures/sensitivity.png}
+  \includegraphics[width=0.74\textwidth]{figures/sensitivity.png}
   \Description{Two line plots: held-out Macro-F1 against threshold offset, peaked at zero; and against blend weight, nearly flat with a shallow maximum.}
   \caption{Sensitivity of the held-out Macro-F1. (a) Performance is smooth and symmetric around the selected threshold. (b) The score is robust to the linear-to-GBDT blend weight, with a shallow optimum.}
   \label{fig:sensitivity}
@@ -175,7 +175,7 @@ Because public submissions are limited, the system is primarily developed agains
 
 \begin{figure}[t]
   \centering
-  \includegraphics[width=0.82\columnwidth]{figures/analysis_alignment.png}
+  \includegraphics[width=0.76\columnwidth]{figures/analysis_alignment.png}
   \Description{Scatter plot of local held-out Macro-F1 against public leaderboard Macro-F1 for submitted milestones, lying close to a straight line.}
   \caption{Local held-out Macro-F1 versus public leaderboard Macro-F1 across submitted milestones. The strong linear relationship ($r=0.99$) confirms that the held-out validation estimate reliably predicts leaderboard movement.}
   \label{fig:align}
