@@ -109,7 +109,7 @@ Configurations / 配置:
 | B-TA | TA starter (`HeteroRecommender`) | `tools/eval_ta_baseline.py`; DONE: 3-seed macro-F1 0.8496 |
 | B-LGCN | LightGCN (`src/models/lightgcn.py`) | `tools/eval_baselines.py --model lightgcn`; DONE: 3-seed macro-F1 0.7328 |
 | B-HGNN | Heterogeneous GNN (`src/models/hgnn.py`) | `tools/eval_baselines.py --model hgnn`; DONE: 3-seed macro-F1 0.9007 |
-| B-MAGNN | MAGNN (`src/models/magnn.py`) | available via `tools/eval_fusion_holdout.py` (fusion variant; pure MAGNN needs a wrapper) |
+| B-MAGNN | MAGNN (`src/models/magnn.py`) | `tools/eval_baselines.py --model magnn`; DONE: 3-seed macro-F1 0.9237 |
 
 Parameters (TA) / 参数（TA）: author Embedding dim 512, hidden 64, out 10, Adam
 lr 0.01, wd 1e-5, 60 epochs, batch 32768, margin loss `(1-pos+neg)_+`.

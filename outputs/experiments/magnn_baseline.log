@@ -1,0 +1,7 @@
+[magnn] train=545837 select=136584 test=136584 | device=cuda
+  seed 0: mF1=0.9190(best 0.9193)  F1=0.9205  acc=0.9190  P=0.9041  R=0.9375  AUC=0.9729  PR-AUC=0.9690  (20.1s)
+  seed 1: mF1=0.9209(best 0.9211)  F1=0.9218  acc=0.9209  P=0.9118  R=0.9321  AUC=0.9740  PR-AUC=0.9702  (19.6s)
+  seed 2: mF1=0.9218(best 0.9221)  F1=0.9223  acc=0.9218  P=0.9165  R=0.9281  AUC=0.9741  PR-AUC=0.9698  (19.5s)
+
+magnn ENSEMBLE(3): mF1=0.9237(best 0.9241)  F1=0.9242  acc=0.9237  P=0.9187  R=0.9296  AUC=0.9758  PR-AUC=0.9728
+dumped -> logs/magnn_baseline.npz

@@ -27,6 +27,7 @@ from src.data import load_raw, build_hetero_data  # noqa: E402
 from src.splits import NegativeSampler  # noqa: E402
 from src.models.lightgcn import LightGCN, build_norm_adj  # noqa: E402
 from src.models.hgnn import HeteroRecommender  # noqa: E402
+from src.models.magnn import MetapathGNN  # noqa: E402
 from tools.eval_fusion_holdout import three_way_split, _author_feat_init  # noqa: E402
 from tools.run_experiments import report_full, fmt_metrics  # noqa: E402
 
@@ -36,6 +37,7 @@ DEV = "cuda" if torch.cuda.is_available() else "cpu"
 DEFAULTS = {
     "lightgcn": {"epochs": 100, "lr": 1e-3, "wd": 1e-4},
     "hgnn": {"epochs": 400, "lr": 2e-3, "wd": 1e-4},
+    "magnn": {"epochs": 400, "lr": 2e-3, "wd": 1e-4},
 }
 
 
@@ -84,7 +86,11 @@ def run_lightgcn(raw, train_pos, sel_pairs, tst_pairs, sel_y, tst_y, args):
     return sel_scores, tst_scores
 
 
-def run_hgnn(raw, train_pos, sel_pairs, tst_pairs, sel_y, tst_y, args):
+def _run_feature_gnn(make_model, raw, train_pos, sel_pairs, tst_pairs, sel_y, tst_y, args):
+    """Shared BCE trainer for feature-based heterogeneous GNNs (HGNN / MAGNN).
+
+    ``make_model(data, base_feat)`` returns a model whose ``encode(data)`` and
+    ``score(z, edge)`` follow the project convention (extra_feat_dim=0)."""
     data = build_hetero_data(raw, ref_edges=train_pos, device=DEV)
     base_feat = _author_feat_init(raw, train_pos).to(DEV)
     sampler = NegativeSampler(raw, raw.train_refs, seed=args.split_seed)
@@ -97,11 +103,7 @@ def run_hgnn(raw, train_pos, sel_pairs, tst_pairs, sel_y, tst_y, args):
     sel_scores, tst_scores = [], []
     for sd in args.ens_seeds:
         config.set_seed(sd)
-        model = HeteroRecommender(
-            data.metadata(), raw.num_authors, raw.num_papers, paper_in_dim=raw.feat_dim,
-            hidden_dim=args.dim, out_dim=args.dim, author_in_dim=256, num_layers=2,
-            dropout=0.2, use_attention=True, author_feat_init=base_feat, extra_feat_dim=0,
-        ).to(DEV)
+        model = make_model(data, base_feat).to(DEV)
         opt = torch.optim.Adam(model.parameters(), lr=args.lr, weight_decay=args.wd)
         sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=args.epochs)
         tr_neg = sampler.sample_random(anchors)
@@ -127,9 +129,28 @@ def run_hgnn(raw, train_pos, sel_pairs, tst_pairs, sel_y, tst_y, args):
     return sel_scores, tst_scores
 
 
+def run_hgnn(raw, train_pos, sel_pairs, tst_pairs, sel_y, tst_y, args):
+    def make(data, base_feat):
+        return HeteroRecommender(
+            data.metadata(), raw.num_authors, raw.num_papers, paper_in_dim=raw.feat_dim,
+            hidden_dim=args.dim, out_dim=args.dim, author_in_dim=256, num_layers=2,
+            dropout=0.2, use_attention=True, author_feat_init=base_feat, extra_feat_dim=0)
+    return _run_feature_gnn(make, raw, train_pos, sel_pairs, tst_pairs, sel_y, tst_y, args)
+
+
+def run_magnn(raw, train_pos, sel_pairs, tst_pairs, sel_y, tst_y, args):
+    def make(data, base_feat):
+        return MetapathGNN(
+            num_authors=raw.num_authors, num_papers=raw.num_papers, paper_in_dim=raw.feat_dim,
+            hidden=args.dim, out_dim=args.dim, author_in_dim=256, cite_hops=2, heads=4,
+            dropout=0.2, use_degree=True, use_coauthor=True, l2_normalize=True,
+            author_feat_init=base_feat, extra_feat_dim=0)
+    return _run_feature_gnn(make, raw, train_pos, sel_pairs, tst_pairs, sel_y, tst_y, args)
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--model", default="lightgcn", choices=["lightgcn", "hgnn"])
+    ap.add_argument("--model", default="lightgcn", choices=["lightgcn", "hgnn", "magnn"])
     ap.add_argument("--epochs", type=int, default=None)
     ap.add_argument("--lr", type=float, default=None)
     ap.add_argument("--wd", type=float, default=None)
@@ -161,6 +182,8 @@ def main():
         sel_scores, tst_scores = run_lightgcn(raw, train_pos, sel_pairs, tst_pairs, sel_y, tst_y, args)
     elif args.model == "hgnn":
         sel_scores, tst_scores = run_hgnn(raw, train_pos, sel_pairs, tst_pairs, sel_y, tst_y, args)
+    elif args.model == "magnn":
+        sel_scores, tst_scores = run_magnn(raw, train_pos, sel_pairs, tst_pairs, sel_y, tst_y, args)
 
     sel_ens = np.mean(sel_scores, axis=0); tst_ens = np.mean(tst_scores, axis=0)
     m = report_full(sel_y, tst_y, sel_ens, tst_ens)
