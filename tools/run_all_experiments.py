@@ -64,10 +64,9 @@ def main_table(ctx, log):
         fitted = {n: BASELINES[n]().fit(raw, tp) for n in feats}
         sel_s = sum(w[n] * R.rk(np.asarray(fitted[n].score(ctx["sel_pairs"]), float)) for n in feats)
         tst_s = sum(w[n] * R.rk(np.asarray(fitted[n].score(ctx["tst_pairs"]), float)) for n in feats)
-        m_thr, m_best, auc, _ = R.report_mf1(ctx["sel_y"], ctx["tst_y"], sel_s, tst_s)
-        log(f"M0 structural baseline : select-thr={m_thr:.4f}  best-thr={m_best:.4f}  AUC={auc:.4f}")
-        rows.append({"id": "M0", "name": "structural baseline", "mf1_select_thr": m_thr,
-                     "mf1_best": m_best, "auc": auc})
+        m = R.report_full(ctx["sel_y"], ctx["tst_y"], sel_s, tst_s)
+        log(f"M0 {'structural baseline':<26}: " + R.fmt_metrics(m))
+        rows.append({"id": "M0", "name": "structural baseline", **m})
     except Exception:
         log(f"!! M0 FAILED:\n{traceback.format_exc()}")
 
@@ -79,10 +78,9 @@ def main_table(ctx, log):
     ]
     for mid, name, en, fusion, bw in plan:
         ss, ts, _ = R.final_score(en, ctx["cols_s"], ctx["cols_t"], ctx["sel_y"], fusion, bw)
-        m_thr, m_best, auc, _ = R.report_mf1(ctx["sel_y"], ctx["tst_y"], ss, ts)
-        log(f"{mid} {name:<26}: select-thr={m_thr:.4f}  best-thr={m_best:.4f}  AUC={auc:.4f}")
-        rows.append({"id": mid, "name": name, "fusion": fusion,
-                     "mf1_select_thr": m_thr, "mf1_best": m_best, "auc": auc})
+        m = R.report_full(ctx["sel_y"], ctx["tst_y"], ss, ts)
+        log(f"{mid} {name:<26}: " + R.fmt_metrics(m))
+        rows.append({"id": mid, "name": name, "fusion": fusion, **m})
     return {"experiment": "main_table", "rows": rows}
 
 
@@ -92,9 +90,9 @@ def a2_fusion(ctx, log):
     allon = {n: True for n in R.SIGNAL_ORDER}
     for fusion in ("linear", "gbdt", "blend"):
         ss, ts, _ = R.final_score(allon, ctx["cols_s"], ctx["cols_t"], ctx["sel_y"], fusion, 0.5)
-        m_thr, m_best, auc, _ = R.report_mf1(ctx["sel_y"], ctx["tst_y"], ss, ts)
-        log(f"  {fusion:<8} select-thr={m_thr:.4f}  best-thr={m_best:.4f}  AUC={auc:.4f}")
-        rows.append({"fusion": fusion, "mf1_select_thr": m_thr, "mf1_best": m_best, "auc": auc})
+        m = R.report_full(ctx["sel_y"], ctx["tst_y"], ss, ts)
+        log(f"  {fusion:<8} " + R.fmt_metrics(m))
+        rows.append({"fusion": fusion, **m})
     return {"experiment": "a2_fusion", "rows": rows}
 
 

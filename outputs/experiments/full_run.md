@@ -13,12 +13,12 @@ context ready: select=136584 test=136584 pairs
 ########## main_table ##########
 
 === 1. MAIN TABLE (held-out test Macro-F1) ===
-M0 structural baseline : select-thr=0.8667  best-thr=0.9190  AUC=0.9579
-M1 GNN base only             : select-thr=0.9530  best-thr=0.9534  AUC=0.9899
-M2 + SSL pool                : select-thr=0.9546  best-thr=0.9548  AUC=0.9907
-M3 linear anchor (+n2v MAX)  : select-thr=0.9555  best-thr=0.9556  AUC=0.9912
-M4 full meta-stack (blend)   : select-thr=0.9568  best-thr=0.9568  AUC=0.9918
--- main_table done in 29.6s
+M0 structural baseline       : mF1=0.8667(best 0.9190)  F1=0.8763  acc=0.8674  P=0.8211  R=0.9396  AUC=0.9579  PR-AUC=0.9683
+M1 GNN base only             : mF1=0.9530(best 0.9534)  F1=0.9528  acc=0.9530  P=0.9572  R=0.9484  AUC=0.9899  PR-AUC=0.9907
+M2 + SSL pool                : mF1=0.9546(best 0.9548)  F1=0.9544  acc=0.9546  P=0.9587  R=0.9501  AUC=0.9907  PR-AUC=0.9912
+M3 linear anchor (+n2v MAX)  : mF1=0.9555(best 0.9556)  F1=0.9554  acc=0.9555  P=0.9586  R=0.9521  AUC=0.9912  PR-AUC=0.9917
+M4 full meta-stack (blend)   : mF1=0.9568(best 0.9568)  F1=0.9567  acc=0.9568  P=0.9585  R=0.9549  AUC=0.9918  PR-AUC=0.9923
+-- main_table done in 30.6s
 
 ########## A1_signal_ablation ##########
 
@@ -50,23 +50,23 @@ cumulative add (greedy report order):
   +cociteauthor   Macro-F1=0.9569
   +nc             Macro-F1=0.9568
   +is_cold        Macro-F1=0.9568
--- A1_signal_ablation done in 26.3s
+-- A1_signal_ablation done in 27.1s
 
 ########## A2_fusion ##########
 
 === A2. fusion-mode ablation (all signals) ===
-  linear   select-thr=0.9555  best-thr=0.9556  AUC=0.9912
-  gbdt     select-thr=0.9567  best-thr=0.9571  AUC=0.9919
-  blend    select-thr=0.9568  best-thr=0.9568  AUC=0.9918
+  linear   mF1=0.9555(best 0.9556)  F1=0.9554  acc=0.9555  P=0.9586  R=0.9521  AUC=0.9912  PR-AUC=0.9917
+  gbdt     mF1=0.9567(best 0.9571)  F1=0.9565  acc=0.9567  P=0.9609  R=0.9521  AUC=0.9919  PR-AUC=0.9924
+  blend    mF1=0.9568(best 0.9568)  F1=0.9567  acc=0.9568  P=0.9585  R=0.9549  AUC=0.9918  PR-AUC=0.9923
 -- A2_fusion done in 2.6s
 
 ########## A3_ssl_members ##########
 
 === E4 self-supervised member contribution ===
-  drop       best-thr Macro-F1=0.9524  AUC=0.9899
-  crossview  best-thr Macro-F1=0.9518  AUC=0.9897
-  meta       best-thr Macro-F1=0.9518  AUC=0.9896
-  ensemble   best-thr Macro-F1=0.9525  AUC=0.9900
+  drop       mF1=0.9523(best 0.9524)  F1=0.9522  acc=0.9523  P=0.9544  R=0.9501  AUC=0.9899  PR-AUC=0.9904
+  crossview  mF1=0.9516(best 0.9518)  F1=0.9514  acc=0.9516  P=0.9550  R=0.9479  AUC=0.9897  PR-AUC=0.9902
+  meta       mF1=0.9515(best 0.9518)  F1=0.9513  acc=0.9515  P=0.9554  R=0.9472  AUC=0.9896  PR-AUC=0.9901
+  ensemble   mF1=0.9524(best 0.9525)  F1=0.9523  acc=0.9524  P=0.9536  R=0.9511  AUC=0.9900  PR-AUC=0.9905
 -- A3_ssl_members done in 0.5s
 
 ########## B1_connector_regime ##########
@@ -100,7 +100,7 @@ cumulative add (greedy report order):
     2-3          n=10801   pos_rate=0.510  Macro-F1@global=0.8888
     4-7          n=12667   pos_rate=0.785  Macro-F1@global=0.8725
     8+           n=50453   pos_rate=0.961  Macro-F1@global=0.7872
--- B1_connector_regime done in 1.2s
+-- B1_connector_regime done in 1.3s
 
 ########## B2_cold_warm ##########
 
@@ -120,7 +120,7 @@ cumulative add (greedy report order):
     2-3          n=10801   pos_rate=0.510  Macro-F1@global=0.8888
     4-7          n=12667   pos_rate=0.785  Macro-F1@global=0.8725
     8+           n=50453   pos_rate=0.961  Macro-F1@global=0.7872
--- B2_cold_warm done in 1.1s
+-- B2_cold_warm done in 1.3s
 
 ########## B3_gbdt_importance ##########
 
@@ -136,7 +136,7 @@ cumulative add (greedy report order):
   cociteauthor   importance=+0.0001 +/- 0.0000
   content_mean   importance=+0.0001 +/- 0.0000
   is_cold        importance=+0.0000 +/- 0.0000
--- B3_gbdt_importance done in 6.1s
+-- B3_gbdt_importance done in 6.3s
 
 ########## S1_threshold ##########
 
@@ -151,7 +151,7 @@ cumulative add (greedy report order):
     thr=0.5229 (best+0.02) Macro-F1=0.9523
     thr=0.5529 (best+0.05) Macro-F1=0.9356
     thr=0.6029 (best+0.10) Macro-F1=0.8949
--- S1_threshold done in 1.4s
+-- S1_threshold done in 1.3s
 
 ########## S2_blend_weight ##########
 
@@ -164,7 +164,7 @@ cumulative add (greedy report order):
   blend_w=0.65 best-thr Macro-F1=0.9572
   blend_w=0.7  best-thr Macro-F1=0.9573
   blend_w=1.0  best-thr Macro-F1=0.9571
--- S2_blend_weight done in 10.1s
+-- S2_blend_weight done in 9.2s
 
 ########## S3_linear_weights ##########
 
@@ -190,7 +190,7 @@ cumulative add (greedy report order):
   l2_regularization=0.0    best-thr Macro-F1=0.9569
   l2_regularization=1.0    best-thr Macro-F1=0.9568
   l2_regularization=5.0    best-thr Macro-F1=0.9569
--- S4_gbdt_hparams done in 14.1s
+-- S4_gbdt_hparams done in 15.4s
 
 ########## S5_seed_stability ##########
 
@@ -201,9 +201,9 @@ NOTE: held-out base/pool dumps exist only for seed 0; other seeds are skipped to
   seed 2: SKIPPED (no matching base/pool dump; would be invalid)
   seed 3: SKIPPED (no matching base/pool dump; would be invalid)
   seed 4: SKIPPED (no matching base/pool dump; would be invalid)
--- S5_seed_stability done in 1.0s
+-- S5_seed_stability done in 1.3s
 
-=== BATCH DONE in 2.6 min ===
+=== BATCH DONE in 2.7 min ===
 ```
 
 ## JSON
@@ -216,41 +216,71 @@ NOTE: held-out base/pool dumps exist only for seed 0; other seeds are skipped to
       {
         "id": "M0",
         "name": "structural baseline",
-        "mf1_select_thr": 0.8667129911025757,
-        "mf1_best": 0.9190068452526642,
-        "auc": 0.9578996758680718
+        "threshold": 0.4135492742061615,
+        "macro_f1": 0.8667129911025757,
+        "macro_f1_best": 0.9190068452526642,
+        "f1": 0.8763349812897763,
+        "accuracy": 0.8674076026474551,
+        "precision": 0.8210538437915856,
+        "recall": 0.9395976102618169,
+        "roc_auc": 0.9578996758680718,
+        "pr_auc": 0.9682814389008481
       },
       {
         "id": "M1",
         "name": "GNN base only",
         "fusion": "linear",
-        "mf1_select_thr": 0.9529803087945109,
-        "mf1_best": 0.9533839590815649,
-        "auc": 0.9898777725900737
+        "threshold": 0.5035887956619263,
+        "macro_f1": 0.9529803087945109,
+        "macro_f1_best": 0.9533839590815649,
+        "f1": 0.9527627397905143,
+        "accuracy": 0.952981315527441,
+        "precision": 0.9572125332545078,
+        "recall": 0.9483541263984069,
+        "roc_auc": 0.9898777725900737,
+        "pr_auc": 0.9906764451004536
       },
       {
         "id": "M2",
         "name": "+ SSL pool",
         "fusion": "linear",
-        "mf1_select_thr": 0.9546204148679052,
-        "mf1_best": 0.9548259348226138,
-        "auc": 0.990709927115734
+        "threshold": 0.5035765767097473,
+        "macro_f1": 0.9546204148679052,
+        "macro_f1_best": 0.9548259348226138,
+        "f1": 0.9544164153857468,
+        "accuracy": 0.954621331927605,
+        "precision": 0.9587458258222761,
+        "recall": 0.9501259298307269,
+        "roc_auc": 0.990709927115734,
+        "pr_auc": 0.991236571489337
       },
       {
         "id": "M3",
         "name": "linear anchor (+n2v MAX)",
         "fusion": "linear",
-        "mf1_select_thr": 0.955499411765308,
-        "mf1_best": 0.9556301769871096,
-        "auc": 0.9912479136228596
+        "threshold": 0.502393938601017,
+        "macro_f1": 0.955499411765308,
+        "macro_f1_best": 0.9556301769871096,
+        "f1": 0.9553501902649016,
+        "accuracy": 0.9554999121419786,
+        "precision": 0.9585753456968482,
+        "recall": 0.9521466643237861,
+        "roc_auc": 0.9912479136228596,
+        "pr_auc": 0.9917462369169695
       },
       {
         "id": "M4",
         "name": "full meta-stack (blend)",
         "fusion": "blend",
-        "mf1_select_thr": 0.9568029877081189,
-        "mf1_best": 0.9568393561532867,
-        "auc": 0.9917940083297754
+        "threshold": 0.5019182562828064,
+        "macro_f1": 0.9568029877081189,
+        "macro_f1_best": 0.9568393561532867,
+        "f1": 0.9567220233554369,
+        "accuracy": 0.956803139459966,
+        "precision": 0.958521958962902,
+        "recall": 0.9549288350026357,
+        "roc_auc": 0.9917940083297754,
+        "pr_auc": 0.9923183085273903
       }
     ]
   },
@@ -384,21 +414,39 @@ NOTE: held-out base/pool dumps exist only for seed 0; other seeds are skipped to
     "rows": [
       {
         "fusion": "linear",
-        "mf1_select_thr": 0.955499411765308,
-        "mf1_best": 0.9556301769871096,
-        "auc": 0.9912479136228596
+        "threshold": 0.502393938601017,
+        "macro_f1": 0.955499411765308,
+        "macro_f1_best": 0.9556301769871096,
+        "f1": 0.9553501902649016,
+        "accuracy": 0.9554999121419786,
+        "precision": 0.9585753456968482,
+        "recall": 0.9521466643237861,
+        "roc_auc": 0.9912479136228596,
+        "pr_auc": 0.9917462369169695
       },
       {
         "fusion": "gbdt",
-        "mf1_select_thr": 0.9567070476053243,
-        "mf1_best": 0.9570886729484174,
-        "auc": 0.9918769015127584
+        "threshold": 0.5058943933079566,
+        "macro_f1": 0.9567070476053243,
+        "macro_f1_best": 0.9570886729484174,
+        "f1": 0.9565083077737814,
+        "accuracy": 0.9567079599367422,
+        "precision": 0.9609399246286854,
+        "recall": 0.9521173783166403,
+        "roc_auc": 0.9918769015127584,
+        "pr_auc": 0.9924081002366141
       },
       {
         "fusion": "blend",
-        "mf1_select_thr": 0.9568029877081189,
-        "mf1_best": 0.9568393561532867,
-        "auc": 0.9917940083297754
+        "threshold": 0.5019182562828064,
+        "macro_f1": 0.9568029877081189,
+        "macro_f1_best": 0.9568393561532867,
+        "f1": 0.9567220233554369,
+        "accuracy": 0.956803139459966,
+        "precision": 0.958521958962902,
+        "recall": 0.9549288350026357,
+        "roc_auc": 0.9917940083297754,
+        "pr_auc": 0.9923183085273903
       }
     ]
   },
@@ -407,23 +455,51 @@ NOTE: held-out base/pool dumps exist only for seed 0; other seeds are skipped to
     "members": [
       {
         "member": "drop",
-        "mf1": 0.9524467642225309,
-        "auc": 0.9898939318473772
+        "threshold": 0.5018340349197388,
+        "macro_f1": 0.952329464157021,
+        "macro_f1_best": 0.9524467642225309,
+        "f1": 0.9522230130834538,
+        "accuracy": 0.9523297018684472,
+        "precision": 0.9543589215585333,
+        "recall": 0.950096643823581,
+        "roc_auc": 0.9898939318473772,
+        "pr_auc": 0.990390383072744
       },
       {
         "member": "crossview",
-        "mf1": 0.9517658118229237,
-        "auc": 0.9896580012445413
+        "threshold": 0.5033606290817261,
+        "macro_f1": 0.9516042142165508,
+        "macro_f1_best": 0.9517658118229237,
+        "f1": 0.9514256319811876,
+        "accuracy": 0.951604873191589,
+        "precision": 0.9549625302413407,
+        "recall": 0.9479148362912201,
+        "roc_auc": 0.9896580012445413,
+        "pr_auc": 0.9901807031181314
       },
       {
         "member": "meta",
-        "mf1": 0.9517509414574483,
-        "auc": 0.9896197739182
+        "threshold": 0.5041659474372864,
+        "macro_f1": 0.9514648742923254,
+        "macro_f1_best": 0.9517509414574483,
+        "f1": 0.9512569945367245,
+        "accuracy": 0.9514657646576465,
+        "precision": 0.955366505678881,
+        "recall": 0.9471826861125754,
+        "roc_auc": 0.9896197739182,
+        "pr_auc": 0.9901233092515801
       },
       {
         "member": "ensemble",
-        "mf1": 0.9524761314736507,
-        "auc": 0.9900457913643993
+        "threshold": 0.5006455183029175,
+        "macro_f1": 0.9524101520206061,
+        "macro_f1_best": 0.9524761314736507,
+        "f1": 0.9523460410557185,
+        "accuracy": 0.9524102383880981,
+        "precision": 0.9536324660832795,
+        "recall": 0.951063082059392,
+        "roc_auc": 0.9900457913643993,
+        "pr_auc": 0.990498730448531
       }
     ]
   },

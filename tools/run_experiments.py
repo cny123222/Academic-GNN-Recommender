@@ -211,7 +211,7 @@ def final_score(enabled, cols_s, cols_t, sel_y, fusion, blend_w):
 
 
 def report_mf1(sel_y, tst_y, sel_s, tst_s):
-    """Return (mf1_test_at_select_thr, mf1_test_best, auc)."""
+    """Return (mf1_test_at_select_thr, mf1_test_best, auc, thr_best)."""
     thr_sel = _best_macro_f1_threshold(sel_y, sel_s).threshold
     mf1_sel_thr = thresholded_metrics(tst_y, tst_s, threshold=thr_sel)["macro_f1"]
     thr_best = _best_macro_f1_threshold(tst_y, tst_s).threshold
@@ -220,16 +220,41 @@ def report_mf1(sel_y, tst_y, sel_s, tst_s):
     return mf1_sel_thr, mf1_best, auc, thr_best
 
 
+def report_full(sel_y, tst_y, sel_s, tst_s):
+    """Full metric dict on test: threshold chosen on select by macro-F1, plus
+    threshold-free ranking metrics. macro_f1_best is the test-oracle upper bound."""
+    thr = _best_macro_f1_threshold(sel_y, sel_s).threshold
+    tm = thresholded_metrics(tst_y, tst_s, threshold=thr)
+    rm = ranking_metrics(tst_y, tst_s)
+    thr_best = _best_macro_f1_threshold(tst_y, tst_s).threshold
+    return {
+        "threshold": float(thr),
+        "macro_f1": tm["macro_f1"],
+        "macro_f1_best": thresholded_metrics(tst_y, tst_s, threshold=thr_best)["macro_f1"],
+        "f1": tm["f1"],
+        "accuracy": tm["accuracy"],
+        "precision": tm["precision"],
+        "recall": tm["recall"],
+        "roc_auc": rm["roc_auc"],
+        "pr_auc": rm["pr_auc"],
+    }
+
+
+def fmt_metrics(m):
+    return (f"mF1={m['macro_f1']:.4f}(best {m['macro_f1_best']:.4f})  F1={m['f1']:.4f}  "
+            f"acc={m['accuracy']:.4f}  P={m['precision']:.4f}  R={m['recall']:.4f}  "
+            f"AUC={m['roc_auc']:.4f}  PR-AUC={m['pr_auc']:.4f}")
+
+
 # ----------------------------- experiments -----------------------------
 def exp_custom(ctx, enabled, fusion, blend_w, log):
     log(f"\n=== custom run | fusion={fusion} blend_w={blend_w} ===")
     on = [n for n in SIGNAL_ORDER if enabled.get(n, True)]
     log("enabled signals: " + ", ".join(on))
     ss, ts, _ = final_score(enabled, ctx["cols_s"], ctx["cols_t"], ctx["sel_y"], fusion, blend_w)
-    m_thr, m_best, auc, _ = report_mf1(ctx["sel_y"], ctx["tst_y"], ss, ts)
-    log(f"TEST Macro-F1 (select-thr)={m_thr:.4f}  (best-thr)={m_best:.4f}  AUC={auc:.4f}")
-    return {"experiment": "custom", "fusion": fusion, "enabled": on,
-            "mf1_select_thr": m_thr, "mf1_best": m_best, "auc": auc}
+    m = report_full(ctx["sel_y"], ctx["tst_y"], ss, ts)
+    log("TEST " + fmt_metrics(m))
+    return {"experiment": "custom", "fusion": fusion, "enabled": on, **m}
 
 
 def exp_e1_ablation(ctx, fusion, blend_w, log):
@@ -317,14 +342,14 @@ def exp_e4_ssl(ctx, log):
                "meta": ctx["ssl"]["meta"]}
     rows = []
     for name, (s, t) in members.items():
-        _, m, auc, _ = report_mf1(sel_y, tst_y, s, t)
-        log(f"  {name:<10} best-thr Macro-F1={m:.4f}  AUC={auc:.4f}")
-        rows.append({"member": name, "mf1": m, "auc": auc})
+        m = report_full(sel_y, tst_y, s, t)
+        log(f"  {name:<10} " + fmt_metrics(m))
+        rows.append({"member": name, **m})
     s_ens = np.mean([members[k][0] for k in members], axis=0)
     t_ens = np.mean([members[k][1] for k in members], axis=0)
-    _, m, auc, _ = report_mf1(sel_y, tst_y, s_ens, t_ens)
-    log(f"  {'ensemble':<10} best-thr Macro-F1={m:.4f}  AUC={auc:.4f}")
-    rows.append({"member": "ensemble", "mf1": m, "auc": auc})
+    m = report_full(sel_y, tst_y, s_ens, t_ens)
+    log(f"  {'ensemble':<10} " + fmt_metrics(m))
+    rows.append({"member": "ensemble", **m})
     return {"experiment": "e4", "members": rows}
 
 
