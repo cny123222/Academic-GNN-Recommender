@@ -243,6 +243,17 @@ Finally, we verify that the system is robust to its principal hyperparameters. F
   \label{fig:sensitivity}
 \end{figure*}
 
+\subsection{Validation--Leaderboard Alignment}
+Because public submissions are limited, the entire system was developed against the local held-out estimate, so it is essential that this estimate predicts leaderboard movement. Figure~\ref{fig:align} plots the local held-out Macro-F1 against the public leaderboard Macro-F1 for the major submitted milestones across the project. The two are very strongly correlated (Pearson $r=0.99$), and the relationship is monotone: every local improvement that we adopted also moved the leaderboard in the same direction. The transfer is sublinear---a local gain of about $0.02$ corresponds to a leaderboard gain of about $0.015$---because the public test negatives differ slightly from the sampled held-out negatives, but the ordering is preserved. This alignment is what allowed us to iterate offline and confirm only the final milestones on the leaderboard.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=0.82\columnwidth]{figures/analysis_alignment.png}
+  \Description{Scatter plot of local held-out Macro-F1 against public leaderboard Macro-F1 for submitted milestones, lying close to a straight line.}
+  \caption{Local held-out Macro-F1 versus public leaderboard Macro-F1 across submitted milestones. The strong linear relationship ($r=0.99$) confirms that the local ruler reliably predicts leaderboard movement.}
+  \label{fig:align}
+\end{figure}
+
 \section{Conclusion}
 We presented a connectivity-aware heterogeneous graph recommendation system for academic paper recommendation. The solution combines a pair-centric heterogeneous encoder, a self-supervised feature-fusion pool, a network-embedding similarity axis, structural and content features, and a gradient-boosted meta-stacker, bringing together ideas from graph recommendation, heterogeneous graph learning, citation-network embeddings, and classical bibliometrics~\cite{gnnrecsurvey,magnn,node2vec,cocitation}. Its guiding principle is to treat graph connectivity as a regime variable: rely on graph-neural evidence when connector subgraphs are informative, and fall back on dense structural or semantic similarities when direct evidence is weak. We believe this connectivity-conditioned view of signal fusion is broadly applicable to recommendation tasks that mix richly and sparsely connected entities.
 
@@ -257,6 +268,9 @@ The network comprises $6{,}611$ authors and roughly $79{,}939$ papers, with auth
 
 \section{Additional Validation and Ablations}
 \label{app:ablation}
+\paragraph{Feature-fusion ablation.}
+We isolate the effect of injecting the citation-graph embeddings into the encoder's paper features. Holding the architecture and training protocol fixed, a content-only variant (paper semantic features alone) reaches a three-seed ensemble Macro-F1 of $0.929$ (ROC-AUC $0.979$) on the held-out test partition, whereas concatenating the network embeddings to the paper features raises it to $0.944$ (ROC-AUC $0.986$), a gain of $+0.015$. This confirms that the embedding axis contributes complementary structural information that the message-passing encoder does not already capture from content and local connectivity alone.
+
 \paragraph{Cold/warm breakdown.}
 Stratifying the held-out test pairs by the target author's reference degree reveals a clear regime dependence. Authors with a moderate history are easiest (Macro-F1 around $0.97$ for $6$--$25$ references), while both very sparse authors ($1$--$2$ references, Macro-F1 $\approx0.80$) and very prolific authors ($26+$ references, Macro-F1 $\approx0.956$) are comparatively harder, mirroring the connector-count analysis in Figure~\ref{fig:regime}.
 

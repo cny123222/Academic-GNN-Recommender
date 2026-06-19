@@ -159,12 +159,51 @@ def fig_sensitivity():
     plt.close(fig)
 
 
+def fig_alignment():
+    """Local held-out Macro-F1 vs public leaderboard Macro-F1 across milestones."""
+    # (version, local held-out Macro-F1, public LB Macro-F1) from experiments.md
+    pts = [
+        ("v6", 0.9358, 0.94998),
+        ("v9", 0.9412, 0.95389),
+        ("v10", 0.9427, 0.95397),
+        ("v13", 0.9447, 0.95472),
+        ("v14", 0.9458, 0.95595),
+        ("v50", 0.9555, 0.96416),
+        ("v51", 0.9568, 0.96452),
+    ]
+    xs = [p[1] for p in pts]
+    ys = [p[2] for p in pts]
+    n = len(xs)
+    mx, my = sum(xs) / n, sum(ys) / n
+    sxy = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
+    sxx = sum((x - mx) ** 2 for x in xs)
+    syy = sum((y - my) ** 2 for y in ys)
+    r = sxy / (sxx * syy) ** 0.5
+    b = sxy / sxx
+    a = my - b * mx
+
+    fig, ax = plt.subplots(figsize=(3.3, 2.7))
+    xr = [min(xs) - 0.002, max(xs) + 0.002]
+    ax.plot(xr, [a + b * x for x in xr], "-", color=C_BASE, lw=1.0, zorder=1)
+    ax.scatter(xs, ys, color=C_BEST, s=22, zorder=2)
+    for name, x, y in pts:
+        ax.annotate(name, (x, y), textcoords="offset points", xytext=(4, -6),
+                    fontsize=6.5, color="#444")
+    ax.set_xlabel("Local held-out Macro-F1")
+    ax.set_ylabel("Public leaderboard Macro-F1")
+    ax.text(0.04, 0.92, f"Pearson $r={r:.3f}$", transform=ax.transAxes, fontsize=8)
+    fig.tight_layout()
+    fig.savefig(os.path.join(OUT, "analysis_alignment.png"), bbox_inches="tight")
+    plt.close(fig)
+
+
 def main():
     fig_main()
     fig_stage_gains()
     fig_importance()
     fig_regime()
     fig_sensitivity()
+    fig_alignment()
     print("wrote figures to", OUT)
 
 

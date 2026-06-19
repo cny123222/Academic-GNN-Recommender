@@ -1,0 +1,32 @@
+=== A4 content-only ===
+train=545837 select=68292 test=68292 device=cuda:0
+overlap precompute 6.7s  tr_nonempty=0.255
+structural blend: TEST_mF1=0.9392 auc=0.9707
+  seed 0: select_mF1=0.9256 TEST_mF1=0.9247 test_auc=0.9774
+  seed 1: select_mF1=0.9257 TEST_mF1=0.9261 test_auc=0.9776
+  seed 2: select_mF1=0.9251 TEST_mF1=0.9254 test_auc=0.9774
+dumped scores -> logs/ff_content.npz
+
+--- ENSEMBLE(3) aggregation comparison ---
+  agg=mean  TEST_mF1=0.9287 test_auc=0.9793
+  agg=rank  TEST_mF1=0.9290 test_auc=0.9794
+  agg=logit TEST_mF1=0.9290 test_auc=0.9794
+BEST agg=rank select-tuned_mF1=0.9290 oracle_mF1=0.9294
+score sharpness (mean-agg): frac in [0.4,0.6]=0.031 (blend=0.001)
+=== A4 content+n2v ===
+n2v-emb fused ['outputs/scores/n2v_paper_emb.npy']: paper_feature -> (79937, 768) (feat_dim=768)
+train=545837 select=68292 test=68292 device=cuda:0
+overlap precompute 6.2s  tr_nonempty=0.255
+structural blend: TEST_mF1=0.9392 auc=0.9707
+  seed 0: select_mF1=0.9406 TEST_mF1=0.9404 test_auc=0.9845
+  seed 1: select_mF1=0.9405 TEST_mF1=0.9411 test_auc=0.9851
+  seed 2: select_mF1=0.9407 TEST_mF1=0.9402 test_auc=0.9845
+dumped scores -> logs/ff_content_n2v.npz
+
+--- ENSEMBLE(3) aggregation comparison ---
+  agg=mean  TEST_mF1=0.9436 test_auc=0.9862
+  agg=rank  TEST_mF1=0.9436 test_auc=0.9863
+  agg=logit TEST_mF1=0.9437 test_auc=0.9863
+BEST agg=logit select-tuned_mF1=0.9437 oracle_mF1=0.9439
+score sharpness (mean-agg): frac in [0.4,0.6]=0.027 (blend=0.001)
+=== A4 DONE ===
