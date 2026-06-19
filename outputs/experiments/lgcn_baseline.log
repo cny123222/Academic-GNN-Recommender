@@ -1,0 +1,7 @@
+[lightgcn] train=545837 select=136584 test=136584 | device=cuda
+  seed 0: mF1=0.7322(best 0.7332)  F1=0.7431  acc=0.7327  P=0.7151  R=0.7734  AUC=0.8364  PR-AUC=0.8398  (7.1s)
+  seed 1: mF1=0.7288(best 0.7294)  F1=0.7266  acc=0.7288  P=0.7327  R=0.7206  AUC=0.8349  PR-AUC=0.8402  (6.6s)
+  seed 2: mF1=0.7304(best 0.7309)  F1=0.7360  acc=0.7305  P=0.7214  R=0.7512  AUC=0.8360  PR-AUC=0.8408  (6.7s)
+
+lightgcn ENSEMBLE(3): mF1=0.7328(best 0.7332)  F1=0.7444  acc=0.7333  P=0.7145  R=0.7770  AUC=0.8367  PR-AUC=0.8409
+dumped -> logs/lgcn_baseline.npz
