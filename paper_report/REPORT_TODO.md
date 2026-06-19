@@ -97,6 +97,29 @@ python tools/run_experiments.py --exp custom --only base pool n2v_max --fusion l
 python tools/run_experiments.py --exp custom --fusion blend --blend-w 0.5             # M4 (all signals)
 ```
 
+### 1b. External baselines / 外部基线对比
+
+**M-ext. Baseline models on the same held-out split / 同一划分上的基线模型.**
+Goal / 目标: place the system against external models (TA starter and classic GNNs)
+on the identical held-out split and eval pairs for a fair comparison.
+Configurations / 配置:
+
+| ID | Baseline / 基线 | Notes |
+|----|-----------------|-------|
+| B-TA | TA starter (`HeteroRecommender`) | 2-layer hetero mean-conv, dot-product decoder, cosine eval, margin loss, 60 ep |
+| B-LGCN | LightGCN (`src/models/lightgcn.py`) | needs a held-out eval wrapper (TODO) |
+| B-HGNN | Heterogeneous GNN (`src/models/hgnn.py`) | needs a held-out eval wrapper (TODO) |
+| B-MAGNN | MAGNN (`src/models/magnn.py`) | available via `tools/eval_fusion_holdout.py` |
+
+Parameters (TA) / 参数（TA）: author Embedding dim 512, hidden 64, out 10, Adam
+lr 0.01, wd 1e-5, 60 epochs, batch 32768, margin loss `(1-pos+neg)_+`.
+Metric / 衡量: full metric set on held-out test (same as the main table).
+Command / 命令: `python tools/eval_ta_baseline.py --ens-seeds 0 1 2 --dump ta_baseline`
+Result so far / 已得结果: TA single-seed macro-F1 ~0.82-0.83; 3-seed ensemble
+macro-F1 0.8496 (F1 0.8538, AUC 0.9065) -- below the structural baseline M0 (0.867)
+and far below the final system M4 (0.957). / TA 单 seed ~0.82-0.83，3-seed 集成 0.8496，
+低于结构 baseline M0(0.867)，远低于最终系统 M4(0.957)。
+
 ### 2. Ablation experiments / 消融实验
 
 **A1. Signal-pathway ablation / 信号通路消融 (E1).**

@@ -1,0 +1,7 @@
+train=545837 select=136584 test=136584 | device=cuda
+  seed 0: mF1=0.8208(best 0.8210)  F1=0.8321  acc=0.8215  P=0.7857  R=0.8843  AUC=0.8634  PR-AUC=0.7925  (3.1s)
+  seed 1: mF1=0.8266(best 0.8269)  F1=0.8371  acc=0.8273  P=0.7919  R=0.8879  AUC=0.8828  PR-AUC=0.8426  (2.7s)
+  seed 2: mF1=0.8034(best 0.8036)  F1=0.8171  acc=0.8043  P=0.7669  R=0.8744  AUC=0.8506  PR-AUC=0.7677  (2.7s)
+
+TA baseline ENSEMBLE(3): mF1=0.8496(best 0.8497)  F1=0.8538  acc=0.8497  P=0.8312  R=0.8778  AUC=0.9065  PR-AUC=0.8753
+dumped -> logs/ta_baseline.npz
