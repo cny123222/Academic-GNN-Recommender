@@ -1,0 +1,22 @@
+\begin{table}[t]
+  \centering
+  \caption{External baselines under the identical held-out protocol (three-seed ensembles). Our encoder and full system are shown for reference.}
+  \label{tab:baselines}
+  \small
+  \setlength{\tabcolsep}{3pt}
+  \begin{tabular}{llcc}
+    \toprule
+    & Model & Macro-F1 & AUC \\
+    \midrule
+    \multirow{4}{*}{Baselines}
+      & ID-embedding GNN~\cite{lightgcn}      & 0.7328 & --     \\
+      & Instructional hetero. baseline        & 0.8496 & 0.9065 \\
+      & Relation-aware GNN~\cite{han,rhgnn}   & 0.9007 & 0.9437 \\
+      & Meta-path GNN~\cite{magnn}            & 0.9237 & 0.9758 \\
+    \midrule
+    \multirow{2}{*}{Ours}
+      & Pair-centric encoder (M1)             & 0.9530 & 0.9899 \\
+      & Full system (M4)                      & \textbf{0.9568} & \textbf{0.9918} \\
+    \bottomrule
+  \end{tabular}
+\end{table}

@@ -1,0 +1,32 @@
+\begin{table}[t]
+  \centering
+  \caption{Ablations on the held-out test partition (Macro-F1). Top: leave-one-out removal of the most influential signal paths (negative $\Delta$ means the path helped). Middle: fusion mechanism. Bottom: self-supervised pool members vs.\ their rank-averaged ensemble.}
+  \label{tab:ablation}
+  \small
+  \begin{tabular}{lcc}
+    \toprule
+    \multicolumn{3}{l}{\emph{Leave-one-out signal ablation (full set $=0.9568$)}} \\
+    Removed path & Macro-F1 & $\Delta$ \\
+    \midrule
+    self-supervised pool        & 0.9558 & $-0.0010$ \\
+    embedding max axis          & 0.9560 & $-0.0008$ \\
+    encoder base                & 0.9562 & $-0.0007$ \\
+    all other paths (each)      & $\approx$0.9568 & $\approx 0$ \\
+    \midrule
+    \multicolumn{3}{l}{\emph{Fusion mechanism (all signals)}} \\
+    Mechanism & Macro-F1 & AUC \\
+    \midrule
+    Linear anchor               & 0.9555 & 0.9912 \\
+    GBDT stacker                & 0.9567 & 0.9919 \\
+    Blend (linear + GBDT)       & \textbf{0.9568} & 0.9918 \\
+    \midrule
+    \multicolumn{3}{l}{\emph{Self-supervised pool members}} \\
+    Member & Macro-F1 & AUC \\
+    \midrule
+    Dropout views               & 0.9523 & 0.9899 \\
+    Schema vs.\ meta-path views & 0.9516 & 0.9897 \\
+    Meta-network views          & 0.9515 & 0.9896 \\
+    Rank-averaged pool          & \textbf{0.9524} & 0.9900 \\
+    \bottomrule
+  \end{tabular}
+\end{table}

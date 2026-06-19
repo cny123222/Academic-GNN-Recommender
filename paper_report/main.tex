@@ -23,7 +23,7 @@
   \country{}}
 
 \begin{abstract}
-We study academic paper recommendation, where the goal is to decide whether a candidate paper should be recommended to a target author. The data form a heterogeneous academic network of authors and papers connected by author--paper reference links, paper citation links, and coauthor links, together with dense semantic paper features. We cast the task as author--paper link prediction and develop a connectivity-aware system that integrates a pair-centric heterogeneous graph neural network, unsupervised citation-graph embeddings, self-supervised feature-fusion variants, pair-level structural and content similarities, and a gradient-boosted meta-stacker. Our central empirical finding is that no single model dominates across regimes: densely connected author--paper pairs are best served by graph-structural evidence, whereas cold or weakly connected pairs require complementary embedding- and content-based signals. A final meta-learner exploits this regularity by learning a connectivity-dependent gating over the available signals, and yields our strongest submission on the public leaderboard.
+We study academic paper recommendation, where the goal is to determine whether a candidate paper should be recommended to a target author. The data form a heterogeneous academic network of authors and papers connected by author--paper reference links, paper citation links, and coauthor links, together with dense semantic paper features. We cast the task as author--paper link prediction and develop a connectivity-aware system that integrates a pair-centric heterogeneous graph neural network, unsupervised citation-graph embeddings, self-supervised feature-fusion variants, pair-level structural and content similarities, and a gradient-boosted meta-stacker. Our central empirical finding is that no single signal source dominates across regimes: well-connected pairs benefit most from explicit graph-structural evidence, whereas cold or weakly connected pairs require complementary embedding- and content-based signals. A final meta-learner exploits this regularity by learning connectivity-dependent fusion over the available signals, yielding a public leaderboard Macro-F1 of $0.96460$.
 \end{abstract}
 
 \keywords{academic recommendation, heterogeneous graph neural network, link prediction, network embedding, contrastive learning, score fusion}
@@ -34,9 +34,9 @@ We study academic paper recommendation, where the goal is to decide whether a ca
 \section{Introduction}
 The volume of scientific literature continues to grow rapidly, making it increasingly difficult for researchers to locate work relevant to their interests. Academic paper recommendation is intrinsically relational: authors read and cite papers, papers cite one another, and authors collaborate, which has motivated both citation-recommendation systems and academic-network recommendation models~\cite{mcnee2002citation,kucuktunc2012direction,aphin}. These interactions form a heterogeneous network whose structure carries strong evidence about which papers an author is likely to find relevant. In this work we address a recommendation task defined over such a network, in which authors and papers are linked by author--paper references, paper--paper citations, and coauthor relations, and each paper is endowed with a dense semantic feature vector. Every evaluation instance is an author--paper pair $(a,p)$, and the objective is to predict a binary label indicating whether paper $p$ should be recommended to author $a$.
 
-We approach the problem as heterogeneous link prediction, following graph recommender and heterogeneous bibliographic-network formulations~\cite{gcmc,lightgcn,citehin}. Its principal difficulty is heterogeneity in connectivity: the candidate set mixes well-connected pairs, for which local graph evidence is abundant, with sparse or cold-start pairs, for which direct graph paths may be missing entirely~\cite{coldstart_gpatch,nodedup}. We observe early that purely structural heuristics already perform strongly, confirming that the task is heavily connectivity-driven. Fixed structural formulas, however, cannot readily decide when a connector is trustworthy, when a high-degree hub should be discounted, or when semantic content should override structure. We therefore design a system that combines several complementary signal paths and lets a learned meta-stacker arbitrate among them as a function of local connectivity.
+We approach the problem as heterogeneous link prediction, following graph recommender and bibliographic graph formulations~\cite{gcmc,lightgcn,citehin}. The main challenge is uneven connectivity: the candidate set mixes well-connected pairs, where local graph evidence is abundant, with sparse or cold-start pairs, where direct graph paths may be absent~\cite{coldstart_gpatch,nodedup}. We observe early that purely structural heuristics already perform strongly, confirming that the task is heavily connectivity-driven. Fixed structural formulas, however, cannot readily decide when a connector is trustworthy, when a high-degree hub should be discounted, or when semantic content should override structure. We therefore design a system that combines complementary signal paths and lets a learned meta-stacker arbitrate among them as a function of local connectivity.
 
-Concretely, our system fuses four complementary paths: an ensemble of pair-centric graph neural networks inspired by meta-path instance aggregation~\cite{magnn,paths2pair}, a network-embedding similarity axis derived from the citation graph~\cite{deepwalk,node2vec}, a feature-fusion graph neural network pool trained with self-supervised objectives~\cite{sgl,heco,hgcl}, and a set of pair-level connectivity and content features. These signals are combined by a connectivity-aware gradient-boosted decision tree (GBDT)~\cite{gbdt}. Figure~\ref{fig:system} gives an overview. Our contributions are: (i) a pair-centric heterogeneous encoder that aggregates connector instances directly explaining a target pair; (ii) a self-supervised feature-fusion pool that injects citation-graph embeddings and trains decorrelated contrastive variants; and (iii) a connectivity-aware meta-stacking layer whose gating behavior we analyze empirically. The full system reaches a public Macro-F1 of $0.96460$.
+Concretely, our system fuses four complementary paths: an ensemble of pair-centric graph neural networks inspired by meta-path instance aggregation~\cite{magnn,paths2pair}, a network-embedding similarity axis derived from the citation graph~\cite{deepwalk,node2vec}, a feature-fusion graph neural network pool trained with self-supervised objectives~\cite{sgl,heco,hgcl}, and a set of pair-level connectivity and content features. These signals are combined by a connectivity-aware gradient-boosted decision tree (GBDT)~\cite{gbdt}. Figure~\ref{fig:system} gives an overview. This paper makes three contributions. First, we introduce a pair-centric heterogeneous encoder that aggregates connector instances directly explaining a target pair. Second, we construct a self-supervised feature-fusion pool that injects citation-graph embeddings and trains decorrelated contrastive variants. Third, we show that a connectivity-aware meta-stacker can learn when to rely on graph evidence and when to fall back on dense embedding or content signals. The full system reaches a public Macro-F1 of $0.96460$.
 
 \begin{figure*}[t]
   \centering
@@ -111,53 +111,17 @@ where $\gamma$ balances the linear anchor against the learned stacker. Rank norm
 
 \section{Experiments}
 \subsection{Experimental Setup}
-We evaluate on a per-author disjoint held-out protocol and confirm the conclusions on the public leaderboard, following the evaluation practice of link-prediction and recommendation studies~\cite{lightgcn,sgl}. The positive author--paper links of each author are split into training, selection, and test partitions in proportion $80\%/10\%/10\%$, so that no test author--paper link is observed during training; authors with too few positives are kept in training only. Selection and test instances are balanced with one sampled negative per positive. Every threshold is chosen on the selection partition and reported on the test partition, so the operating point is never tuned on test data. Our primary metric is Macro-F1, matching the competition; we additionally report F1, accuracy, precision, recall, ROC-AUC, and PR-AUC. To reduce reliance on submissions, we also maintain a local ruler that rank-averages reliable held-out scores and tracks leaderboard movement closely. Unless stated otherwise, all signals are rank-normalized before fusion. Data statistics, dimensions, and hyperparameters are given in Appendix~\ref{app:hparams}, and all experiments are driven by a single entry point that toggles individual signal paths and fusion modes.
+\label{sec:setup}
+We evaluate on a per-author disjoint held-out protocol and confirm the conclusions on the public leaderboard, following the evaluation practice of link-prediction and recommendation studies~\cite{lightgcn,sgl}. The positive author--paper links of each author are split into training, selection, and test partitions in proportion $80\%/10\%/10\%$, so that no test author--paper link is observed during training; authors with too few positives are kept in training only. Selection and test instances are balanced with one sampled negative per positive. Every threshold is chosen on the selection partition and reported on the test partition, so the operating point is never tuned on test data. The primary metric is Macro-F1, matching the competition; we additionally report F1, accuracy, precision, recall, ROC-AUC, and PR-AUC. To reduce dependence on leaderboard submissions, model development uses held-out validation estimates whose movements are later checked against submitted milestones. Unless stated otherwise, all signals are rank-normalized before fusion. Data statistics, dimensions, and hyperparameters are given in Appendix~\ref{app:hparams}.
 
 \subsection{Main Results}
-We first compare the full system against external baselines and against our own progressive build-up on the identical held-out split and evaluation pairs. Table~\ref{tab:main} reports the build-up from the training-free structural foundation (M0) to the complete meta-stacked system (M4), and Table~\ref{tab:baselines} places these against representative external models trained under the same protocol: a bipartite ID-embedding recommender~\cite{lightgcn}, the provided heterogeneous starter, a relation-aware heterogeneous graph network~\cite{han,rhgnn}, and a meta-path-aggregated network~\cite{magnn}. Figure~\ref{fig:main} summarizes the resulting Macro-F1 ladder.
+We first compare the full system against external baselines and against a progressive build-up of its own components on the identical held-out split and evaluation pairs. Table~\ref{tab:main} reports the build-up from the training-free structural foundation (M0) to the complete meta-stacked system (M4), and Table~\ref{tab:baselines} places these stages against representative external models trained under the same protocol: a bipartite ID-embedding recommender~\cite{lightgcn}, an instructional heterogeneous baseline, a relation-aware heterogeneous graph network~\cite{han,rhgnn}, and a meta-path-aggregated network~\cite{magnn}. Figure~\ref{fig:main} summarizes the resulting Macro-F1 ladder.
 
-Three observations stand out. First, the structural foundation of Eq.~\eqref{eq:struct} already reaches $0.867$ Macro-F1 with no learning, exceeding the ID-embedding and starter baselines and confirming that the task is strongly connectivity-driven. Second, the pair-centric encoder is the single largest jump, lifting Macro-F1 to $0.953$ and clearly surpassing the relation-aware ($0.901$) and meta-path ($0.924$) graph baselines, which validates the connector-instance design over generic node-level propagation. Third, the remaining components add steady, reproducible gains: the self-supervised pool, the network-embedding axis, and the connectivity-aware stacker each improve the held-out score, and the same ordering of milestones holds on the public leaderboard, where the final system attains $0.96460$ (Table~\ref{tab:lb}).
+Three observations stand out. First, the structural foundation of Eq.~\eqref{eq:struct} already reaches $0.867$ Macro-F1 with no learning, exceeding the ID-embedding and instructional baselines and confirming that the task is strongly connectivity-driven. Second, the pair-centric encoder is the single largest jump, lifting Macro-F1 to $0.953$ and clearly surpassing the relation-aware ($0.901$) and meta-path ($0.924$) graph baselines; this result supports the use of connector instances rather than generic node-level propagation. Third, the remaining components add steady, reproducible gains: the self-supervised pool, the network-embedding axis, and the connectivity-aware stacker each improve the held-out score, and the same ordering of milestones holds on the public leaderboard, where the final system attains $0.96460$ (Table~\ref{tab:lb}).
 
-\begin{table}[t]
-  \centering
-  \caption{Progressive build-up of the system on the held-out test partition. The threshold is selected on the selection partition. M4 is the full meta-stacked system.}
-  \label{tab:main}
-  \small
-  \setlength{\tabcolsep}{4pt}
-  \begin{tabular}{llccccc}
-    \toprule
-    ID & Configuration & Macro-F1 & Acc. & Prec. & Rec. & AUC \\
-    \midrule
-    M0 & Structural blend       & 0.8667 & 0.8674 & 0.8211 & 0.9396 & 0.9579 \\
-    M1 & {}+ GNN base           & 0.9530 & 0.9530 & 0.9572 & 0.9484 & 0.9899 \\
-    M2 & {}+ SSL pool           & 0.9546 & 0.9546 & 0.9587 & 0.9501 & 0.9907 \\
-    M3 & {}+ embedding axis     & 0.9555 & 0.9555 & 0.9586 & 0.9521 & 0.9912 \\
-    M4 & {}+ meta-stacker       & \textbf{0.9568} & 0.9568 & 0.9585 & 0.9549 & 0.9918 \\
-    \bottomrule
-  \end{tabular}
-\end{table}
+\input{tables/main_results}
 
-\begin{table}[t]
-  \centering
-  \caption{External baselines under the identical held-out protocol (three-seed ensembles). Our encoder and full system are shown for reference.}
-  \label{tab:baselines}
-  \small
-  \begin{tabular}{llcc}
-    \toprule
-    & Model & Macro-F1 & AUC \\
-    \midrule
-    \multirow{4}{*}{Baselines}
-      & ID-embedding GNN~\cite{lightgcn}      & 0.7328 & --     \\
-      & Heterogeneous starter                 & 0.8496 & 0.9065 \\
-      & Relation-aware GNN~\cite{han,rhgnn}   & 0.9007 & 0.9437 \\
-      & Meta-path GNN~\cite{magnn}            & 0.9237 & 0.9758 \\
-    \midrule
-    \multirow{2}{*}{Ours}
-      & Pair-centric encoder (M1)             & 0.9530 & 0.9899 \\
-      & Full system (M4)                      & \textbf{0.9568} & \textbf{0.9918} \\
-    \bottomrule
-  \end{tabular}
-\end{table}
+\input{tables/external_baselines}
 
 \begin{figure}[t]
   \centering
@@ -167,60 +131,15 @@ Three observations stand out. First, the structural foundation of Eq.~\eqref{eq:
   \label{fig:main}
 \end{figure}
 
-\begin{table}[t]
-  \centering
-  \caption{Public leaderboard milestones of the final stages.}
-  \label{tab:lb}
-  \small
-  \begin{tabular}{lll}
-    \toprule
-    Stage & Main change & Public Macro-F1 \\
-    \midrule
-    Embedding & embedding max axis & 0.96411 \\
-    Linear    & retuned anchor     & 0.96416 \\
-    Stacking  & GBDT stacker       & \textbf{0.96460} \\
-    \bottomrule
-  \end{tabular}
-\end{table}
+\input{tables/leaderboard_milestones}
 
 \subsection{Ablation Studies}
 We isolate the contribution of each design choice on the held-out test partition. Table~\ref{tab:ablation} reports a leave-one-out analysis over the eleven fused signal paths, the effect of the fusion mechanism, and the role of the self-supervised pool members. Removing the encoder base, the self-supervised pool, or the network-embedding maximum axis each degrades Macro-F1, whereas the auxiliary connectivity and content features are individually near-redundant but collectively provide the meta-stacker with the connectivity context it gates on. For fusion, the nonlinear GBDT stacker improves over the best linear anchor, and blending the two is marginally better still, confirming that connectivity-aware nonlinear gating helps beyond fixed linear weights. Among the self-supervised variants, no single member dominates---each is comparable to the others---yet rank-averaging them yields a pool stronger than any individual variant, showing that the benefit comes from decorrelation rather than from one superior objective.
 
-\begin{table}[t]
-  \centering
-  \caption{Ablations on the held-out test partition (Macro-F1). Top: leave-one-out removal of the most influential signal paths (negative $\Delta$ means the path helped). Middle: fusion mechanism. Bottom: self-supervised pool members vs.\ their rank-averaged ensemble.}
-  \label{tab:ablation}
-  \small
-  \begin{tabular}{lcc}
-    \toprule
-    \multicolumn{3}{l}{\emph{Leave-one-out signal ablation (full set $=0.9568$)}} \\
-    Removed path & Macro-F1 & $\Delta$ \\
-    \midrule
-    self-supervised pool        & 0.9558 & $-0.0010$ \\
-    embedding max axis          & 0.9560 & $-0.0008$ \\
-    encoder base                & 0.9562 & $-0.0007$ \\
-    all other paths (each)      & $\approx$0.9568 & $\approx 0$ \\
-    \midrule
-    \multicolumn{3}{l}{\emph{Fusion mechanism (all signals)}} \\
-    Mechanism & Macro-F1 & AUC \\
-    \midrule
-    Linear anchor               & 0.9555 & 0.9912 \\
-    GBDT stacker                & 0.9567 & 0.9919 \\
-    Blend (linear + GBDT)       & \textbf{0.9568} & 0.9918 \\
-    \midrule
-    \multicolumn{3}{l}{\emph{Self-supervised pool members}} \\
-    Member & Macro-F1 & AUC \\
-    \midrule
-    Dropout views               & 0.9523 & 0.9899 \\
-    Schema vs.\ meta-path views & 0.9516 & 0.9897 \\
-    Meta-network views          & 0.9515 & 0.9896 \\
-    Rank-averaged pool          & \textbf{0.9524} & 0.9900 \\
-    \bottomrule
-  \end{tabular}
-\end{table}
+\input{tables/ablation_studies}
 
 \subsection{Analysis}
-To understand \emph{when} each signal helps, we break performance down by local connectivity and inspect what the meta-stacker relies on. Figure~\ref{fig:regime} stratifies the held-out test pairs by connector count. Accuracy is non-monotone in connectivity: pairs with no connectors are decided well by content and embedding similarity, pairs with a few connectors are the easiest because graph evidence is both present and discriminative, and the most densely connected pairs become harder again as connectors saturate and stop separating positives from negatives. A complementary cold/warm view by author reference degree (Appendix~\ref{app:ablation}) shows the same regime dependence: authors with a moderate history are easiest, while very sparse and very prolific authors are comparatively harder. This regularity is precisely what motivates connectivity-aware fusion.
+To understand \emph{when} each signal helps, we break performance down by local connectivity and inspect what the meta-stacker relies on. Figure~\ref{fig:regime} stratifies the held-out test pairs by connector count. Performance is non-monotone in connectivity: pairs with no connectors rely heavily on content and embedding similarity, pairs with a few connectors are easiest because graph evidence is both present and discriminative, and the most densely connected pairs become harder again as connectors saturate and stop separating positives from negatives. A complementary cold/warm view by author reference degree (Appendix~\ref{app:ablation}) shows the same regime dependence: authors with a moderate history are easiest, while very sparse and very prolific authors are comparatively harder. This regularity motivates connectivity-aware fusion.
 
 Figure~\ref{fig:importance} confirms how the stacker exploits this structure. A permutation analysis attributes by far the largest importance to the encoder base, followed by the network-embedding maximum axis and the self-supervised pool, with the remaining connectivity and content features contributing small but nonzero amounts. The stacker thus leans on the strong graph-neural signal where it is reliable and falls back on dense embedding and content similarity elsewhere, using the connectivity features as the context for this gating.
 
@@ -252,18 +171,18 @@ Finally, we verify that the system is robust to its principal hyperparameters. F
 \end{figure*}
 
 \subsection{Validation--Leaderboard Alignment}
-Because public submissions are limited, the entire system was developed against the local held-out estimate, so it is essential that this estimate predicts leaderboard movement. Figure~\ref{fig:align} plots the local held-out Macro-F1 against the public leaderboard Macro-F1 for the major submitted milestones across the project. The two are very strongly correlated (Pearson $r=0.99$), and the relationship is monotone: every local improvement that we adopted also moved the leaderboard in the same direction. The transfer is sublinear---a local gain of about $0.02$ corresponds to a leaderboard gain of about $0.015$---because the public test negatives differ slightly from the sampled held-out negatives, but the ordering is preserved. This alignment is what allowed us to iterate offline and confirm only the final milestones on the leaderboard.
+Because public submissions are limited, the system is primarily developed against held-out validation estimates. It is therefore important to verify that these estimates predict leaderboard movement. Figure~\ref{fig:align} plots held-out Macro-F1 against public leaderboard Macro-F1 for the major submitted milestones. The two are strongly correlated (Pearson $r=0.99$), and the relationship is monotone: every adopted held-out improvement moves the leaderboard in the same direction. The transfer is sublinear---a local gain of about $0.02$ corresponds to a leaderboard gain of about $0.015$---because the public test negatives differ slightly from the sampled held-out negatives, but the ordering is preserved. This alignment supports the use of the held-out protocol as the principal model-selection criterion.
 
 \begin{figure}[t]
   \centering
   \includegraphics[width=0.82\columnwidth]{figures/analysis_alignment.png}
   \Description{Scatter plot of local held-out Macro-F1 against public leaderboard Macro-F1 for submitted milestones, lying close to a straight line.}
-  \caption{Local held-out Macro-F1 versus public leaderboard Macro-F1 across submitted milestones. The strong linear relationship ($r=0.99$) confirms that the local ruler reliably predicts leaderboard movement.}
+  \caption{Local held-out Macro-F1 versus public leaderboard Macro-F1 across submitted milestones. The strong linear relationship ($r=0.99$) confirms that the held-out validation estimate reliably predicts leaderboard movement.}
   \label{fig:align}
 \end{figure}
 
 \section{Conclusion}
-We presented a connectivity-aware heterogeneous graph recommendation system for academic paper recommendation. The solution combines a pair-centric heterogeneous encoder, a self-supervised feature-fusion pool, a network-embedding similarity axis, structural and content features, and a gradient-boosted meta-stacker, bringing together ideas from graph recommendation, heterogeneous graph learning, citation-network embeddings, and classical bibliometrics~\cite{gnnrecsurvey,magnn,node2vec,cocitation}. Its guiding principle is to treat graph connectivity as a regime variable: rely on graph-neural evidence when connector subgraphs are informative, and fall back on dense structural or semantic similarities when direct evidence is weak. We believe this connectivity-conditioned view of signal fusion is broadly applicable to recommendation tasks that mix richly and sparsely connected entities.
+We presented a connectivity-aware heterogeneous graph recommendation system for academic paper recommendation. The system combines a pair-centric heterogeneous encoder, a self-supervised feature-fusion pool, a network-embedding similarity axis, structural and content features, and a gradient-boosted meta-stacker, bringing together ideas from graph recommendation, heterogeneous graph learning, citation-network embeddings, and classical bibliometrics~\cite{gnnrecsurvey,magnn,node2vec,cocitation}. Its guiding principle is to treat graph connectivity as a regime variable: rely on graph-neural evidence when connector subgraphs are informative, and fall back on dense structural or semantic similarities when direct evidence is weak. The experiments suggest that this connectivity-conditioned view of signal fusion is broadly applicable to recommendation tasks that mix richly and sparsely connected entities.
 
 \bibliographystyle{ACM-Reference-Format}
 \bibliography{references}
@@ -286,7 +205,7 @@ Stratifying the held-out test pairs by the target author's reference degree reve
 The gradient-boosted stacker is insensitive to its hyperparameters on the held-out partition. Sweeping the learning rate over $\{0.03,0.05,0.1\}$, the maximum number of leaves over $\{15,31,63\}$, the number of boosting iterations over $\{150,300,600\}$, and the $L_2$ regularization over $\{0,1,5\}$ one at a time each leaves Macro-F1 within $\pm0.0001$ of $0.9568$. The linear-anchor weights behave similarly: reasonable reallocations among the base, embedding, and pool components stay within $0.001$ of the default.
 
 \paragraph{Non-additive families.}
-In contrast, ID-embedding (LightGCN-style) members and several additional hand-crafted axes did not yield additive gains once combined with the strong base, because their signals were largely redundant with existing paths; the leave-one-out analysis of Table~\ref{tab:ablation} similarly shows near-zero marginal value for the auxiliary connectivity and content features when taken individually, even though they collectively supply the meta-stacker with gating context.
+In contrast, LightGCN-style ID-embedding variants and several additional hand-crafted axes did not yield additive gains once combined with the strong base, because their signals were largely redundant with existing paths. The leave-one-out analysis of Table~\ref{tab:ablation} similarly shows near-zero marginal value for the auxiliary connectivity and content features when taken individually, even though they collectively supply the meta-stacker with gating context.
 
 \section{Additional Method Details}
 \label{app:method}
@@ -313,6 +232,6 @@ For a score vector $\mathbf{s}$ over candidate pairs, $r(\mathbf{s})$ assigns to
 
 \section{Reproducibility}
 \label{app:repro}
-All held-out experiments are produced by a single entry point that loads the per-author disjoint split, recomputes the cheap structural and similarity signals on the training graph, and re-fuses any subset of the eleven signal paths under a chosen fusion mode. The same driver generates the main build-up table, the ablations, the connectivity and cold/warm analyses, the permutation-importance study, and the threshold, blend-weight, linear-weight, and stacker-hyperparameter sensitivity sweeps. External baselines are evaluated by dedicated wrappers on the identical split and evaluation pairs, each reported as a three-seed ensemble, so that all numbers in Tables~\ref{tab:main}--\ref{tab:ablation} are directly comparable. Remaining items for a camera-ready version are a complete multi-seed split sweep, which requires re-dumping the base and pool scores per seed, and redrawn schematic diagrams of the encoder and the self-supervised views.
+All held-out experiments use the same per-author disjoint split construction, negative-sampling protocol, and selection-threshold rule described in Section~\ref{sec:setup}. Signal ablations and fusion studies recompute structural and similarity features on the training graph and then re-fuse the same eleven signal paths under the specified fusion mode. External baselines are evaluated on the identical split and evaluation pairs, each reported as a three-seed ensemble, so that Tables~\ref{tab:main}--\ref{tab:ablation} are directly comparable. A complete multi-seed sweep of the final meta-stacked system would require regenerating every learned score source for each split seed; the base-encoder stability experiment provides evidence that the dominant component is stable, while the complete sweep is left for future work.
 
 \end{document}

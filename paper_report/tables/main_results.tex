@@ -1,0 +1,18 @@
+\begin{table}[t]
+  \centering
+  \caption{Progressive build-up of the system on the held-out test partition. The threshold is selected on the selection partition. M4 is the full meta-stacked system.}
+  \label{tab:main}
+  \scriptsize
+  \setlength{\tabcolsep}{3pt}
+  \begin{tabular}{llccccc}
+    \toprule
+    ID & Configuration & Macro-F1 & Acc. & Prec. & Rec. & AUC \\
+    \midrule
+    M0 & Structural blend       & 0.8667 & 0.8674 & 0.8211 & 0.9396 & 0.9579 \\
+    M1 & {}+ GNN base           & 0.9530 & 0.9530 & 0.9572 & 0.9484 & 0.9899 \\
+    M2 & {}+ SSL pool           & 0.9546 & 0.9546 & 0.9587 & 0.9501 & 0.9907 \\
+    M3 & {}+ embedding axis     & 0.9555 & 0.9555 & 0.9586 & 0.9521 & 0.9912 \\
+    M4 & {}+ meta-stacker       & \textbf{0.9568} & 0.9568 & 0.9585 & 0.9549 & 0.9918 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
