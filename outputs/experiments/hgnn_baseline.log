@@ -1,0 +1,7 @@
+[hgnn] train=545837 select=136584 test=136584 | device=cuda
+  seed 0: mF1=0.8907(best 0.8910)  F1=0.8902  acc=0.8907  P=0.8940  R=0.8864  AUC=0.9375  PR-AUC=0.9436  (21.8s)
+  seed 1: mF1=0.9023(best 0.9025)  F1=0.9018  acc=0.9023  P=0.9066  R=0.8970  AUC=0.9454  PR-AUC=0.9536  (21.3s)
+  seed 2: mF1=0.8845(best 0.8850)  F1=0.8845  acc=0.8845  P=0.8846  R=0.8843  AUC=0.9316  PR-AUC=0.9345  (21.3s)
+
+hgnn ENSEMBLE(3): mF1=0.9007(best 0.9010)  F1=0.8991  acc=0.9007  P=0.9134  R=0.8853  AUC=0.9437  PR-AUC=0.9528
+dumped -> logs/hgnn_baseline.npz
