@@ -4,6 +4,121 @@
 > after migrating to a **GPU machine**. Read this first, then `experiments.md`
 > for the running result log.
 
+## Current status update (2026-06-15/16)
+
+This section supersedes the older leaderboard/status narrative below. The older
+sections are retained as historical context for how the project reached the
+current CNS-GNN pipeline.
+
+### Active conclusion
+
+- Current team champion is teammate `d13_pool` at public **0.96257**. The best
+  self-contained pool from this branch is the v39 tight/decorrelated CNS pool;
+  the attempted cross-team v40 blend dropped to **0.96167** because it mixed an
+  unverified weaker pool into the champion.
+- The recent diagnostics support a practical ceiling near **0.962** for the
+  available graph + provided 512-d USE feature signals. Content towers,
+  transductive content pseudo-labeling, threshold/region-threshold tweaks,
+  higher-order citation proximity, and feature-GNN residual probes did not beat
+  CNS on the disconnected region.
+- Treat all submission candidates as high-risk unless they are backed by a
+  board-confirmed strong member and either an aligned faithful-ruler gain or an
+  explicit human decision to spend a submission. Keep the submission positive
+  rate near the board-calibrated `0.4952`.
+
+### Validation architecture that is currently trusted
+
+The trusted offline ruler is `tools/ruler_faithful.py`. It deliberately avoids
+the older "masked cold" setup, which removed all edges for cold papers and made
+CNS look artificially weak. The faithful ruler:
+
+1. Reconstructs the same `three_way_split(..., seed=0)` held-out test pairs used
+   by the warm CNS dumps.
+2. Consumes the selection-set RNG draw before sampling test negatives so the
+   reconstructed labels match `logs/cns_warm.npz`.
+3. Uses the **full train graph** for connectivity:
+   - connected if the author already cites the paper, or
+   - connected if the paper has an undirected citation neighbor in the author's
+     train references.
+4. Evaluates with board-like proportions: `BFRAC = 0.4952`, disconnected share
+   about `0.585`, and disconnected positive rate about `0.20`.
+
+This ruler is good for sanity checks, subgroup diagnosis, and comparing aligned
+CNS pool compositions. It is **not** a guarantee that arbitrary cross-team board
+score blends will transfer unless the teammate model also has aligned held-out
+scores on the same 136,584 warm-test pairs.
+
+### Operational runbook for the active CNS pool workflow
+
+All commands are from the repo root.
+
+1. **Check the faithful ruler and content-reorder failure mode**
+   ```bash
+   python tools/ruler_faithful.py
+   ```
+   Requires `logs/cns_warm.npz` with `tst` and `tst_y` arrays aligned to the
+   reconstructed warm-test pairs. The script scores `feat_sim_max` from
+   `src.baselines`, prints disconnected/connected rates, CNS vs content AUC, and
+   tests disconnected-region rank reorders under one global threshold.
+
+2. **Search deployable CNS pool compositions**
+   ```bash
+   python tools/pool_search.py --deployable
+   ```
+   The script scans `logs/*.npz`, keeps dumps whose `tst_y` exactly matches the
+   reconstructed warm-test labels, averages member `tst` probabilities, and
+   thresholds at `BFRAC = 0.4952`. `--deployable` restricts candidates to members
+   with known board score dumps via the `DEPLOYABLE` mapping in the script.
+
+3. **Materialize the current self-contained pool**
+   ```bash
+   python tools/build_v39_tightpool.py
+   ```
+   Requires these board dump files:
+   - `logs/pool_semknn20.npz`
+   - `logs/pool_cvep.npz`
+   - `logs/pool_dropbag.npz`
+   - `logs/pool_fusion.npz`
+   - `logs/pool_meta.npz`
+   - `logs/pool_semknn10.npz`
+
+   It writes continuous scores through `src.predict.save_scores` and a Kaggle
+   CSV through `src.predict.write_submission`, then prints correlation/agreement
+   against `outputs/scores/v28_cnsgnn_tuned_pool.npy`.
+
+4. **Only if continuous teammate scores are available, build a cross-team blend**
+   ```bash
+   python tools/build_v40_crossblend.py --d13 <d13_scores.npy> --w 0.5 --name <candidate_name>
+   ```
+   This rank-blends `outputs/scores/v39_tight_decorr_pool.npy` with the supplied
+   teammate `d13_pool` board scores and thresholds at `0.4952`. Prefer obtaining
+   teammate scores on the aligned warm-test ruler first; without them, the blend
+   weight is not offline-validated.
+
+### Recent falsification probes and what they cover
+
+| Script | Codepath / signal tested | Current takeaway |
+|---|---|---|
+| `tools/content_tower.py` | Learned two-tower ranker over provided 512-d paper features and author mean-profile features | Content remains weaker than CNS in the disconnected region. |
+| `tools/pseudo_disc.py` | Content-selected transductive pseudo-positives from deploy test pairs, excluding held-out overlaps | Reinforces content's existing bias; does not approach CNS disconnected AUC. |
+| `tools/higher_order.py` | 2-hop and AA-weighted 2-hop author-to-paper citation proximity on disconnected pairs | Higher-order structure is informative but weaker than CNS and hurts when blended back. |
+| `tools/gnn_fusion_probe.py` | `HeteroRecommender(feat_residual=True)` with engineered pair features plus a gated GNN correction | Produces a more decorrelated GNN member but did not establish a validated path past CNS. |
+| `tools/region_threshold_test.py` / `tools/threshold_sweep.py` | Global and connected/disconnected threshold sensitivity | The existing `0.49-0.50` positive-rate range is already near optimal. |
+
+### Common pitfalls
+
+- Do not use masked cold-ruler gains to justify broad board submissions; that
+  setup measures an inductive "paper removed from graph" scenario, not the board
+  disconnected region where the paper's citation structure is still visible.
+- Do not treat held-out random-negative ranking as a reliable board ranker for
+  all models. It can filter obvious collapses, but v40 showed that it can miss
+  cross-team blend failures when one side lacks aligned held-out scores.
+- Do not global-reorder strong CNS scores with weaker content or heuristic
+  signals. Recent probes show those signals mostly disturb already-strong CNS
+  ordering.
+- Keep generated `outputs/` artifacts and `logs/*.npz` dumps out of commits
+  unless the project explicitly decides to version a small diagnostic artifact.
+
 ---
 
 ## 1. What this project is
