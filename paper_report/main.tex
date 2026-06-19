@@ -9,6 +9,7 @@
 \usepackage{amsmath}
 \usepackage{graphicx}
 \usepackage{subcaption}
+\usepackage{multirow}
 
 \title{Connectivity-Aware Heterogeneous Graph Learning for Academic Paper Recommendation}
 
@@ -100,30 +101,147 @@ with mixing weights $\omega,\beta_b,\beta_e$, and the GBDT $g(\cdot)$ is trained
 \end{equation}
 where $\gamma$ balances the linear anchor against the learned stacker. Rank normalization reconciles the differing score scales of the paths, and the GBDT supplies the connectivity-dependent gating: it can rely on graph-neural evidence where connectors are informative and shift toward embedding or content similarity where direct evidence is weak. The continuous $s_{\text{final}}$ is thresholded once, at a calibrated operating point, to produce the binary submission.
 
-\section{Results}
+\section{Experiments}
 \subsection{Experimental Setup}
-We use local held-out splits for model selection and the public leaderboard for final confirmation, following the evaluation practice of link-prediction and recommendation studies~\cite{lightgcn,sgl}. To reduce reliance on submissions, we construct a local ruler by rank-averaging reliable held-out scores, which tracks leaderboard movement closely. Unless otherwise stated, all signals are rank-normalized before fusion and a single threshold is calibrated on the score distribution. Full data statistics, dimensions, and hyperparameters are deferred to Appendix~\ref{app:hparams}.
+We evaluate on a per-author disjoint held-out protocol and confirm the conclusions on the public leaderboard, following the evaluation practice of link-prediction and recommendation studies~\cite{lightgcn,sgl}. The positive author--paper links of each author are split into training, selection, and test partitions in proportion $80\%/10\%/10\%$, so that no test author--paper link is observed during training; authors with too few positives are kept in training only. Selection and test instances are balanced with one sampled negative per positive. Every threshold is chosen on the selection partition and reported on the test partition, so the operating point is never tuned on test data. Our primary metric is Macro-F1, matching the competition; we additionally report F1, accuracy, precision, recall, ROC-AUC, and PR-AUC. To reduce reliance on submissions, we also maintain a local ruler that rank-averages reliable held-out scores and tracks leaderboard movement closely. Unless stated otherwise, all signals are rank-normalized before fusion. Data statistics, dimensions, and hyperparameters are given in Appendix~\ref{app:hparams}, and all experiments are driven by a single entry point that toggles individual signal paths and fusion modes.
 
 \subsection{Main Results}
-Table~\ref{tab:results} reports the principal public leaderboard milestones. Adding the network-embedding maximum axis as an output signal gives a strong anchor, consistent with prior evidence that random-walk citation embeddings complement semantic and graph-neural features~\cite{deepwalk,node2vec,citenetembed}. Replacing fixed linear blending with the connectivity-aware GBDT stacker then produces the best result.
+We first compare the full system against external baselines and against our own progressive build-up on the identical held-out split and evaluation pairs. Table~\ref{tab:main} reports the build-up from the training-free structural foundation (M0) to the complete meta-stacked system (M4), and Table~\ref{tab:baselines} places these against representative external models trained under the same protocol: a bipartite ID-embedding recommender~\cite{lightgcn}, the provided heterogeneous starter, a relation-aware heterogeneous graph network~\cite{han,rhgnn}, and a meta-path-aggregated network~\cite{magnn}. Figure~\ref{fig:main} summarizes the resulting Macro-F1 ladder.
+
+Three observations stand out. First, the structural foundation of Eq.~\eqref{eq:struct} already reaches $0.867$ Macro-F1 with no learning, exceeding the ID-embedding and starter baselines and confirming that the task is strongly connectivity-driven. Second, the pair-centric encoder is the single largest jump, lifting Macro-F1 to $0.953$ and clearly surpassing the relation-aware ($0.901$) and meta-path ($0.924$) graph baselines, which validates the connector-instance design over generic node-level propagation. Third, the remaining components add steady, reproducible gains: the self-supervised pool, the network-embedding axis, and the connectivity-aware stacker each improve the held-out score, and the same ordering of milestones holds on the public leaderboard, where the final system attains $0.96452$ (Table~\ref{tab:lb}).
 
 \begin{table}[t]
   \centering
-  \caption{Main public leaderboard milestones.}
-  \label{tab:results}
+  \caption{Progressive build-up of the system on the held-out test partition. The threshold is selected on the selection partition. M4 is the full meta-stacked system.}
+  \label{tab:main}
+  \small
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{llccccc}
+    \toprule
+    ID & Configuration & Macro-F1 & Acc. & Prec. & Rec. & AUC \\
+    \midrule
+    M0 & Structural blend       & 0.8667 & 0.8674 & 0.8211 & 0.9396 & 0.9579 \\
+    M1 & {}+ GNN base           & 0.9530 & 0.9530 & 0.9572 & 0.9484 & 0.9899 \\
+    M2 & {}+ SSL pool           & 0.9546 & 0.9546 & 0.9587 & 0.9501 & 0.9907 \\
+    M3 & {}+ embedding axis     & 0.9555 & 0.9555 & 0.9586 & 0.9521 & 0.9912 \\
+    M4 & {}+ meta-stacker       & \textbf{0.9568} & 0.9568 & 0.9585 & 0.9549 & 0.9918 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{table}[t]
+  \centering
+  \caption{External baselines under the identical held-out protocol (three-seed ensembles). Our encoder and full system are shown for reference.}
+  \label{tab:baselines}
+  \small
+  \begin{tabular}{llcc}
+    \toprule
+    & Model & Macro-F1 & AUC \\
+    \midrule
+    \multirow{4}{*}{Baselines}
+      & ID-embedding GNN~\cite{lightgcn}      & 0.7328 & --     \\
+      & Heterogeneous starter                 & 0.8496 & 0.9065 \\
+      & Relation-aware GNN~\cite{han,rhgnn}   & 0.9007 & 0.9437 \\
+      & Meta-path GNN~\cite{magnn}            & 0.9237 & 0.9758 \\
+    \midrule
+    \multirow{2}{*}{Ours}
+      & Pair-centric encoder (M1)             & 0.9530 & 0.9899 \\
+      & Full system (M4)                      & \textbf{0.9568} & \textbf{0.9918} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{figures/results_main.png}
+  \Description{Bar chart of held-out Macro-F1 for external baselines and our system stages, increasing from left to right.}
+  \caption{Held-out Macro-F1 ladder. External and structural baselines (grey) are surpassed by our pair-centric encoder (M1) and the full meta-stacked system (M4). The dashed line marks the training-free structural foundation.}
+  \label{fig:main}
+\end{figure}
+
+\begin{table}[t]
+  \centering
+  \caption{Public leaderboard milestones of the final stages.}
+  \label{tab:lb}
+  \small
   \begin{tabular}{lll}
     \toprule
     Stage & Main change & Public Macro-F1 \\
     \midrule
     Embedding & embedding max axis & 0.96411 \\
     Linear    & retuned anchor     & 0.96416 \\
-    Stacking  & GBDT stacker       & 0.96452 \\
+    Stacking  & GBDT stacker       & \textbf{0.96452} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\subsection{Ablation Studies}
+We isolate the contribution of each design choice on the held-out test partition. Table~\ref{tab:ablation} reports a leave-one-out analysis over the eleven fused signal paths, the effect of the fusion mechanism, and the role of the self-supervised pool members. Removing the encoder base, the self-supervised pool, or the network-embedding maximum axis each degrades Macro-F1, whereas the auxiliary connectivity and content features are individually near-redundant but collectively provide the meta-stacker with the connectivity context it gates on. For fusion, the nonlinear GBDT stacker improves over the best linear anchor, and blending the two is marginally better still, confirming that connectivity-aware nonlinear gating helps beyond fixed linear weights. Among the self-supervised variants, no single member dominates---each is comparable to the others---yet rank-averaging them yields a pool stronger than any individual variant, showing that the benefit comes from decorrelation rather than from one superior objective.
+
+\begin{table}[t]
+  \centering
+  \caption{Ablations on the held-out test partition (Macro-F1). Top: leave-one-out removal of the most influential signal paths (negative $\Delta$ means the path helped). Middle: fusion mechanism. Bottom: self-supervised pool members vs.\ their rank-averaged ensemble.}
+  \label{tab:ablation}
+  \small
+  \begin{tabular}{lcc}
+    \toprule
+    \multicolumn{3}{l}{\emph{Leave-one-out signal ablation (full set $=0.9568$)}} \\
+    Removed path & Macro-F1 & $\Delta$ \\
+    \midrule
+    self-supervised pool        & 0.9558 & $-0.0010$ \\
+    embedding max axis          & 0.9560 & $-0.0008$ \\
+    encoder base                & 0.9562 & $-0.0007$ \\
+    all other paths (each)      & $\approx$0.9568 & $\approx 0$ \\
+    \midrule
+    \multicolumn{3}{l}{\emph{Fusion mechanism (all signals)}} \\
+    Mechanism & Macro-F1 & AUC \\
+    \midrule
+    Linear anchor               & 0.9555 & 0.9912 \\
+    GBDT stacker                & 0.9567 & 0.9919 \\
+    Blend (linear + GBDT)       & \textbf{0.9568} & 0.9918 \\
+    \midrule
+    \multicolumn{3}{l}{\emph{Self-supervised pool members}} \\
+    Member & Macro-F1 & AUC \\
+    \midrule
+    Dropout views               & 0.9523 & 0.9899 \\
+    Schema vs.\ meta-path views & 0.9516 & 0.9897 \\
+    Meta-network views          & 0.9515 & 0.9896 \\
+    Rank-averaged pool          & \textbf{0.9524} & 0.9900 \\
     \bottomrule
   \end{tabular}
 \end{table}
 
 \subsection{Analysis}
-Three findings recur across our experiments. First, the structural foundation of Eq.~\eqref{eq:struct} is remarkably strong on its own, echoing the long-standing effectiveness of co-citation, bibliographic coupling, and degree-discounted local indices~\cite{bibcoupling,cocitation,resourceallocation}. Second, decorrelation matters more than sheer model count: additional members, including LightGCN-style variants~\cite{lightgcn}, failed to add value once fused with the strong base because their signals were redundant. Third, the network-embedding axis of Eq.~\eqref{eq:emb} was the most useful new signal, capturing citation-graph proximity in a continuous space that complements the pair-centric encoder~\cite{deepwalk,node2vec}. The final gain from meta-stacking is small in absolute terms but consistent with the local ruler, confirming that nonlinear connectivity-aware fusion improves over fixed linear blending. Supporting ablations are collected in Appendix~\ref{app:ablation}, and experiments and figures we still intend to add are listed in Appendix~\ref{app:todo}.
+To understand \emph{when} each signal helps, we break performance down by local connectivity and inspect what the meta-stacker relies on. Figure~\ref{fig:regime} stratifies the held-out test pairs by connector count. Accuracy is non-monotone in connectivity: pairs with no connectors are decided well by content and embedding similarity, pairs with a few connectors are the easiest because graph evidence is both present and discriminative, and the most densely connected pairs become harder again as connectors saturate and stop separating positives from negatives. A complementary cold/warm view by author reference degree (Appendix~\ref{app:ablation}) shows the same regime dependence: authors with a moderate history are easiest, while very sparse and very prolific authors are comparatively harder. This regularity is precisely what motivates connectivity-aware fusion.
+
+Figure~\ref{fig:importance} confirms how the stacker exploits this structure. A permutation analysis attributes by far the largest importance to the encoder base, followed by the network-embedding maximum axis and the self-supervised pool, with the remaining connectivity and content features contributing small but nonzero amounts. The stacker thus leans on the strong graph-neural signal where it is reliable and falls back on dense embedding and content similarity elsewhere, using the connectivity features as the context for this gating.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{figures/analysis_regime.png}
+  \Description{Line plot of within-bin Macro-F1 against connector count, peaking at intermediate connectivity and decreasing at both extremes.}
+  \caption{Within-regime held-out Macro-F1 as a function of local connectivity. Performance peaks at intermediate connector counts and degrades for both disconnected and densely connected pairs, motivating connectivity-aware fusion.}
+  \label{fig:regime}
+\end{figure}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{figures/ablation_importance.png}
+  \Description{Horizontal bar chart of permutation importance, dominated by the encoder base, then embedding and pool signals.}
+  \caption{GBDT permutation importance (AUC drop) of the fused signal paths on the held-out test partition. The encoder base dominates, followed by the embedding axis and the self-supervised pool.}
+  \label{fig:importance}
+\end{figure}
+
+\subsection{Sensitivity}
+Finally, we verify that the system is robust to its principal hyperparameters. Figure~\ref{fig:sensitivity} shows that performance varies smoothly and gently around the selected decision threshold, and that the score is essentially flat across a wide range of linear-to-nonlinear blend weights, with a shallow optimum near the chosen value. The threshold selected on the selection partition nearly coincides with the test-optimal threshold, indicating that the operating point transfers across partitions. The meta-stacker is likewise insensitive to its own hyperparameters: varying the learning rate, tree size, number of boosting iterations, and regularization each leaves the held-out Macro-F1 within $\pm0.0001$ of the reported value (Appendix~\ref{app:ablation}). Because the held-out base and pool scores are produced for a single split seed, a full multi-seed split sweep would require re-dumping those scores per seed; we therefore report split-seed stability for the components that permit it and leave the complete sweep as future work.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=0.82\textwidth]{figures/sensitivity.png}
+  \Description{Two line plots: held-out Macro-F1 against threshold offset, peaked at zero; and against blend weight, nearly flat with a shallow maximum.}
+  \caption{Sensitivity of the held-out Macro-F1. (a) Performance is smooth and symmetric around the selected threshold. (b) The score is robust to the linear-to-GBDT blend weight, with a shallow optimum.}
+  \label{fig:sensitivity}
+\end{figure*}
 
 \section{Conclusion}
 We presented a connectivity-aware heterogeneous graph recommendation system for academic paper recommendation. The solution combines a pair-centric heterogeneous encoder, a self-supervised feature-fusion pool, a network-embedding similarity axis, structural and content features, and a gradient-boosted meta-stacker, bringing together ideas from graph recommendation, heterogeneous graph learning, citation-network embeddings, and classical bibliometrics~\cite{gnnrecsurvey,magnn,node2vec,cocitation}. Its guiding principle is to treat graph connectivity as a regime variable: rely on graph-neural evidence when connector subgraphs are informative, and fall back on dense structural or semantic similarities when direct evidence is weak. We believe this connectivity-conditioned view of signal fusion is broadly applicable to recommendation tasks that mix richly and sparsely connected entities.
@@ -139,7 +257,14 @@ The network comprises $6{,}611$ authors and roughly $79{,}939$ papers, with auth
 
 \section{Additional Validation and Ablations}
 \label{app:ablation}
-The structural foundation of Eq.~\eqref{eq:struct} alone reaches roughly $0.954$ Macro-F1 on local validation, establishing that the task is strongly connectivity-driven. The network-embedding axis is the most additive new signal once fused with the encoder base. The self-supervised pool contributes through decorrelation rather than individual strength: its members are individually comparable to the base but improve the ensemble when rank-averaged. The GBDT stacker improves over the best linear blend on both the local ruler and the public leaderboard. In contrast, LightGCN-style members and several additional hand-crafted axes did not yield additive gains once combined with the strong base, because their signals were redundant with existing paths.
+\paragraph{Cold/warm breakdown.}
+Stratifying the held-out test pairs by the target author's reference degree reveals a clear regime dependence. Authors with a moderate history are easiest (Macro-F1 around $0.97$ for $6$--$25$ references), while both very sparse authors ($1$--$2$ references, Macro-F1 $\approx0.80$) and very prolific authors ($26+$ references, Macro-F1 $\approx0.956$) are comparatively harder, mirroring the connector-count analysis in Figure~\ref{fig:regime}.
+
+\paragraph{Meta-stacker robustness.}
+The gradient-boosted stacker is insensitive to its hyperparameters on the held-out partition. Sweeping the learning rate over $\{0.03,0.05,0.1\}$, the maximum number of leaves over $\{15,31,63\}$, the number of boosting iterations over $\{150,300,600\}$, and the $L_2$ regularization over $\{0,1,5\}$ one at a time each leaves Macro-F1 within $\pm0.0001$ of $0.9568$. The linear-anchor weights behave similarly: reasonable reallocations among the base, embedding, and pool components stay within $0.001$ of the default.
+
+\paragraph{Non-additive families.}
+In contrast, ID-embedding (LightGCN-style) members and several additional hand-crafted axes did not yield additive gains once combined with the strong base, because their signals were largely redundant with existing paths; the leave-one-out analysis of Table~\ref{tab:ablation} similarly shows near-zero marginal value for the auxiliary connectivity and content features when taken individually, even though they collectively supply the meta-stacker with gating context.
 
 \section{Additional Method Details}
 \label{app:method}
@@ -164,8 +289,8 @@ All three pool variants apply contrastive alignment to two views of the \emph{sa
 \paragraph{Rank normalization.}
 For a score vector $\mathbf{s}$ over candidate pairs, $r(\mathbf{s})$ assigns to each entry its empirical percentile in $[0,1]$. Applying $r(\cdot)$ before the fusion of Eq.~\eqref{eq:final} removes scale and calibration differences across paths, so that the fusion weights control relative influence rather than absolute magnitude.
 
-\section{Missing Experiments and Figures}
-\label{app:todo}
-Several analyses would strengthen the empirical story and are planned but not yet complete. The main missing experiments are: (E1) a full ablation table isolating the marginal contribution of each path; (E2) connector-regime analysis over citation, coauthor, co-citing-author, total-connectivity, and zero-connectivity cases; (E3) cold/warm split evaluation over sparse and dense author--pair regimes; (E4) standalone and ensemble contributions of the three self-supervised variants; (E5) feature-fusion ablations comparing content-only, embedding-only, and combined feature initialization; (E6) GBDT feature-importance or partial-dependence analysis; (E7) validation-to-leaderboard alignment analysis; (E8) threshold-sensitivity analysis around the selected operating point; and (E9) evidence for failed or non-additive model families. On the figure side, we plan a redrawn pair-centric encoder schematic, a connector-selection illustration, a depiction of the meta-stacker's gating behavior, and an ablation gain chart. These items are tracked in the project's report to-do list.
+\section{Reproducibility}
+\label{app:repro}
+All held-out experiments are produced by a single entry point that loads the per-author disjoint split, recomputes the cheap structural and similarity signals on the training graph, and re-fuses any subset of the eleven signal paths under a chosen fusion mode. The same driver generates the main build-up table, the ablations, the connectivity and cold/warm analyses, the permutation-importance study, and the threshold, blend-weight, linear-weight, and stacker-hyperparameter sensitivity sweeps. External baselines are evaluated by dedicated wrappers on the identical split and evaluation pairs, each reported as a three-seed ensemble, so that all numbers in Tables~\ref{tab:main}--\ref{tab:ablation} are directly comparable. Remaining items for a camera-ready version are a complete multi-seed split sweep, which requires re-dumping the base and pool scores per seed, and redrawn schematic diagrams of the encoder and the self-supervised views.
 
 \end{document}
