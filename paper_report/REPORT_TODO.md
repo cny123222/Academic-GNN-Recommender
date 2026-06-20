@@ -279,12 +279,14 @@ families. 文件夹里已有 6 张手绘示意图，分两类：
 **(A) Pair-centric model (correct, used in the paper) / 对的，已用进论文:**
 
 - `system_overview.png` -> **Fig. 1** (global fusion of the four paths into the GBDT
-  meta-stacker). KEEP. The badge reads "Public LB 0.96460", which is consistent with
-  the final public leaderboard score used in the paper.
-  保留；图中的 "Public LB 0.96460" 与正文最终公榜分数一致，不需要修改。
-- `cns_gnn_paircentric.png` -> **Fig. 7 (Method)** (candidate pair + 3 connector channels
-  + instance/relation attention + pair decoder). KEEP; now wired into the Method section.
-  保留；已加入 Method。
+  meta-stacker). KEEP. Updated image now uses the paper's variables (`s_emb`,
+  `f(a,p)`, `s_lin`, `s_final`, `g(a,p)`) and the correct final public leaderboard
+  score 0.96460.
+  保留；新图已替换，变量名和正文一致，最终公榜分数 0.96460 正确。
+- `cns_gnn_paircentric.png` -> **Fig. 2 (Method)** (candidate pair + 3 connector channels
+  + instance/relation attention + pair decoder). KEEP. Updated image now uses
+  `co-citing-author connectors` and labels the attention weights explicitly.
+  保留；已加入 Method，新图术语与正文一致。
 
 **(B) Node-level full-graph HGNN (Model A -- NOT the winning model) / 节点级全图 HGNN（不是获胜模型）:**
 
@@ -305,11 +307,9 @@ them in the main paper (they contradict the pair-centric narrative). 这些是�
 
 Prompts in `FINAL_SUMMARY.md` (Sec. 9). 提示词见 `FINAL_SUMMARY.md` 第 9 节。
 
-1. (Optional) Redraw `system_overview.png` cleaner if more space is needed, but keep the
-   final public score as **0.96460**.
-2. (Optional) **Connector-selection diagram**: how each channel's connectors are built and
+1. (Optional) **Connector-selection diagram**: how each channel's connectors are built and
    ranked (citation-degree / reference-Jaccard ordering).
-3. (Optional) **Self-supervised views diagram**: dropout, schema-vs-metapath, and
+2. (Optional) **Self-supervised views diagram**: dropout, schema-vs-metapath, and
    meta-network views as training-only augmentations (supports the SSL pool description).
 
 ## Text To Polish Later
