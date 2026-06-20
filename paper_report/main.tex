@@ -133,6 +133,8 @@ Three observations stand out. First, the structural foundation of Eq.~\eqref{eq:
 
 \input{tables/leaderboard_milestones}
 
+The leaderboard-best submission corresponds to the M4 configuration in Table~\ref{tab:main}: the full signal set, the same linear-anchor and GBDT blend of Eq.~\eqref{eq:final}, and the calibrated positive-rate threshold described in Appendix~\ref{app:hparams}.
+
 \subsection{Ablation Studies}
 We isolate the contribution of each design choice on the held-out test partition. Table~\ref{tab:ablation} reports a leave-one-out analysis over the eleven fused signal paths, the effect of the fusion mechanism, and the role of the self-supervised pool members. Removing the encoder base, the self-supervised pool, or the network-embedding maximum axis each degrades Macro-F1, whereas the auxiliary connectivity and content features are individually near-redundant but collectively provide the meta-stacker with the connectivity context it gates on. For fusion, the nonlinear GBDT stacker improves over the best linear anchor, and blending the two is marginally better still, confirming that connectivity-aware nonlinear gating helps beyond fixed linear weights. Among the self-supervised variants, no single member dominates---each is comparable to the others---yet rank-averaging them yields a pool stronger than any individual variant, showing that the benefit comes from decorrelation rather than from one superior objective.
 

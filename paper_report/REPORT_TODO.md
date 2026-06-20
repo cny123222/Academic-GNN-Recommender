@@ -279,9 +279,9 @@ families. 文件夹里已有 6 张手绘示意图，分两类：
 **(A) Pair-centric model (correct, used in the paper) / 对的，已用进论文:**
 
 - `system_overview.png` -> **Fig. 1** (global fusion of the four paths into the GBDT
-  meta-stacker). KEEP. Minor fix when redrawing: the badge reads "Public LB 0.96460"
-  but the paper headline is **0.96452** (best primary submission); make them consistent.
-  保留；重画时把 0.96460 改成 0.96452 与正文一致。
+  meta-stacker). KEEP. The badge reads "Public LB 0.96460", which is consistent with
+  the final public leaderboard score used in the paper.
+  保留；图中的 "Public LB 0.96460" 与正文最终公榜分数一致，不需要修改。
 - `cns_gnn_paircentric.png` -> **Fig. 7 (Method)** (candidate pair + 3 connector channels
   + instance/relation attention + pair decoder). KEEP; now wired into the Method section.
   保留；已加入 Method。
@@ -305,7 +305,8 @@ them in the main paper (they contradict the pair-centric narrative). 这些是�
 
 Prompts in `FINAL_SUMMARY.md` (Sec. 9). 提示词见 `FINAL_SUMMARY.md` 第 9 节。
 
-1. (Optional) Redraw `system_overview.png` cleaner and fix the 0.96460 -> 0.96452 label.
+1. (Optional) Redraw `system_overview.png` cleaner if more space is needed, but keep the
+   final public score as **0.96460**.
 2. (Optional) **Connector-selection diagram**: how each channel's connectors are built and
    ranked (citation-degree / reference-Jaccard ordering).
 3. (Optional) **Self-supervised views diagram**: dropout, schema-vs-metapath, and
