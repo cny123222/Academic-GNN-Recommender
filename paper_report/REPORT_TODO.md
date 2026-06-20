@@ -49,7 +49,7 @@ results are written into the paper (`main.tex`). 下面所有编号实验均已�
 
 | ID | Experiment / 实验 | Status | Paper location / 论文位置 |
 |----|-------------------|--------|---------------------------|
-| M0-M4 | Progressive build-up / 主表 | DONE | Table 1, Fig. 3 |
+| M0-M4 | CAPER progressive build-up / CAPER 主表 | DONE | Table 1, Fig. 3 |
 | B-TA/LGCN/HGNN/MAGNN | External baselines / 外部基线 | DONE | Table 2, Fig. 3 |
 | A1 | Signal-pathway ablation / 信号消融 | DONE | Table 4 (top) |
 | A2 | Fusion-mode ablation / 融合方式 | DONE | Table 4 (middle) |
@@ -62,7 +62,7 @@ results are written into the paper (`main.tex`). 下面所有编号实验均已�
 | S2 | Blend-weight sensitivity / 融合权重 | DONE | Fig. 6(b) |
 | S3 | Linear-anchor weights / 线性权重 | DONE | App. B |
 | S4 | GBDT hyperparameters / GBDT 超参 | DONE | App. B |
-| S5 | Seed/split stability / 种子稳定性 | base encoder 3 seeds done; full M4 sweep = future work | App. C, `s5_base_seeds.log` |
+| S5 | Seed/split stability / 种子稳定性 | base encoder 3 seeds done; full CAPER sweep = future work | App. C, `s5_base_seeds.log` |
 | C1 | Validation alignment / 验证对齐 | DONE | Fig. 7 (r=0.99) |
 | C2 | Failed-model evidence / 无增益模型 | DONE | App. B |
 
@@ -107,7 +107,7 @@ Configurations compared / 对比配置 (held-out test Macro-F1):
 | M1 | CNS-GNN base only / 仅 GNN base | base | linear |
 | M2 | + SSL pool / 加自监督池 | base, pool | linear |
 | M3 | Linear anchor (+ n2v MAX) / 线性锚 | base, pool, n2v_max | linear |
-| M4 | **Full meta-stack (final) / 最终元堆叠** | all 11 signals | blend (0.5 linear + 0.5 GBDT) |
+| M4 | **CAPER: full meta-stack (final) / CAPER 最终元堆叠** | all 11 signals | blend (0.5 linear + 0.5 GBDT) |
 
 Parameters / 参数: linear-anchor weights base:n2v_max:pool = 0.44:0.11:0.45
 (i.e. 0.55*(0.8 base + 0.2 n2v_max) + 0.45 pool); blend weight 0.5; GBDT
@@ -145,8 +145,8 @@ Metric / 衡量: full metric set on held-out test (same as the main table).
 Command / 命令: `python tools/eval_ta_baseline.py --ens-seeds 0 1 2 --dump ta_baseline`
 Result so far / 已得结果: TA single-seed macro-F1 ~0.82-0.83; 3-seed ensemble
 macro-F1 0.8496 (F1 0.8538, AUC 0.9065) -- below the structural baseline M0 (0.867)
-and far below the final system M4 (0.957). / TA 单 seed ~0.82-0.83，3-seed 集成 0.8496，
-低于结构 baseline M0(0.867)，远低于最终系统 M4(0.957)。
+and far below CAPER M4 (0.957). / TA 单 seed ~0.82-0.83，3-seed 集成 0.8496，
+低于结构 baseline M0(0.867)，远低于 CAPER M4(0.957)。
 
 ### 2. Ablation experiments / 消融实验
 
@@ -236,12 +236,12 @@ dumps `logs/d13_pure_hold_s{1,2}.npz`. Written in paper Sec. 4.5.
 已用新加的 `--split-seed` 在 3 个按作者划分上重训基座，3-seed 集成 0.9484/0.9466/0.9481
 （均值 0.9477，std 0.0010），跨划分稳定；结果已写入论文 4.5 节。
 
-FUTURE WORK / 待办: full M4 multi-seed sweep also needs the SSL pool (`n2vAB_*`) and the
+FUTURE WORK / 待办: full CAPER (M4) multi-seed sweep also needs the SSL pool (`n2vAB_*`) and the
 `cns_warm` half re-dumped per seed, then
 `for s in 1 2; do python tools/run_experiments.py --exp custom --fusion blend --blend-w 0.5 --seed $s; done`
 (now that `run_experiments.py` loads `logs/*_s<seed>.npz`). The base dumps for s=1,2 are
 already in place; only the pool/warm dumps remain.
-完整 M4 多 seed 还需把 SSL 池和 cns_warm 也按 seed 重 dump（base 的 s1/s2 已就绪）。
+完整 CAPER (M4) 多 seed 还需把 SSL 池和 cns_warm 也按 seed 重 dump（base 的 s1/s2 已就绪）。
 Important / 注意: reusing the seed-0 dumps for another seed silently misaligns labels
 (guarded with an error in `run_experiments.py`). 直接复用 seed-0 的 dump 会标签错位（已加报错保护）。
 Metric / 衡量: test Macro-F1 mean +/- std.
