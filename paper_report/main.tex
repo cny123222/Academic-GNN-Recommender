@@ -83,7 +83,41 @@ The central learned component is a pair-centric heterogeneous graph neural netwo
 The model assembles three connector channels for each pair. The \emph{citation} channel collects papers referenced by $a$ that are also citation neighbors of $p$, retaining at most $K$ connectors selected by increasing citation degree so that specific, low-degree papers are preferred over hubs, following the same intuition as degree-discounted local link-prediction indices~\cite{adamicadar,resourceallocation}. The \emph{coauthor} channel collects coauthors of $a$ who referenced $p$, keeping at most $K_c$ connectors with smallest reference degree, since a focused collaborator is more informative than a prolific one. The \emph{co-citing-author} channel collects other authors who referenced $p$ and share referenced papers with $a$, ranked by reference-set Jaccard similarity to $a$; this is a user-based collaborative-filtering signal for academic networks~\cite{mcnee2002citation,cfnrl}. Formal definitions and ordering rules are given in Appendix~\ref{app:method}.
 
 \paragraph{Pair representation and decoding.}
-Each paper endpoint is represented by its semantic feature and each author endpoint by a content profile---the mean feature of the author's referenced papers---both projected into a shared hidden space of dimension $d_h$, matching the common practice of combining content and relation signals in citation recommendation~\cite{gnctm,citenetembed}. Their concatenation forms a query that attends over the connector instances of each channel; the resulting channel representations are merged by relation-level attention, as in heterogeneous attention and relation-aware graph learning~\cite{han,hgt,rhgnn}. The decoder concatenates endpoint interactions $[\,\mathbf{z}_a,\ \mathbf{z}_p,\ \mathbf{z}_a\odot\mathbf{z}_p,\ |\mathbf{z}_a-\mathbf{z}_p|\,]$ with the pooled connector representations and scalar structural features, and an MLP outputs the logit $s(a,p)$. Training uses binary cross-entropy with observed author--paper links as positives and sampled unobserved pairs as negatives. Crucially, the training and inference scoring functions are identical, so optimization directly targets the quantity used at test time.
+Each paper endpoint is represented by its semantic feature and each author endpoint by a content profile---the mean feature of the author's referenced papers---both projected into a shared hidden space of dimension $d_h$, matching the common practice of combining content and relation signals in citation recommendation~\cite{gnctm,citenetembed}. Let $\mathcal{C}=\{\mathrm{cite},\mathrm{co},\mathrm{cf}\}$ denote the citation, coauthor, and co-citing-author channels, and let $\mathcal{N}_c(a,p)$ be the connector set of channel $c$ for pair $(a,p)$. For a connector representation $\mathbf{u}_{c,i}$, query-conditioned instance attention produces
+\begin{equation}
+  \begin{aligned}
+  \alpha_{c,i} &=
+  \frac{\exp(\mathbf{q}_{a,p}^{\top}\mathbf{W}_c\mathbf{u}_{c,i})}
+       {\sum_{j\in\mathcal{N}_c(a,p)}
+        \exp(\mathbf{q}_{a,p}^{\top}\mathbf{W}_c\mathbf{u}_{c,j})},\\
+  \mathbf{h}_c(a,p)
+    &=\sum_{i\in\mathcal{N}_c(a,p)}
+      \alpha_{c,i}\mathbf{W}_c\mathbf{u}_{c,i}.
+  \end{aligned}
+  \label{eq:channel}
+\end{equation}
+where $\mathbf{q}_{a,p}$ is formed from the author profile and candidate-paper representation. Relation attention then fuses the channel representations,
+\begin{equation}
+  \begin{aligned}
+  \rho_c &=
+  \frac{\exp(\mathbf{v}^{\top}\tanh(\mathbf{U}\mathbf{h}_c))}
+       {\sum_{c'\in\mathcal{C}}
+        \exp(\mathbf{v}^{\top}\tanh(\mathbf{U}\mathbf{h}_{c'}))},\\
+  \mathbf{h}_{\mathrm{conn}}(a,p)
+    &=\sum_{c\in\mathcal{C}}\rho_c\,\mathbf{h}_c(a,p).
+  \end{aligned}
+  \label{eq:relation}
+\end{equation}
+The decoder concatenates endpoint interactions with the fused connector evidence and pair-level features $\mathbf{f}(a,p)$,
+\begin{equation}
+  \begin{aligned}
+  s(a,p)=\mathrm{MLP}\big(&[\mathbf{z}_a,\mathbf{z}_p,
+  \mathbf{z}_a\odot\mathbf{z}_p,|\mathbf{z}_a-\mathbf{z}_p|,\\
+  &\mathbf{h}_{\mathrm{conn}}(a,p),\mathbf{f}(a,p)]\big).
+  \end{aligned}
+  \label{eq:decoder}
+\end{equation}
+Training uses binary cross-entropy with observed author--paper links as positives and sampled unobserved pairs as negatives. Crucially, the training and inference scoring functions are identical, so optimization directly targets the quantity used at test time.
 
 \subsection{Self-Supervised Feature-Fusion Pool}
 To diversify the encoder, a pool of variants concatenates citation-graph network embeddings to the paper features and is trained with auxiliary self-supervised objectives. Each variant generates two views of a pair's connector subgraph and aligns their representations with a contrastive (InfoNCE) loss of weight $\mu$. The \emph{dropout} variant perturbs connector masks to obtain two stochastic views in the spirit of self-supervised graph learning~\cite{sgl}. The \emph{cross-view} variant separates a schema view, which keeps only the direct citation channel, from a meta-path view, which keeps only author-side channels, following heterogeneous co-contrastive learning~\cite{heco}. The \emph{meta} variant uses an auxiliary meta-network to map author-side representations toward the citation view before alignment, in the manner of heterogeneous graph contrastive recommendation~\cite{hgcl}. All auxiliary objectives are active only during training; at inference each variant emits a single score, and the three score vectors are rank-normalized and averaged into a pool score $s_{\text{pool}}$. Further details of the views appear in Appendix~\ref{app:method}.
@@ -97,12 +131,12 @@ Random-walk embeddings are also trained on the paper citation graph in the style
 The maximum operator reflects that relevance often hinges on matching at least one facet of an author's research profile, an assumption also underlying neighborhood and network-embedding approaches to citation recommendation~\cite{citenetembed,cfnrl}. This axis is dense, transferable, and only weakly correlated with the graph-neural score, which makes it valuable for fusion.
 
 \subsection{Connectivity-Aware Meta-Stacking}
-The final stage fuses the four paths: the encoder ensemble base score $s_{\text{base}}$, the embedding axis $s_{\text{emb}}$, the self-supervised pool score $s_{\text{pool}}$, and a vector of pair-level features comprising network-embedding mean and max similarities, content mean and max similarities, the three connector counts, total connectivity, and a zero-connectivity indicator. A robust linear anchor is combined with a nonlinear GBDT~\cite{gbdt}. The linear anchor is
+The final stage fuses the four paths: the encoder ensemble base score $s_{\text{base}}$, the embedding axis $s_{\text{emb}}$, the self-supervised pool score $s_{\text{pool}}$, and the pair-level feature vector $\mathbf{f}(a,p)$ comprising network-embedding mean and max similarities, content mean and max similarities, the three connector counts, total connectivity, and a zero-connectivity indicator. A robust linear anchor is combined with a nonlinear GBDT~\cite{gbdt}. The linear anchor is
 \begin{equation}
   s_{\text{lin}}(a,p) = \omega\big(\beta_b\, s_{\text{base}} + \beta_e\, s_{\text{emb}}\big) + (1-\omega)\, s_{\text{pool}},
   \label{eq:linear}
 \end{equation}
-with mixing weights $\omega,\beta_b,\beta_e$, and the GBDT $g(\cdot)$ is trained on the pair-level feature vector to predict the link label. The two are merged after rank normalization,
+with mixing weights $\omega,\beta_b,\beta_e$, and the GBDT $g(a,p)=g(\mathbf{f}(a,p))$ is trained on the pair-level feature vector to predict the link label. The two are merged after rank normalization,
 \begin{equation}
   s_{\text{final}}(a,p) = \gamma\, r\big(s_{\text{lin}}(a,p)\big) + (1-\gamma)\, r\big(g(a,p)\big),
   \label{eq:final}
@@ -147,7 +181,7 @@ Figure~\ref{fig:importance} confirms how the stacker exploits this structure. A 
 
 \begin{figure}[t]
   \centering
-  \includegraphics[width=0.92\columnwidth]{figures/analysis_regime.png}
+  \includegraphics[width=0.82\columnwidth]{figures/analysis_regime.png}
   \Description{Line plot of within-bin Macro-F1 against connector count, peaking at intermediate connectivity and decreasing at both extremes.}
   \caption{Within-regime held-out Macro-F1 as a function of local connectivity. Performance peaks at intermediate connector counts and degrades for both disconnected and densely connected pairs, motivating connectivity-aware fusion.}
   \label{fig:regime}
@@ -166,7 +200,7 @@ Sensitivity experiments assess robustness to the principal hyperparameters. Figu
 
 \begin{figure*}[t]
   \centering
-  \includegraphics[width=0.74\textwidth]{figures/sensitivity.png}
+  \includegraphics[width=0.66\textwidth]{figures/sensitivity.png}
   \Description{Two line plots: held-out Macro-F1 against threshold offset, peaked at zero; and against blend weight, nearly flat with a shallow maximum.}
   \caption{Sensitivity of the held-out Macro-F1. (a) Performance is smooth and symmetric around the selected threshold. (b) The score is robust to the linear-to-GBDT blend weight, with a shallow optimum.}
   \label{fig:sensitivity}
