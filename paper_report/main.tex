@@ -83,20 +83,15 @@ The central learned component is a pair-centric heterogeneous graph neural netwo
 The model assembles three connector channels for each pair. The \emph{citation} channel collects papers referenced by $a$ that are also citation neighbors of $p$, retaining at most $K$ connectors selected by increasing citation degree so that specific, low-degree papers are preferred over hubs, following the same intuition as degree-discounted local link-prediction indices~\cite{adamicadar,resourceallocation}. The \emph{coauthor} channel collects coauthors of $a$ who referenced $p$, keeping at most $K_c$ connectors with smallest reference degree, since a focused collaborator is more informative than a prolific one. The \emph{co-citing-author} channel collects other authors who referenced $p$ and share referenced papers with $a$, ranked by reference-set Jaccard similarity to $a$; this is a user-based collaborative-filtering signal for academic networks~\cite{mcnee2002citation,cfnrl}. Formal definitions and ordering rules are given in Appendix~\ref{app:method}.
 
 \paragraph{Pair representation and decoding.}
-Each paper endpoint is represented by its semantic feature and each author endpoint by a content profile---the mean feature of the author's referenced papers---both projected into a shared hidden space of dimension $d_h$, matching the common practice of combining content and relation signals in citation recommendation~\cite{gnctm,citenetembed}. Let $\mathcal{C}=\{\mathrm{cite},\mathrm{co},\mathrm{cf}\}$ denote the citation, coauthor, and co-citing-author channels, and let $\mathcal{N}_c(a,p)$ be the connector set of channel $c$ for pair $(a,p)$. For a connector representation $\mathbf{u}_{c,i}$, query-conditioned instance attention produces
+Each paper endpoint is represented by its semantic feature and each author endpoint by a content profile---the mean feature of the author's referenced papers---both projected into a shared hidden space of dimension $d_h$, matching the common practice of combining content and relation signals in citation recommendation~\cite{gnctm,citenetembed}. Let $\mathcal{C}=\{\mathrm{cite},\mathrm{co},\mathrm{cf}\}$ denote the citation, coauthor, and co-citing-author channels, and let $\mathcal{N}_c(a,p)$ be the connector set of channel $c$ for pair $(a,p)$. For a connector representation $\mathbf{u}_{c,i}$, query-conditioned instance attention assigns
 \begin{equation}
-  \begin{aligned}
-  \alpha_{c,i} &=
+  \alpha_{c,i} =
   \frac{\exp(\mathbf{q}_{a,p}^{\top}\mathbf{W}_c\mathbf{u}_{c,i})}
        {\sum_{j\in\mathcal{N}_c(a,p)}
-        \exp(\mathbf{q}_{a,p}^{\top}\mathbf{W}_c\mathbf{u}_{c,j})},\\
-  \mathbf{h}_c(a,p)
-    &=\sum_{i\in\mathcal{N}_c(a,p)}
-      \alpha_{c,i}\mathbf{W}_c\mathbf{u}_{c,i}.
-  \end{aligned}
+        \exp(\mathbf{q}_{a,p}^{\top}\mathbf{W}_c\mathbf{u}_{c,j})}.
   \label{eq:channel}
 \end{equation}
-where $\mathbf{q}_{a,p}$ is formed from the author profile and candidate-paper representation. Relation attention then fuses the channel representations,
+where $\mathbf{q}_{a,p}$ is formed from the author profile and candidate-paper representation. The channel representation $\mathbf{h}_c(a,p)$ is the corresponding weighted sum of transformed connector embeddings. Relation attention then fuses the channel representations,
 \begin{equation}
   \begin{aligned}
   \rho_c &=
