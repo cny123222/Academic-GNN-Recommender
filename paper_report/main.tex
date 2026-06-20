@@ -11,7 +11,7 @@
 \usepackage{subcaption}
 \usepackage{multirow}
 
-\title{CAPER: Connectivity-Aware Pair-Centric Evidence Fusion for Academic Paper Recommendation}
+\title{\texorpdfstring{CAPER: \underline{C}onnectivity-\underline{A}ware \underline{P}air-Centric \underline{E}vidence Fusion for Academic Paper \underline{R}ecommendation}{CAPER: Connectivity-Aware Pair-Centric Evidence Fusion for Academic Paper Recommendation}}
 
 \author{Nuoyan Chen}
 \affiliation{%
@@ -93,15 +93,17 @@ Each paper endpoint is represented by its semantic feature and each author endpo
 \end{equation}
 where $\mathbf{q}_{a,p}$ is formed from the author profile and candidate-paper representation. The channel representation $\mathbf{h}_c(a,p)$ is the corresponding weighted sum of transformed connector embeddings. Relation attention then fuses the channel representations,
 \begin{equation}
-  \begin{aligned}
-  \rho_c &=
+  \rho_c =
   \frac{\exp(\mathbf{v}^{\top}\tanh(\mathbf{U}\mathbf{h}_c))}
        {\sum_{c'\in\mathcal{C}}
-        \exp(\mathbf{v}^{\top}\tanh(\mathbf{U}\mathbf{h}_{c'}))},\\
-  \mathbf{h}_{\mathrm{conn}}(a,p)
-    &=\sum_{c\in\mathcal{C}}\rho_c\,\mathbf{h}_c(a,p).
-  \end{aligned}
+        \exp(\mathbf{v}^{\top}\tanh(\mathbf{U}\mathbf{h}_{c'}))}.
   \label{eq:relation}
+\end{equation}
+The fused connector evidence is then
+\begin{equation}
+  \mathbf{h}_{\mathrm{conn}}(a,p)
+  =\sum_{c\in\mathcal{C}}\rho_c\,\mathbf{h}_c(a,p).
+  \label{eq:conn}
 \end{equation}
 The decoder concatenates endpoint interactions with the fused connector evidence and pair-level features $\mathbf{f}(a,p)$,
 \begin{equation}
