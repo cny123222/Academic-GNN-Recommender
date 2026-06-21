@@ -4,7 +4,15 @@ This repository contains AI-assisted content. All AI-assisted material was
 manually reviewed, edited, and accepted by the project authors before being kept
 in the repository.
 
+## AI Systems Used
+
+- Writing and documentation assistance: GPT-5.5.
+- Code assistance, debugging, and refactoring: Opus 4.8.
+- Image generation and image revision: GPT Image 2.
+
 ## AI-Assisted Writing
+
+Writing assistance used GPT-5.5.
 
 - `README.md`: repository documentation was updated with AI assistance and
   reviewed by the authors.
@@ -19,9 +27,9 @@ in the repository.
 
 ## AI-Assisted Code and Scripts
 
-AI assistance was also used while developing, refactoring, and documenting parts
-of the codebase. The affected code was manually reviewed by the project authors
-and validated through the experiment logs and submitted outputs.
+Code assistance used Opus 4.8 while developing, refactoring, and documenting
+parts of the codebase. The affected code was manually reviewed by the project
+authors and validated through the experiment logs and submitted outputs.
 
 - `src/`: reusable data loading, metric, model, prediction, and training
   utilities include AI-assisted edits and refactors.
@@ -31,6 +39,8 @@ and validated through the experiment logs and submitted outputs.
   recipes include AI-assisted edits.
 
 ## AI-Assisted Figures
+
+Image generation and revision used GPT Image 2.
 
 - `paper_report/figures/system_overview.png`: AI-assisted architecture diagram,
   manually revised and checked against the implemented CAPER pipeline.
