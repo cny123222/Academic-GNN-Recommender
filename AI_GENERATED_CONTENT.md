@@ -17,6 +17,19 @@ in the repository.
 - `FINAL_SUMMARY.md` and `experiments.md`: these are project notes and logs that
   include AI-assisted summaries of experimental work.
 
+## AI-Assisted Code and Scripts
+
+AI assistance was also used while developing, refactoring, and documenting parts
+of the codebase. The affected code was manually reviewed by the project authors
+and validated through the experiment logs and submitted outputs.
+
+- `src/`: reusable data loading, metric, model, prediction, and training
+  utilities include AI-assisted edits and refactors.
+- `tools/`: experiment drivers, ablation scripts, score-fusion scripts, figure
+  generation, and final submission-building scripts include AI-assisted edits.
+- `run.py` and shell helpers under `logs/`: command-line entry points and run
+  recipes include AI-assisted edits.
+
 ## AI-Assisted Figures
 
 - `paper_report/figures/system_overview.png`: AI-assisted architecture diagram,
