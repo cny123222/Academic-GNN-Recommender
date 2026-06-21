@@ -81,6 +81,11 @@ target/
 
 # Project outputs
 outputs/
+!outputs/
+outputs/*
+!outputs/submissions/
+outputs/submissions/*
+!outputs/submissions/v51_bw60_pr4970.csv
 
 # LaTeX build artifacts
 *.aux

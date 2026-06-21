@@ -6,8 +6,7 @@ Upload the contents of this folder to Overleaf:
 - `references.bib`
 - `ACM-Reference-Format.bst`
 - `figures/`
-
-The `acm/` folder is kept only as a local backup of the earlier working directory. You do not need to upload it to Overleaf.
+- `tables/`
 
 In Overleaf, set `main.tex` as the main document. The document uses:
 
@@ -16,4 +15,8 @@ In Overleaf, set `main.tex` as the main document. The document uses:
 ```
 
 Overleaf's ACM template environment normally already includes `acmart.cls`. If Overleaf asks for a bibliography style, `ACM-Reference-Format.bst` is included in this folder.
+
+Figure provenance is documented in `figures/README.md`. The two architecture
+schematics are AI-assisted and manually reviewed; the result charts are generated
+from experiment logs by `tools/make_report_figures.py`.
 

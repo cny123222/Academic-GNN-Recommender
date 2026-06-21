@@ -12,4 +12,4 @@
 ### Added
 
 - 11-slide deck aligned with `FINAL_SUMMARY.md`
-- Final system narrative: **v51_gbdt_bw50**, Public LB **0.96452**
+- Final system narrative: **v51_bw60_pr4970**, Public LB **0.96460**

@@ -290,18 +290,11 @@ families. 文件夹里已有 6 张手绘示意图，分两类：
 
 **(B) Node-level full-graph HGNN (Model A -- NOT the winning model) / 节点级全图 HGNN（不是获胜模型）:**
 
-These depict generic "L-layer, full-graph message passing, repeat for all nodes"
-encoding, which the paper explicitly contrasts with the pair-centric design. Do NOT put
-them in the main paper (they contradict the pair-centric narrative). 这些是节点级全图
-传播，和论文的 pair-centric 叙述冲突，不要放进正文：
-
-- `cns_gnn_overview.png` and `model_overview.png` -- near-duplicates (relation-aware HGNN
-  encoder). DROP / keep at most one outside the paper. 近乎重复，最多留一张，不入正文。
-- `cns_gnn_arch.png` -- detailed node-level relation-aware encoder. Best of this family;
-  could OPTIONALLY illustrate the **HGNN baseline** (B-HGNN) if a baseline figure is wanted.
-  可选：若要给 HGNN 基线配图可用它，否则不用。
-- `cns_gnn_relation_update.png` -- relation-attention building block. Node-level framing;
-  OPTIONAL appendix detail only. 可选附录细节。
+These depicted generic "L-layer, full-graph message passing, repeat for all nodes"
+encoding, which the paper explicitly contrasts with the pair-centric design. They were
+removed from `paper_report/figures/` during the repository cleanup because they were not
+used in the final paper and could confuse the CAPER narrative. 这些节点级全图传播图已从
+`paper_report/figures/` 清理；它们和正文 pair-centric 叙述冲突，不再作为论文素材保留。
 
 ### To add / redraw by hand / 还需手绘或重画
 

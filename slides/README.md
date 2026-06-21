@@ -4,8 +4,8 @@ Course presentation for this repo, aligned with [`../FINAL_SUMMARY.md`](../FINAL
 
 | Item | Value |
 |------|-------|
-| Submission | `v51_gbdt_bw50` |
-| Public LB | **0.96452** |
+| Submission | `v51_bw60_pr4970` |
+| Public LB | **0.96460** |
 | Stack | CNS-GNN base + Node2Vec MAX-axis + pool → linear anchor + GBDT meta-learner |
 
 ## Quick start

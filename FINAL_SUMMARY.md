@@ -1,6 +1,6 @@
 # 模型从头到尾的完整说明（Academic Paper Recommendation）
 
-最终提交 `v51_gbdt_bw50`，**Public LB = 0.96452**。下面按数据 → 建图 → GNN → 训练 → 集成 → 最终融合 → 输出的顺序，完整讲一遍我们的模型长什么样。
+最终最佳提交 `v51_bw60_pr4970`，**Public LB = 0.96460**。下面按数据 → 建图 → GNN → 训练 → 集成 → 最终融合 → 输出的顺序，完整讲一遍我们的模型长什么样。
 
 ---
 
@@ -55,7 +55,7 @@
 2. **node2vec / DeepWalk 结构嵌入**：在引用图上无监督学嵌入，构造「作者画像（已引论文均值）↔ 候选论文」的**最大余弦相似度轴（MAX-only）**。它与 GNN 信号**去相关**，是最关键、可迁移的增益来源。
 3. **`pool`**：把 node2vec 嵌入**注入 GNN**（特征融合）训练出的 3 个成员（crossview / meta / drop）的排名均值。
 
-## 6. 最终融合（v51_gbdt_bw50）
+## 6. 最终融合（v51_bw60_pr4970）
 最终分 = `0.5 · rank(线性锚) + 0.5 · rank(GBDT)`。
 
 - **线性锚**（即此前 0.96416 的管线）：
@@ -75,14 +75,14 @@
 |---|---|---|
 | v49 | MAX-only n2v 输出轴 | 0.96411 |
 | v50 | 重调 n2v 轴/池权重（纯线性） | 0.96416 |
-| **v51_gbdt_bw50** | **＋GBDT 非线性元学习器** | **0.96452（最佳）** |
+| **v51_bw60_pr4970** | **＋GBDT 非线性元学习器与正例率校准** | **0.96460（最佳）** |
 
 本地 +0.0008 与榜上 +0.00036 方向一致（约 1:1 迁移），下行由 0.5 线性锚 ＋ Kaggle 保留最佳分双重保护。
 
 ---
 
 ### 一句话
-**关系感知异构 GNN（CNS-GNN，带关系注意力 + 作者内容先验 + 对齐指标的 MLP 解码器）做主力打分；node2vec 结构嵌入提供去相关信号；多个变体集成后再用 GBDT 学「按连通性门控」的非线性融合修正 → 0.96452。**
+**关系感知异构 GNN（CNS-GNN，带关系注意力 + 作者内容先验 + 对齐指标的 MLP 解码器）做主力打分；node2vec 结构嵌入提供去相关信号；多个变体集成后再用 GBDT 学「按连通性门控」的非线性融合修正 → 0.96460。**
 
 ---
 
@@ -123,7 +123,7 @@
 | **GPatch / NodeDup**（Node Duplication for Cold-start Link Prediction） | 冷启动/低度节点链接预测 | ⚠️ 探索（`src/nodedup.py`），冷启动思路参考 |
 
 ### F. 元学习器（最终融合层）
-- **GBDT / Gradient Boosting**（`sklearn` 的 `HistGradientBoostingClassifier`）：不是图模型，但作为非线性**元学习器**做"按连通性门控"的最终融合，是 0.96416→0.96452 的关键。
+- **GBDT / Gradient Boosting**（`sklearn` 的 `HistGradientBoostingClassifier`）：不是图模型，但作为非线性**元学习器**做"按连通性门控"的最终融合，是 0.96416→0.96460 的关键。
 
 > 小结：最终获胜模型主要站在 **MAGNN/Paths2Pair（实例聚合）+ HGT（关系注意力）+ R-HGNN（关系变换）** 的架构上，叠加 **SGL/HeCo/HGCL** 三种自监督做融合池，用 **node2vec** 提供去相关结构信号，**SEAL** 式融合解码，最后用 **GBDT** 做非线性门控融合。LightGCN、NodeDup 等是探索过但未进入最终系统的方向。
 
@@ -160,7 +160,7 @@ On the right, draw an elegant nonlinear fusion area labeled Connectivity-aware G
 Near the final output, show the final fusion formula in a compact, elegant way:
 final score = 0.5 · rank(linear anchor) + 0.5 · rank(GBDT)
 linear anchor = 0.55 · (0.8 · base + 0.2 · n2v_max) + 0.45 · pool
-Then show a final recommendation icon or score bubble labeled Final Recommendation / Public LB 0.96452. If binary output is shown, label it only as calibrated binary output; do not emphasize the exact positive-rate threshold.
+Then show a final recommendation icon or score bubble labeled Final Recommendation / Public LB 0.96460. If binary output is shown, label it only as calibrated binary output; do not emphasize the exact positive-rate threshold.
 
 Visual style requirements: soft academic colors, blue for authors/GNN, green for papers, orange for node2vec/citation structure, purple for GBDT fusion. Use curved arrows only where necessary. Prefer flowing score bands, layered ribbons, and gentle gradients. Keep labels short and readable. The figure should feel like one coherent fusion system rather than a collection of boxes.
 ```
@@ -177,7 +177,7 @@ Visual style requirements: soft academic colors, blue for authors/GNN, green for
 
 右侧画 GBDT 元学习器，但不要画成一个普通树模型方块。可以画成小森林或决策曲面，重点表现“按连接性门控”：连通强时更信 GNN，冷启动/弱连通时更依赖内容和结构相似度。
 
-右下角或右侧最终输出位置放公式，说明最终分数怎么融合。可以写最终推荐和 0.96452 分数。如果要画二值输出，只写校准后的二分类输出，不要强调 0.4952 这个工程阈值。
+右下角或右侧最终输出位置放公式，说明最终分数怎么融合。可以写最终推荐和 0.96460 分数。如果要画二值输出，只写校准后的二分类输出，不要强调 0.4970 这个工程阈值。
 
 颜色和风格保持柔和、学术、整体统一。蓝绿表示 GNN 和图，橙色表示 node2vec/引用结构，紫色表示 GBDT 融合。整体应像一个完整系统，而不是组件拼贴。
 

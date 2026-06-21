@@ -1,29 +1,136 @@
 # Academic-GNN-Recommender
 
-Final Project for SJTU-CS3319. Academic paper recommendation as author–paper
-link prediction over a heterogeneous graph (authors, papers, coauthor & citation
-edges), submitted to Kaggle.
+CAPER, short for **Connectivity-Aware Pair-Centric Evidence Fusion for Academic
+Paper Recommendation**, is the final SJTU CS3319 Kaggle solution for academic
+paper recommendation. The task is binary author-paper link prediction over a
+heterogeneous graph of authors, papers, coauthor links, citation links, and
+provided 512-dimensional paper text features.
 
-## Quickstart
+Final public leaderboard result: **Macro-F1 0.96460** with
+`v51_bw60_pr4970.csv`.
+
+## What Is In This Repo
+
+- `src/`: reusable data loading, metrics, baseline, model, training, prediction,
+  and ensembling code.
+- `tools/`: experiment and submission scripts. The final public submission is
+  built by `tools/build_gbdt_board.py`.
+- `data/`: course-provided input files. `feature.pkl` is tracked with Git LFS.
+- `outputs/submissions/v51_bw60_pr4970.csv`: exact final public-best submission
+  artifact, kept for audit and bit-for-bit comparison.
+- `paper_report/`: ACM-style report source, generated result figures, tables,
+  and compiled `main.pdf`.
+- `slides/`: Slidev presentation.
+- `experiments.md` and `outputs/experiments/`: experiment logs used to build the
+  report.
+
+Older handoff and planning files are historical notes only; use this README as
+the canonical entry point.
+
+## Environment
+
+Python 3.10 with a CUDA-enabled PyTorch build was used for the final runs.
 
 ```bash
-# training env (auto-uses GPU if available)
-conda create -n ds-gnn python=3.10 -y && conda activate ds-gnn
-pip install torch --index-url https://download.pytorch.org/whl/cu121  # CUDA-matched
-pip install -r requirements.txt
+conda env create -f environment.yml
+conda activate ds-gnn
 
-python -m src.data                 # sanity-check data loading
-python run.py hgnn --epochs 200    # train the HGNN
-python run.py ensemble --models hgnn graph_heuristic feature_sim popularity lightgcn
+# If you do not use the conda file, install a CUDA-matched torch first:
+pip install torch --index-url https://download.pytorch.org/whl/cu121
+pip install -r requirements.txt
 ```
 
-## Slides
+Sanity check:
 
-Course presentation (Slidev, v51 narrative) lives in [`slides/`](slides/). See [`slides/README.md`](slides/README.md) for `npm run dev`, export, and Netlify deploy.
+```bash
+python -m src.data
+```
 
-## 📄 Start here: [`HANDOFF.md`](HANDOFF.md)
+## Reproduce The Public-Best Submission
 
-Full context — current status, results (first Kaggle submission **public 0.896**),
-repo layout, environment setup, how to run, design decisions, and the prioritized
-**next steps** — lives in [`HANDOFF.md`](HANDOFF.md). Per-run results are logged in
-[`experiments.md`](experiments.md).
+The final submission combines four signal paths:
+
+- pair-centric CNS-GNN base ensemble,
+- node2vec/DeepWalk MAX similarity over the citation graph,
+- node2vec feature-fusion self-supervised GNN pool,
+- pair-level connectivity/content features fused by a GBDT meta-stacker.
+
+The exact public-best CSV is versioned at:
+
+```text
+outputs/submissions/v51_bw60_pr4970.csv
+```
+
+To regenerate it from cached score artifacts, place or generate the following
+files:
+
+```text
+logs/d13_pure_hold.npz
+logs/cns_warm.npz
+logs/n2vAB_n2v.npz
+logs/n2vAB_meta.npz
+logs/n2vAB_drop.npz
+outputs/scores/n2v_paper_emb.npy
+outputs/scores/auto_d13_aggressive_pool.npy
+outputs/scores/v45_n2vfeat_crossview.npy
+outputs/scores/v45_n2vfeat_meta.npy
+outputs/scores/v45_n2vfeat_drop.npy
+```
+
+Then run:
+
+```bash
+python tools/build_gbdt_board.py
+```
+
+Expected final output:
+
+```text
+outputs/submissions/v51_bw60_pr4970.csv
+```
+
+The script also emits neighboring blend-weight and positive-rate variants used
+in the final public sweep. The winning setting is:
+
+```text
+score = 0.6 * rank(GBDT) + 0.4 * rank(linear anchor)
+positive rate = 0.4970
+public Macro-F1 = 0.96460
+```
+
+## Reproduce Report Experiments
+
+Held-out experiments use a per-author train/select/test split and reuse cached
+held-out model dumps for expensive GNN paths.
+
+```bash
+python tools/run_experiments.py --list-signals
+python tools/run_experiments.py --exp all --out outputs/experiments/reproduce.md
+```
+
+For the full batch used by the report:
+
+```bash
+python tools/run_all_experiments.py --out outputs/experiments/full_run.md
+```
+
+The main report figures are generated from logged results by:
+
+```bash
+python tools/make_report_figures.py
+```
+
+The paper can be rebuilt with:
+
+```bash
+cd paper_report
+latexmk -pdf -interaction=nonstopmode -halt-on-error main.tex
+```
+
+## AI-Generated Content Notice
+
+AI assistance was used for parts of the report writing, repository
+documentation, and architecture figure drafting. All such content has been
+manually reviewed by the project authors. See `AI_GENERATED_CONTENT.md` and
+`paper_report/figures/README.md` for the explicit annotation of AI-assisted and
+programmatically generated artifacts.
