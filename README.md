@@ -98,6 +98,9 @@ positive rate = 0.4970
 public Macro-F1 = 0.96460
 ```
 
+For the detailed artifact contract, held-out split assumptions, signal switches,
+and troubleshooting notes, see `docs/reproduction_runbook.md`.
+
 ## Reproduce Report Experiments
 
 Held-out experiments use a per-author train/select/test split and reuse cached
