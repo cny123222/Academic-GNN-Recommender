@@ -1,5 +1,9 @@
 # Handoff / Context Doc — Academic-GNN-Recommender
 
+> Historical note: this file predates the final CAPER/v51 submission and keeps
+> stale leaderboard status for continuity. Use `README.md` as the canonical
+> engineering and reproduction entry point.
+
 > Purpose: context for whoever (human or AI) continues this project, especially
 > after migrating to a **GPU machine**. Read this first, then `experiments.md`
 > for the running result log.
