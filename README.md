@@ -14,8 +14,13 @@ Final public leaderboard result: **Macro-F1 0.96460** with
 - `src/`: reusable data loading, metrics, baseline, model, training, prediction,
   and ensembling code.
 - `tools/`: experiment and submission scripts. The final public submission is
-  built by `tools/build_gbdt_board.py`.
+  built by `tools/build_gbdt_board.py`; see `tools/README.md` for the stable
+  entry-point map.
+- `run.py`: early-course baseline CLI for starter-style baselines, HGNN,
+  LightGCN, and simple ensembles. The final CAPER workflow uses `tools/`.
 - `data/`: course-provided input files. `feature.pkl` is tracked with Git LFS.
+- `docs/`: focused engineering notes, including generated artifact contracts in
+  `docs/ARTIFACTS.md`.
 - `outputs/submissions/v51_bw60_pr4970.csv`: exact final public-best submission
   artifact, kept for audit and bit-for-bit comparison.
 - `paper_report/`: ACM-style report source, generated result figures, tables,
@@ -34,6 +39,9 @@ Python 3.10 with a CUDA-enabled PyTorch build was used for the final runs.
 ```bash
 conda env create -f environment.yml
 conda activate ds-gnn
+
+# Pull large versioned artifacts such as data/feature.pkl and the final CSV.
+git lfs pull
 
 # If you do not use the conda file, install a CUDA-matched torch first:
 pip install torch --index-url https://download.pytorch.org/whl/cu121
@@ -62,7 +70,9 @@ outputs/submissions/v51_bw60_pr4970.csv
 ```
 
 To regenerate it from cached score artifacts, place or generate the following
-files:
+files. See `docs/ARTIFACTS.md` for the difference between held-out `.npz` dumps
+and board `.npy` score vectors, their expected shapes, and common split-seed
+pitfalls.
 
 ```text
 logs/d13_pure_hold.npz
@@ -98,6 +108,16 @@ positive rate = 0.4970
 public Macro-F1 = 0.96460
 ```
 
+To submit a regenerated CSV, use the repository wrapper instead of the raw
+Kaggle CLI when the CLI upload hangs at 0%:
+
+```bash
+python tools/kaggle_submit.py \
+  -c cs-3319-02-project-2-recommendation-systems-2026-spring \
+  -f outputs/submissions/v51_bw60_pr4970.csv \
+  -m "v51_bw60_pr4970"
+```
+
 ## Reproduce Report Experiments
 
 Held-out experiments use a per-author train/select/test split and reuse cached
@@ -120,11 +140,20 @@ The main report figures are generated from logged results by:
 python tools/make_report_figures.py
 ```
 
+The figure script writes to `paper_report/figures/` and expects the curated
+experiment logs under `outputs/experiments/`.
+
 The paper can be rebuilt with:
 
 ```bash
 cd paper_report
 latexmk -pdf -interaction=nonstopmode -halt-on-error main.tex
+```
+
+The Slidev deck can be rebuilt from `slides/`:
+
+```bash
+./compile_slides.sh
 ```
 
 ## AI-Generated Content Notice

@@ -16,6 +16,9 @@ Writing assistance used GPT-5.5.
 
 - `README.md`: repository documentation was updated with AI assistance and
   reviewed by the authors.
+- `docs/README.md`, `docs/ARTIFACTS.md`, `tools/README.md`, and
+  `data/file_descriptions.md`: engineering workflow and artifact documentation
+  was updated with AI assistance and reviewed by the authors.
 - `paper_report/main.tex`: the final ACM-style report text was edited with AI
   assistance and reviewed by the authors.
 - `paper_report/REPORT_TODO.md`: experiment planning and figure-status notes
