@@ -23,6 +23,7 @@ Final public leaderboard result: **Macro-F1 0.96460** with
 - `slides/`: Slidev presentation.
 - `experiments.md` and `outputs/experiments/`: experiment logs used to build the
   report.
+- `FINAL_SUMMARY.md`: detailed Chinese project summary and final pipeline notes.
 
 Older handoff and planning files are historical notes only; use this README as
 the canonical entry point.
@@ -45,6 +46,26 @@ Sanity check:
 ```bash
 python -m src.data
 ```
+
+## Pipeline Architecture
+
+CAPER is implemented as a score-fusion pipeline rather than a single monolithic
+model.
+
+- Pair-centric CNS-GNN: `tools/eval_cnsgnn.py` defines `CNSGNN`, the connector
+  builders, and the held-out dump path used by report experiments.
+  `tools/predict_cnsgnn.py` wraps the same encoder for Phase-A/Phase-B full-board
+  submission training.
+- Similarity and pool signals: node2vec paper embeddings are read from
+  `outputs/scores/n2v_paper_emb.npy`; self-supervised pool members are stored as
+  score arrays under `outputs/scores/v45_n2vfeat_*.npy` and held-out dumps under
+  `logs/n2vAB_*.npz`.
+- Meta-stacking: `tools/run_experiments.py` rebuilds report-time signal columns
+  from cached held-out dumps, while `tools/build_gbdt_board.py` trains the final
+  GBDT meta-stacker and applies it to Kaggle board pairs.
+- Comparison GNNs: `src/models/{lightgcn,hgnn,magnn}.py` are external or
+  ablation baselines. They are evaluated by `tools/eval_baselines.py`; they are
+  not the deployed CAPER encoder.
 
 ## Reproduce The Public-Best Submission
 
@@ -101,17 +122,51 @@ public Macro-F1 = 0.96460
 ## Reproduce Report Experiments
 
 Held-out experiments use a per-author train/select/test split and reuse cached
-held-out model dumps for expensive GNN paths.
+held-out model dumps for expensive GNN paths. The split protocol is implemented
+by `tools/eval_fusion_holdout.py::three_way_split`:
+
+- positives are split per author into train/select/test, with authors that have
+  fewer than three positives kept entirely in train;
+- select and test each get one random negative per positive from
+  `src.splits.NegativeSampler`;
+- thresholds are chosen on select and reported on the untouched test split.
+
+The report runner expects these cached artifacts:
+
+| Artifact | Used for | Producer / notes |
+| --- | --- | --- |
+| `logs/d13_pure_hold.npz` | CNS-GNN base held-out scores | `tools/eval_cnsgnn.py --dump d13_pure_hold` |
+| `logs/cns_warm.npz` | CNS-GNN warm variant | `tools/eval_cnsgnn.py --dump cns_warm` |
+| `logs/n2vAB_n2v.npz` | cross-view pool member | `tools/eval_fusion_holdout.py --dump n2vAB_n2v` |
+| `logs/n2vAB_meta.npz` | meta-network pool member | `tools/eval_fusion_holdout.py --dump n2vAB_meta` |
+| `logs/n2vAB_drop.npz` | dropout pool member | `tools/eval_fusion_holdout.py --dump n2vAB_drop` |
+| `outputs/scores/n2v_paper_emb.npy` | node2vec similarity axes | `tools/node2vec_embed.py` |
+
+Each `logs/*.npz` dump must contain `sel`, `tst`, `sel_y`, and `tst_y`; score
+arrays are shaped as `(num_ensemble_seeds, num_pairs)`. These dumps are tied to
+the split seed. For `tools/run_experiments.py --seed N`, regenerate matching
+`logs/<name>_s<N>.npz` files with `--split-seed N`; reusing seed-0 dumps for a
+different split silently misaligns scores and labels.
 
 ```bash
 python tools/run_experiments.py --list-signals
 python tools/run_experiments.py --exp all --out outputs/experiments/reproduce.md
+python tools/run_experiments.py --exp custom --disable pool n2v_max --fusion linear
 ```
 
 For the full batch used by the report:
 
 ```bash
 python tools/run_all_experiments.py --out outputs/experiments/full_run.md
+```
+
+External baseline checks use the same held-out split:
+
+```bash
+python tools/eval_baselines.py --model lightgcn --ens-seeds 0 1 2 --dump lgcn_baseline
+python tools/eval_baselines.py --model hgnn --ens-seeds 0 1 2 --dump hgnn_baseline
+python tools/eval_baselines.py --model magnn --ens-seeds 0 1 2 --dump magnn_baseline
+python tools/eval_ta_baseline.py --ens-seeds 0 1 2 --dump ta_baseline
 ```
 
 The main report figures are generated from logged results by:

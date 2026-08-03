@@ -1,5 +1,11 @@
 # Handoff / Context Doc — Academic-GNN-Recommender
 
+> Status note (2026-08): this file is a historical campaign log. The final
+> canonical engineering docs are `README.md`, `FINAL_SUMMARY.md`, and
+> `paper_report/REPORT_TODO.md`. In particular, the final public-best artifact is
+> `outputs/submissions/v51_bw60_pr4970.csv` with Macro-F1 0.96460; older v21/v13
+> champion notes below should be read as chronology, not current rebuild advice.
+
 > Purpose: context for whoever (human or AI) continues this project, especially
 > after migrating to a **GPU machine**. Read this first, then `experiments.md`
 > for the running result log.
