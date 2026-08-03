@@ -137,9 +137,9 @@ The report runner expects these cached artifacts:
 | --- | --- | --- |
 | `logs/d13_pure_hold.npz` | CNS-GNN base held-out scores | `tools/eval_cnsgnn.py --dump d13_pure_hold` |
 | `logs/cns_warm.npz` | CNS-GNN warm variant | `tools/eval_cnsgnn.py --dump cns_warm` |
-| `logs/n2vAB_n2v.npz` | cross-view pool member | `tools/eval_fusion_holdout.py --dump n2vAB_n2v` |
-| `logs/n2vAB_meta.npz` | meta-network pool member | `tools/eval_fusion_holdout.py --dump n2vAB_meta` |
-| `logs/n2vAB_drop.npz` | dropout pool member | `tools/eval_fusion_holdout.py --dump n2vAB_drop` |
+| `logs/n2vAB_n2v.npz` | node2vec feature-fusion pool member | config-specific `tools/eval_cnsgnn.py --dump n2vAB_n2v` run |
+| `logs/n2vAB_meta.npz` | meta-network SSL pool member | config-specific `tools/eval_cnsgnn.py --dump n2vAB_meta` run |
+| `logs/n2vAB_drop.npz` | dropout SSL pool member | config-specific `tools/eval_cnsgnn.py --dump n2vAB_drop` run |
 | `outputs/scores/n2v_paper_emb.npy` | node2vec similarity axes | `tools/node2vec_embed.py` |
 
 Each `logs/*.npz` dump must contain `sel`, `tst`, `sel_y`, and `tst_y`; score
